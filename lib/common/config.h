@@ -103,15 +103,34 @@ inline constexpr uint8_t HOST_UART_RX_PIN = 20;
 inline constexpr uint32_t HOST_UART_BAUD = 921600;
 
 // --- Host-B Wi-Fi / API --------------------------------------------------
-// CHANGE THESE before a real show. Fallback AP is used when STA fails.
-inline constexpr const char *WIFI_SSID = "YOUR_VENUE_SSID";
-inline constexpr const char *WIFI_PASSWORD = "YOUR_VENUE_PASSWORD";
+// Secrets live in lib/common/secrets.h, which is gitignored. Copy
+// secrets.example.h to secrets.h and fill in real values; never commit
+// them. Without secrets.h the placeholders below are used (STA fails ->
+// AP fallback with the default AP password, token "changeme") — fine
+// for a bench build, NOT for a real show.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef AIRBUZZ_WIFI_SSID
+#define AIRBUZZ_WIFI_SSID "YOUR_VENUE_SSID"
+#endif
+#ifndef AIRBUZZ_WIFI_PASSWORD
+#define AIRBUZZ_WIFI_PASSWORD "YOUR_VENUE_PASSWORD"
+#endif
+#ifndef AIRBUZZ_AP_PASSWORD
+#define AIRBUZZ_AP_PASSWORD "airbuzz123"
+#endif
+#ifndef AIRBUZZ_API_TOKEN
+#define AIRBUZZ_API_TOKEN "changeme"
+#endif
+inline constexpr const char *WIFI_SSID = AIRBUZZ_WIFI_SSID;
+inline constexpr const char *WIFI_PASSWORD = AIRBUZZ_WIFI_PASSWORD;
 inline constexpr const char *MDNS_NAME = "airbuzz-host";  // airbuzz-host.local
 inline constexpr const char *AP_SSID_PREFIX = "AirBuzz-"; // + last 4 of MAC
-inline constexpr const char *AP_PASSWORD = "airbuzz123";
-// CHANGE THIS TOKEN before a real show. Clients send it as
-// header: X-AirBuzz-Token: <token>
-inline constexpr const char *API_TOKEN = "changeme";
+// WPA2 needs 8-63 characters, or softAP() fails.
+inline constexpr const char *AP_PASSWORD = AIRBUZZ_AP_PASSWORD;
+// Clients send it as header: X-AirBuzz-Token: <token>
+inline constexpr const char *API_TOKEN = AIRBUZZ_API_TOKEN;
 
 // --- Game state ----------------------------------------------------------
 // COLLECTING is the 15 ms fairness window: the first valid press has

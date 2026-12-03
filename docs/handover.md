@@ -30,8 +30,12 @@ Product name: **AirBuzz** (chosen Dec 2, 2026).
 - Production board is the ESP32-S3 SuperMini HW-747. S3 targets
   exist in the repo but have **not yet been compiled** (see below).
 - No order placed yet: no ACEIRMC 10-pack ordered, no fleet built.
-- No bench test with real boards has been run by Dave yet; all
-  verification so far is builds in this VM.
+- **First real bench test done Dec 3, 2026** on Dave's Windows laptop
+  (2 boards: controller + `host_single` on the home `_iot` Wi-Fi).
+  Found and fixed a Wi-Fi-off bug that made every earlier build deaf
+  on Arduino core 4.0. Results, open bugs (fairness clock
+  comparison, UNLOCK) and the Brian integration recommendation are
+  in **`docs/recommendations.md` — read it next.**
 - GitHub: `dbettinger/airbuzz`, **private**, branch `main`.
   Local HEAD: `5e66602` "Add ESP32-S3 SuperMini HW-747 targets".
   GitHub head at last push: `764c0959` "Add ESP32-S3 SuperMini
@@ -51,6 +55,7 @@ airbuzz/
     concept-of-operations.md # charge / set up / play, failure modes
     technical-brief.md       # 10-page brief in Markdown
     brian-integration.md     # Brian Cunningham's game system + integration
+    recommendations.md       # Dec 3 bench-test results + prioritised next work
   platformio.ini             # 8 envs (below)
   lib/common/config.h        # channel, pins, Wi-Fi, token, fairness window
   lib/common/packet.h        # ESP-NOW packet structs (HELLO v2)
@@ -104,8 +109,8 @@ GPIO4 + GND on both boards; onboard BOOT is bench-test only.
   REST :80, WS /ws, ESP-NOW ch <n>`.
 - API: `GET /api/v1/state`, `/players`, `/health`; `POST
   /api/v1/config`, `/arm`, `/reset`, `/lock`, `/unlock`; `WS /ws`.
-  Token header is `X-AirBuzz-Token: <token>` (default `changeme`
-  in `lib/common/config.h` — change before a real show). mDNS
+  Token header is `X-AirBuzz-Token: <token>` (default `changeme`;
+  real value in gitignored `lib/common/secrets.h` — set before a real show). mDNS
   `airbuzz-host.local`, fallback AP `AirBuzz-XXXX` at 192.168.4.1.
 
 ## What is done and verified (Dec 3, 2026)
@@ -242,6 +247,13 @@ GPIO4 + GND on both boards; onboard BOOT is bench-test only.
   fix the repo, and note the change here / in the relevant doc.
 
 ## Next steps, in priority order
+
+Superseded in part by `docs/recommendations.md` (Dec 3 bench test):
+C3 builds on Dave's machine and the 2-board bench test are done.
+Next there: fix the fairness clock comparison, agree the Buzz Pico
+serial protocol + LED-strip plan with Brian, fix UNLOCK, make
+commands robust, then the 3-board fairness test. The list below is
+the original plan.
 
 1. Dave: first build on his machine — C3 targets, then S3 targets
    (S3 needs PlatformIO egress for the Arduino libs download).

@@ -286,8 +286,10 @@ pio pkg install
 
 Success looks like: PlatformIO sidebar appears, no platform errors.
 
-Edit credentials before a real show in `lib/common/config.h`:
-`WIFI_SSID`, `WIFI_PASSWORD`, `API_TOKEN`. Do not commit real ones.
+Set secrets before a real show: copy `lib/common/secrets.example.h` to
+`lib/common/secrets.h` (gitignored) and fill in the Wi-Fi SSID and
+password, fallback AP password and API token. Never commit real values;
+without `secrets.h` the build uses the placeholders (token `changeme`).
 
 ## 3. Build all targets
 

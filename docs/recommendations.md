@@ -1,0 +1,162 @@
+# AirBuzz — Recommendations after the first bench test (Dec 3, 2026)
+
+First real-hardware session: 2x ESP32-C3 SuperMini (board 23 =
+controller `30:ED:A0:5B:6B:78`, board 24 = controller
+`48:F6:EE:16:A0:88`, later `host_a` and then `host_single`), Arduino
+core 4.0, flashed and driven from Dave's Windows laptop. Board 25
+untouched.
+
+## What the bench test proved
+
+| Test | Result |
+| --- | --- |
+| Flash + boot both controllers, real MACs, channel scan → ch 6 | PASS (after fixes below) |
+| Controller finds host beacon at boot (`host_a` and `host_single`) | PASS, ready ~0.6 s after start |
+| HELLO telemetry, `/health`, token required (no token → 401) | PASS |
+| ARM → press → 15 ms window → LOCK → winner LED fast-blink | PASS, LOCK ~20 ms after press |
+| RESET; selective arm (other MAC only → press ignored locally) | PASS |
+| Held-at-ARM ignored; release → fresh press wins | PASS |
+| Unplug → stale at 15 s → offline at 30 s → replug → alive | PASS, exact |
+| Press after UNLOCK | **FAIL** — round never locks again (see 2) |
+| Two-controller fairness / ranking | NOT TESTED — needs a 3rd board; code review found it broken (see 4) |
+
+## Bugs fixed in this session
+
+- `WiFi.disconnect(true)` in `controller` and `host_a` turned Wi-Fi
+  **off** on Arduino core 3.x/4.x (`wifioff=true` → `STA.end()`).
+  Effects: MAC read as `00:00:00:00:00:00`, every ESP-NOW send failed
+  ("Peer channel is not equal to the home channel"), and the boot
+  channel scan could never hear a host. Now `WiFi.disconnect()`.
+- Controller left the radio on ch 13 (last scanned) when no beacon
+  was found; it now always retunes to the chosen channel.
+- Controller MAC is read after `WiFi.mode(WIFI_STA)`.
+- Secrets (Wi-Fi SSID/password, AP password, API token) moved to
+  gitignored `lib/common/secrets.h`; template `secrets.example.h`.
+- Diagnostics kept: controller prints its reset reason at boot;
+  `host_single` logs each STA disconnect reason and why the join
+  failed (`4WAY_HANDSHAKE_TIMEOUT` = wrong password, in practice).
+
+## Recommendations, in priority order
+
+### 1. Integration with Brian: stay on his current API — the Buzz Pico serial protocol
+
+Yes, stay with Brian's current API. For the chosen "Pico-only
+replacement" architecture the API that matters is not REST/WS but
+the **USB-serial JSON-lines protocol between the Buzz Pico and the
+Pi** (`server/src/shared/buzzer/inputs/hardwareInput.ts`,
+`pico/buzz_pico/main.py`, game-show `master` @ `0dc27d3`,
+re-read Dec 3, 2026). Speaking it exactly means **zero changes on
+Brian's side**, and it keeps everything that lives in that adapter
+working — notably NTT clock-vote routing, which is why the
+`JUDGE_URL` judge swap was ruled out.
+
+What Host-A must do to be a drop-in Buzz Pico:
+
+- **Up (Host-A → Pi):** `{"controllerId":"N"}\n` per press, `N` =
+  `"1"`–`"20"`. Also `{"event":"CLOCK_EXPIRED"}\n` if Host-A runs the
+  clock countdown (see LED strip below).
+- **Down (Pi → Host-A):** judge events `{type, timestamp, payload}`
+  (`WINDOW_STATE` with `failedControllers` instead of
+  `eligibleControllers`, `BUZZ_ACCEPTED` + `teamColor`, `BUZZ_REJECTED`,
+  `RESET`) and flat LED commands `{"event": …}` (`CLOCK_START/STOP`,
+  `LED_EFFECT`, `LED_TEST`, `LED_PIXEL`). Unknown lines must be ignored,
+  never fatal.
+- **IDs:** MAC → `"1"`–`"20"` is a **fixed physical label**, exactly
+  like GP0→"1" … GP19→"20" on the Pico (`BUTTON_MAP`). Brian maps IDs
+  to teams per show from the roster; AirBuzz does not need a per-show
+  map. Store the label map in Host-A NVS; print the label on the
+  housing.
+
+Consequences for AirBuzz firmware (real work, not just a new env):
+
+- **Forward every press, always.** The Pico sends a press whenever a
+  button goes down; Brian's judge decides early-buzz / penalty / lock,
+  and clock votes are *loser presses during LOCKED*. Today AirBuzz
+  controllers drop presses unless armed — a "Brian mode" must send
+  every press and Host-A must forward all of them. AirBuzz's own
+  ARM/LOCK commands become LED-state mirroring of Brian's
+  `WINDOW_STATE`, not gating.
+- **Keep the fairness edge:** when presses arrive within 15 ms,
+  Host-A emits them in `ts_us` order (winner first). Brian's judge
+  locks on first arrival, so it agrees with AirBuzz's ranking. Cost:
+  ≤15 ms extra latency on the winner.
+- **Lockout:** like the Pico, drop presses from `failedControllers`
+  locally and flash that controller red.
+- **USB:** Brian opens `/dev/ttyACM0` at 115200 with `hupcl:false`.
+  The C3/S3 native USB enumerates as `ttyACM*`, but its USB-Serial/JTAG
+  reset logic reacts to DTR/RTS — we hit download mode once on this
+  bench from a DTR/RTS toggle. **Test open/close/reconnect with Node
+  `serialport` on a Pi before relying on it.**
+- **The 320-LED perimeter strip is the big open item.** The Buzz Pico
+  also drives a 320-pixel WS2812 strip on GP20 (pulse, marquee,
+  rainbow, clock bar, spin, flash…, ~870 lines of MicroPython) and
+  runs the clock countdown that reports `CLOCK_EXPIRED`. Removing the
+  Pico removes all of that. Options:
+  1. Host-A drives the strip too (port the effects to C++, GPIO on
+     the host board) — no change for Brian, most work for us.
+  2. Keep the Buzz Pico for the strip; Host-A forwards Pi→Pico lines
+     to it over UART — needs a small Pico change on Brian's side.
+  3. Two serial devices on the Pi (Pico on `ttyACM0`, Host-A on
+     `ttyACM1`) — needs a second input instance on Brian's server.
+  **Decide with Brian before building Host-A's USB side.** Wired Pico
+  buttons also give a free fallback in options 2–3.
+- This supersedes the v1 "AirBuzz Host as WS input adapter"
+  recommendation in `brian-integration.md` for the Pico-only
+  architecture; that doc's "no `JUDGE_URL` swap" advice still holds.
+
+### 2. Fix UNLOCK (confirmed bug, needs a rule decision)
+
+After `/unlock` from LOCKED, `host_single` and `host_a` keep
+`winner_set`/`lock_sent`, so later presses are collected but the
+round never locks again. If AirBuzz stays on Brian's judge (rec. 1),
+UNLOCK semantics are Brian's (steal windows) and this path is only
+used standalone — still fix it: on unlock, clear the lock, keep the
+previous winner excluded, and allow a new window.
+
+### 3. Make host→controller commands robust
+
+ESP-NOW broadcasts are unacknowledged and each command is sent once;
+the first ARM of the session was lost on the bench. A controller
+that reboots mid-round also comes back IDLE. Put the current state
+(round, state, armed set / failed set, winner) in the existing
+500 ms beacon and have controllers converge on it; optionally also
+repeat each command 2–3 times.
+
+### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
+
+`add_ranked_press()` in `host_a` and `host_single` sorts presses by
+raw `ts_us`, but each `ts_us` is `micros()` **since that controller
+booted** — there is no clock offset or sync anywhere in the code.
+Inside the 15 ms window the press from the most recently booted
+controller always "wins", regardless of who pressed first; `delta_ms`
+is meaningless across controllers. (Single-controller tests pass,
+which is why the bench test didn't show it.) This is the product's
+selling point, so fix it before any demo to Brian.
+
+Simplest robust fix: the controller adds `age_us = micros() - ts_us`
+(press-to-send delay, measured on its own clock) to `PressPacket`;
+the host computes `press_host_us = rx_host_us - age_us` using its own
+`micros()` at receive time and ranks on that. ESP-NOW airtime is
+sub-millisecond and near-constant per packet, so the residual error
+is small and the same for every controller. (Alternative: per-
+controller offset learned from HELLO arrival times, minimum over
+samples.) Bump the packet / fw version — all nodes reflash together.
+
+Then **test with 3 boards**: board 25 as a second controller, two
+presses < 15 ms apart in both orders, with the controllers booted at
+different times; verify rank and `delta_ms`.
+
+### 5. Housekeeping
+
+- `platformio.ini`: rename deprecated `src_filter` →
+  `build_src_filter` (PlatformIO warns it will be removed).
+- `host_single_s3` `src_filter` has `-<host_single/*>` after
+  `+<host_single/*>` — likely a copy-paste slip; check before the S3
+  build.
+- `brian-integration.md` cites `hardwareInput.ts:199-231` / `:283`;
+  in `0dc27d3` the clock-vote routing is lines 98–122 and the hard-coded
+  15-controller cap is line 150.
+- Bench tooling note: on native USB the boot log is lost unless the
+  monitor is attached before reset; press RST *after* opening the
+  monitor. RST and BOOT sit side by side on the SuperMini — easy to
+  hit the wrong one.

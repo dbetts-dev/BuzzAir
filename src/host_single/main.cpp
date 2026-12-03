@@ -588,6 +588,15 @@ void setup() {
   // that channel so controllers can find it at boot (see controller).
   // NOTE: in production these are two boards for exactly this reason.
   WiFi.mode(WIFI_AP_STA);
+  // Log each STA disconnect reason (NO_AP_FOUND = SSID not seen,
+  // AUTH_FAIL / 4WAY_HANDSHAKE_TIMEOUT = usually a wrong password).
+  WiFi.onEvent(
+      [](arduino_event_id_t, arduino_event_info_t info) {
+        uint8_t r = info.wifi_sta_disconnected.reason;
+        Serial.printf("[airbuzz] STA disconnected, reason=%u (%s)\n", r,
+                      WiFi.STA.disconnectReasonName((wifi_err_reason_t)r));
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   uint32_t start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 10000) {
@@ -603,6 +612,14 @@ void setup() {
                     espnow_channel, ESPNOW_CHANNEL);
     }
   } else {
+    // Say why: NO_SSID_AVAIL = SSID not seen (hidden, 5 GHz-only, out
+    // of range, typo); CONNECT_FAILED = usually a wrong password.
+    wl_status_t st = WiFi.status();
+    Serial.printf("[airbuzz] STA join failed, status=%d (%s)\n", (int)st,
+                  st == WL_NO_SSID_AVAIL    ? "NO_SSID_AVAIL"
+                  : st == WL_CONNECT_FAILED ? "CONNECT_FAILED"
+                  : st == WL_DISCONNECTED   ? "DISCONNECTED"
+                                            : "other");
     // AP fallback is forced to channel 6, so ESP-NOW stays on 6 too.
     espnow_channel = ESPNOW_CHANNEL;
     String mac_nocolon = WiFi.macAddress();

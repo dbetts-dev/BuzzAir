@@ -151,7 +151,7 @@ static Player *find_or_add_player(const String &mac) {
 static void ws_broadcast(const String &json) { ws.textAll(json); }
 
 static bool check_token(AsyncWebServerRequest *req) {
-  // Placeholder auth: change API_TOKEN in config.h before a real show.
+  // Placeholder auth: set AIRBUZZ_API_TOKEN in secrets.h before a real show.
   if (!req->hasHeader("X-AirBuzz-Token")) return false;
   return req->header("X-AirBuzz-Token") == String(API_TOKEN);
 }

@@ -18,5 +18,5 @@
 Thumbs.db
 
 # Secrets — never commit real Wi-Fi credentials or API tokens.
-# Edit lib/common/config.h locally; keep the placeholders in git.
-# If you do split credentials into a separate file, add it here.
+# Real values go in lib/common/secrets.h (see secrets.example.h).
+lib/common/secrets.h

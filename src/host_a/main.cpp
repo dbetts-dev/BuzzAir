@@ -428,7 +428,10 @@ void setup() {
   Serial.println("\n[airbuzz] host-a starting (ESP-NOW arbiter, no Wi-Fi)");
 
   WiFi.mode(WIFI_STA);
-  WiFi.disconnect(true);
+  // disconnect() only — NOT disconnect(true): on Arduino-ESP32 3.x/4.x
+  // wifioff=true calls STA.end(), which shuts Wi-Fi down again and
+  // leaves ESP-NOW unable to send or receive.
+  WiFi.disconnect();
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {

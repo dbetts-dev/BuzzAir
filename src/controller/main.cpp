@@ -262,6 +262,20 @@ void setup() {
                    " — C3 SuperMini HW-466AB"
 #endif
   );
+  // Why did we boot? POWERON/EXT(RST button) vs PANIC/BROWNOUT/WDT —
+  // on native USB the ROM's own reset banner is usually lost.
+  // (The C3's RST button pulls CHIP_EN, so it reports POWERON.)
+  esp_reset_reason_t rr = esp_reset_reason();
+  Serial.printf("[airbuzz] reset reason=%d (%s)\n", (int)rr,
+                rr == ESP_RST_POWERON    ? "POWERON/RST button"
+                : rr == ESP_RST_SW       ? "SW"
+                : rr == ESP_RST_PANIC    ? "PANIC"
+                : rr == ESP_RST_INT_WDT  ? "INT_WDT"
+                : rr == ESP_RST_TASK_WDT ? "TASK_WDT"
+                : rr == ESP_RST_WDT      ? "WDT"
+                : rr == ESP_RST_BROWNOUT ? "BROWNOUT"
+                : rr == ESP_RST_USB      ? "USB"
+                                         : "other");
 
 #ifdef AIRBUZZ_S3
   rgb_led.begin();
@@ -272,13 +286,19 @@ void setup() {
   led_write(false);
 #endif
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  WiFi.macAddress(my_mac);
-  char mac_str[18];
-  mac_to_str(my_mac, mac_str, sizeof(mac_str));
 
   // ESP-NOW needs Wi-Fi in STA mode, but no AP association.
   WiFi.mode(WIFI_STA);
-  WiFi.disconnect(true);
+  // disconnect() only — NOT disconnect(true): on Arduino-ESP32 3.x/4.x
+  // wifioff=true calls STA.end(), which shuts Wi-Fi down again. ESP-NOW
+  // then can't send, the channel scan hears nothing, and the MAC is 0.
+  WiFi.disconnect();
+  // Read the MAC only after WiFi.mode(): before the STA interface is
+  // started, Arduino-ESP32 3.x returns 00:00:00:00:00:00 here, and
+  // every controller would then report the same all-zero identity.
+  WiFi.macAddress(my_mac);
+  char mac_str[18];
+  mac_to_str(my_mac, mac_str, sizeof(mac_str));
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {
@@ -319,8 +339,12 @@ void setup() {
     espnow_channel = ESPNOW_CHANNEL;
     Serial.println("[airbuzz] no host beacon — defaulting to ch 6");
   }
+  // Always retune: the scan loop leaves the radio on the last channel
+  // it tried (13 when no beacon is found), and esp_now_send() fails
+  // with "Peer channel is not equal to the home channel" until the
+  // radio is back on the peer's channel.
+  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   if (espnow_channel != ESPNOW_CHANNEL) {
-    esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
     esp_now_del_peer(bcast);
     peer.channel = espnow_channel;
     esp_now_add_peer(&peer);
