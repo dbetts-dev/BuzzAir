@@ -1,12 +1,15 @@
-// AirBuzz controller — ESP32-C3 SuperMini HW-466AB, USB-powered, no battery.
-// Role: wait for ARM, timestamp the BOOT-button press in the ISR,
-// broadcast the press over ESP-NOW. Nothing else decides anything here.
+// AirBuzz controller — C3 SuperMini HW-466AB (prototype) or
+// S3 SuperMini HW-747 (production). Role: wait for ARM, timestamp
+// the BOOT-button press in the ISR, broadcast the press over
+// ESP-NOW. Nothing else decides anything here.
 //
-// Button: BOOT, GPIO9, active-low. Press AFTER boot only.
-// LED: blue, GPIO8, active-low. Blink patterns only on this board:
+// Button: onboard BOOT, active-low. Press AFTER boot only.
+//   C3: GPIO9. S3: GPIO0. Production customer button: GPIO4 + GND.
+// LED: C3: blue, GPIO8, active-low — blink patterns only.
+//   S3: WS2812 RGB, GPIO48 — placeholder colour mapping (see below);
+//   per-state colours are game-configured in production.
 //   slow blink = IDLE, solid = ARMED, fast blink = winner/LOCKED,
 //   off = locked-out (someone else won).
-//   Per-state COLOURS are for the S3 production board (WS2812, GPIO48).
 //
 // All controllers flash the SAME binary. Identity is the MAC address;
 // the host / game maps MAC -> player name / colour via POST /api/v1/config.
@@ -15,6 +18,10 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+
+#ifdef AIRBUZZ_S3
+#include <Adafruit_NeoPixel.h>
+#endif
 
 #include "config.h"
 #include "packet.h"
@@ -52,10 +59,50 @@ static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
 
+#ifdef AIRBUZZ_S3
+// S3 WS2812 on GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT the
+// usual GRB — if the winner LED shows red instead of green on your
+// board, your variant is GRB: change NEO_RGB to NEO_GRB and reflash.
+// Placeholder colour mapping (per-state colours are game-configured
+// in production — the game sends the colour per player/state via
+// POST /api/v1/config; this mapping is only so the bench test has
+// something visible): idle = blue, armed = white, winner = green,
+// locked-out = off. Brightness 80/255 keeps it visible without
+// blinding anyone or wasting battery.
+static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_RGB + NEO_KHZ800);
+
+static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b) {
+  rgb_led.setPixelColor(0, rgb_led.Color(r, g, b));
+  rgb_led.show();
+}
+
+static void led_write(bool on) {
+  if (!on) {
+    led_write_rgb(0, 0, 0);
+    return;
+  }
+  switch (led_pattern) {
+    case LedPattern::SOLID:  // armed
+      led_write_rgb(255, 255, 255);
+      break;
+    case LedPattern::SLOW_BLINK:  // idle
+      led_write_rgb(0, 0, 255);
+      break;
+    case LedPattern::FAST_BLINK:  // winner
+      led_write_rgb(0, 255, 0);
+      break;
+    case LedPattern::OFF:
+    default:
+      led_write_rgb(0, 0, 0);
+      break;
+  }
+}
+#else
 static void led_write(bool on) {
   // Active-low: LOW = on.
   digitalWrite(LED_PIN, on ? LOW : HIGH);
 }
+#endif
 
 static void led_update() {
   uint32_t now = millis();
@@ -83,10 +130,16 @@ static void led_update() {
   }
 }
 
-// Battery — PRODUCTION S3 STUB. C3 prototype is USB-powered with no
-// battery pads, so this returns BATTERY_MV_NOT_PRESENT (-1). On the
-// S3 production board, replace this body with an ADC read of the
-// battery divider (see config.h) returning millivolts.
+// Battery — STUB on both boards, returns BATTERY_MV_NOT_PRESENT (-1).
+// C3: USB-powered, no battery pads — nothing to read, never faked.
+// S3 HW-747: B+/B- pads + TP4054 charger exist, but no reliable
+// HW-747 schematic / battery-sense ADC pin or divider ratio was
+// found (web search Dec 3, 2026). TODO before relying on
+// battery_mv on S3: measure the BAT node on the actual board,
+// check whether any GPIO is tied to a divider, and if there is
+// none, add an external divider (e.g. 100k + 100k, BAT -> ADC1
+// GPIO1) and implement this with analogReadMilliVolts() x2.
+// Do NOT guess a pin and ship it — a wrong ADC pin reads 0 V.
 static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
 
 static void send_hello() {
@@ -202,10 +255,22 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("\n[airbuzz] controller starting");
+  Serial.println("\n[airbuzz] controller starting"
+#ifdef AIRBUZZ_S3
+                   " — S3 SuperMini HW-747"
+#else
+                   " — C3 SuperMini HW-466AB"
+#endif
+  );
 
+#ifdef AIRBUZZ_S3
+  rgb_led.begin();
+  rgb_led.setBrightness(80);
+  rgb_led.show();
+#else
   pinMode(LED_PIN, OUTPUT);
   led_write(false);
+#endif
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   WiFi.macAddress(my_mac);
   char mac_str[18];

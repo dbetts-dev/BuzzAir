@@ -30,22 +30,55 @@ inline constexpr const char *AIRBUZZ_FW_VERSION = "0.2.0";
 inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
 inline constexpr uint32_t STALE_AFTER_MS = 15000;
 inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
+// --- Board selection -----------------------------------------------------
+// AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
+// Without it the build is for the C3 prototype board. Pins below are
+// per-board; everything else (packets, fairness, beacon, telemetry,
+// REST/WS API) is identical on both boards.
+// Production customer button is GPIO4 on BOTH boards (see README §9) —
+// the onboard BOOT button below is bench-test only, on both boards.
+#ifdef AIRBUZZ_S3
+// ESP32-S3 SuperMini HW-747 (ESP32-S3FH4R2).
+// BOOT button = GPIO0, active-low. Press AFTER boot only — GPIO0 is
+// a boot strapping pin; holding it at power-on enters download mode.
+// Timestamp the press in the ISR (see controller).
+inline constexpr uint8_t BUTTON_PIN = 0;
+// WS2812 RGB LED = GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT
+// the usual GRB (CircuitPython board page for the generic S3
+// SuperMini) — see controller/main.cpp. If the winner LED shows red
+// instead of green on your board, your variant is GRB: change
+// NEO_RGB to NEO_GRB there and reflash.
+inline constexpr uint8_t LED_PIN = 48;
+inline constexpr bool LED_IS_WS2812 = true;
+inline constexpr bool LED_ACTIVE_LOW = false;  // N/A for WS2812
+#else
+// ESP32-C3 SuperMini HW-466AB.
 // BOOT button = GPIO9, active-low. Press AFTER boot only —
 // GPIO9 is a boot strapping pin; holding it at power-on enters
 // download mode. Timestamp the press in the ISR (see controller).
 inline constexpr uint8_t BUTTON_PIN = 9;
 // Blue LED = GPIO8, active-low (LOW = on). NO RGB on this board.
-// S3 production board: WS2812 on GPIO48 — per-state colours are a
-// game config concept for that board, not for this C3 prototype.
 inline constexpr uint8_t LED_PIN = 8;
+inline constexpr bool LED_IS_WS2812 = false;
 inline constexpr bool LED_ACTIVE_LOW = true;
+#endif
+// Production customer button (both boards): GPIO4 + GND, 2 wires
+// from the existing button contacts. See README §9.
+inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 
-// Battery — PRODUCTION S3 STUB ONLY. The C3 prototype is USB-powered
-// and has no battery pads, so read_battery_mv() (controller) returns
-// BATTERY_MV_NOT_PRESENT (-1) and the host reports battery_mv: null.
-// Production S3 SuperMini: battery on B+/B-, read it via ADC (voltage
-// divider on the board — check the HW-747 schematic for the pin and
-// divider ratio) and return millivolts; do NOT fake a value on C3.
+// Battery — STUB on both boards for now, returning
+// BATTERY_MV_NOT_PRESENT (-1); the host reports battery_mv: null.
+// C3: USB-powered, no battery pads — nothing to read, never faked.
+// S3 HW-747: B+/B- pads + TP4054 charger exist, but no reliable
+// HW-747 schematic / battery-sense ADC pin or divider ratio was
+// found (web search Dec 3, 2026 — sellers publish no schematic,
+// and the pinout guides say "verify before use"). TODO before
+// relying on battery_mv on S3: on the actual board, measure the
+// BAT node with a multimeter, check whether any GPIO is tied to a
+// divider, and if there is none, add an external divider
+// (e.g. 100k + 100k, BAT -> ADC1 GPIO1) and implement
+// read_battery_mv() in src/controller/main.cpp with that pin/ratio.
+// Do NOT guess a pin and ship it — a wrong ADC pin reads 0 V.
 inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.
@@ -53,11 +86,20 @@ inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
 
 // --- Host-A <-> Host-B UART link (production, and host_single note) ------
 // TX/RX crossed between the two host boards, common GND.
-// Host-A TX (GPIO10) -> Host-B RX (GPIO20)
-// Host-A RX (GPIO20) -> Host-B TX (GPIO10)
 // 921600 baud, JSON lines, <1 ms transfer.
+// C3: Host-A TX (GPIO10) -> Host-B RX (GPIO20);
+//     Host-A RX (GPIO20) -> Host-B TX (GPIO10).
+// S3: GPIO19/20 are the native-USB D-/D+ pins, so GPIO20 cannot be
+// the UART RX. S3 uses RX GPIO11 instead (TX stays GPIO10):
+//     Host-A TX (GPIO10) -> Host-B RX (GPIO11);
+//     Host-A RX (GPIO11) -> Host-B TX (GPIO10).
+#ifdef AIRBUZZ_S3
+inline constexpr uint8_t HOST_UART_TX_PIN = 10;
+inline constexpr uint8_t HOST_UART_RX_PIN = 11;
+#else
 inline constexpr uint8_t HOST_UART_TX_PIN = 10;
 inline constexpr uint8_t HOST_UART_RX_PIN = 20;
+#endif
 inline constexpr uint32_t HOST_UART_BAUD = 921600;
 
 // --- Host-B Wi-Fi / API --------------------------------------------------
@@ -78,9 +120,11 @@ inline constexpr const char *API_TOKEN = "changeme";
 // closes and the host broadcasts CMD_LOCK.
 enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2, COLLECTING = 3 };
 
-// LED blink patterns (C3 prototype, blue LED only).
-// Solid = armed, fast blink = winner/locked, slow blink = idle,
-// off = locked-out. Colours come later, on the S3.
+// LED blink patterns. C3: blue LED only, same patterns, no colour.
+// S3 (WS2812, placeholder mapping — per-state colours are
+// game-configured in production, see controller/main.cpp):
+//   slow blink = idle, blue; solid = armed, white;
+//   fast blink = winner/locked, green; off = locked-out.
 enum class LedPattern : uint8_t {
   OFF = 0,
   SOLID = 1,

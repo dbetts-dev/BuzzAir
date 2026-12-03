@@ -32,8 +32,10 @@ and its loop adds jitter to the timing path.
   that beacon at boot, so a host on a venue Wi-Fi channel still works
   — see "Channel discovery" below.
 
-Production board will be the ESP32-S3 SuperMini HW-747. That is a
-board change, not a rewrite — same packet format, same API.
+Production board is the ESP32-S3 SuperMini HW-747 (ACEIRMC 10-pack,
+$35.98/10 = $3.60/board). That is a board change, not a rewrite —
+same packet format, same API. See "ESP32-S3 SuperMini HW-747" below
+for the S3 build targets, pin differences, and the arrival check.
 
 ## Architecture
 
@@ -145,6 +147,83 @@ event is sent only when a player's status changes
 (`alive -> stale`, `stale -> offline`, `offline -> alive`), with
 `last_seen_age_s` / `rssi_dbm` included.
 
+## ESP32-S3 SuperMini HW-747 (production board)
+
+The S3 targets live alongside the C3 ones — same four roles, `_s3`
+suffix, same packets (HELLO v2, fw 0.2.0), same fairness/COLLECTING
+logic, same beacon channel discovery, same heartbeat telemetry,
+same REST/WS API. The C3 envs are untouched and still build.
+
+```bash
+pio run -e controller_s3
+pio run -e host_a_s3
+pio run -e host_b_s3
+pio run -e host_single_s3
+```
+
+Flash the first S3 board the same way as a C3, with the S3 env:
+
+```bash
+pio run -t upload -e controller_s3   # flash to BOTH S3 controllers
+pio run -t upload -e host_single_s3  # flash to the S3 host board
+```
+
+Pin differences vs C3 (selected by `-D AIRBUZZ_S3` in the `_s3`
+envs, see `lib/common/config.h`):
+
+| | C3 HW-466AB | S3 HW-747 |
+| --- | --- | --- |
+| Board (PlatformIO) | `esp32-c3-devkitm-1` | `esp32-s3-devkitc-1`, flash 4 MB, PSRAM opi 2 MB |
+| Chip | ESP32-C3FH4, 160 MHz | ESP32-S3FH4R2, dual-core 240 MHz |
+| Onboard BOOT button | GPIO9 | GPIO0 (press after boot, both boards) |
+| LED | blue, GPIO8, active-low | WS2812 RGB, GPIO48 |
+| Battery | none | B+/B- pads + TP4054 charger |
+| Host UART RX | GPIO20 | GPIO11 — GPIO19/20 are native USB on the S3 |
+| Antenna | ceramic | ceramic (not the PCB antenna originally asked for) |
+
+Production customer button is GPIO4 + GND on both boards (README
+§9) — the onboard BOOT button is bench-test only.
+
+RGB mapping (placeholder — per-state colours are game-configured
+in production via `POST /api/v1/config`; this is only so the bench
+test has something visible): idle = slow blink blue, armed = solid
+white, winner = fast blink green, locked-out = off. Brightness 80/255.
+
+**Battery status — still a stub on S3.** `read_battery_mv()` returns
+-1 and the host reports `battery_mv: null`. The B+/B- pads and
+TP4054 charger are real, but no reliable HW-747 schematic /
+battery-sense ADC pin or divider ratio was found (web search
+Dec 3, 2026 — sellers publish no schematic, pinout guides say
+"verify before use"). Before relying on `battery_mv` on S3:
+measure the BAT node on the actual board, check whether any GPIO
+is tied to a divider, and if there is none, add an external
+divider (e.g. 100k + 100k, BAT -> ADC1 GPIO1) and implement
+`read_battery_mv()` with that pin/ratio. Do not guess a pin.
+
+**Arrival verification checklist — do this before trusting the
+batch.** The ACEIRMC listing copy says "160MHz" — a factory
+copy-paste error (a real S3 is dual-core 240 MHz). Note: the small
+red component marked "C3" in the listing photo is the ceramic
+antenna, not a chip marking — do not use it to judge the chip.
+Verify on the actual boards:
+
+1. Chip top marking reads `ESP32-S3FH4R2`.
+2. Back silkscreen reads `Super Mini / ESP32-S3 / HW-747 V0.0.2`.
+3. B+/B- pads are present by the USB-C connector.
+4. Flash one board with `controller_s3` and check the boot log:
+   it should say `S3 SuperMini HW-747`, and the RGB LED should
+   slow-blink blue when idle. If the winner LED shows red instead
+   of green, your variant is GRB, not RGB: change `NEO_RGB` to
+   `NEO_GRB` in `src/controller/main.cpp` and reflash.
+5. If the boards are actually C3s (no B+/B- pads, no RGB), they
+   still work as C3 prototype controllers — flash the plain
+   `controller` env — but they have no charger and no RGB, so
+   they are not production boards.
+
+S3 is thirstier than C3 (RX ~88–91 mA vs ~84–87 mA); on a 500 mAh
+cell expect ~4.7 h always-armed. See the earlier battery tables
+in the project notes for the full lifetime / charge-time table.
+
 ## 1. GitHub — create the repo
 
 Web UI, or from this folder:
@@ -203,9 +282,19 @@ pio run -e host_b
 pio run -e host_single
 ```
 
+S3 production board — same four roles, `_s3` envs:
+
+```bash
+pio run -e controller_s3
+pio run -e host_a_s3
+pio run -e host_b_s3
+pio run -e host_single_s3
+```
+
 Success looks like: `SUCCESS` for each env, with flash/RAM use
 reported. `controller` has no extra libraries; `host_b` /
 `host_single` pull in ESPAsyncWebServer + ArduinoJson on first build.
+`controller_s3` also pulls in Adafruit NeoPixel for the GPIO48 RGB LED.
 
 ## 4. First flash — USB only
 
