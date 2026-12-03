@@ -44,6 +44,12 @@ static uint8_t my_mac[6] = {0};
 static LedPattern led_pattern = LedPattern::SLOW_BLINK;
 static uint32_t led_last_toggle_ms = 0;
 static bool led_on = false;
+// ESP-NOW channel actually in use. Default 6; at boot the controller
+// scans for the host's beacon and follows the channel it is on, so a
+// host_single on a venue AP channel (e.g. 1 or 11) still works.
+static uint8_t espnow_channel = ESPNOW_CHANNEL;
+static volatile uint8_t beacon_channel_seen = 0;
+static volatile bool beacon_seen = false;
 
 static void led_write(bool on) {
   // Active-low: LOW = on.
@@ -102,10 +108,22 @@ static void send_press(uint32_t ts_us) {
                 current_round, (int)err, mac_str);
 }
 
-// ESP-NOW receive: host commands. Runs in the Wi-Fi task, not the ISR.
+// ESP-NOW receive: host commands and beacons. Runs in the Wi-Fi
+// task, not the ISR.
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
-  if (len < 1 || data[0] != PKT_COMMAND) return;
+  if (len < 1) return;
+  // Host beacon: record the channel it is on. Used by the boot scan;
+  // also seen in normal operation (ignored there).
+  if (data[0] == PKT_BEACON && len >= (int)sizeof(BeaconPacket)) {
+    const auto *b = reinterpret_cast<const BeaconPacket *>(data);
+    if (b->channel >= 1 && b->channel <= 13) {
+      beacon_channel_seen = b->channel;
+      beacon_seen = true;
+    }
+    return;
+  }
+  if (data[0] != PKT_COMMAND) return;
   if (len < (int)sizeof(CommandPacket)) return;
   const auto *cmd = reinterpret_cast<const CommandPacket *>(data);
 
@@ -134,6 +152,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       current_round = cmd->round_id;
       game_state = GameState::IDLE;
       armed_for_this_round = false;
+      button_was_down_at_arm = false;
       led_pattern = LedPattern::SLOW_BLINK;
       Serial.println("[cmd] RESET -> IDLE");
       break;
@@ -161,8 +180,9 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   (void)info;
 }
 
-static void on_espnow_sent(const uint8_t *mac, esp_now_send_status_t status) {
-  (void)mac;
+static void on_espnow_sent(const wifi_tx_info_t *info,
+                           esp_now_send_status_t status) {
+  (void)info;
   (void)status;
 }
 
@@ -177,7 +197,6 @@ void setup() {
   WiFi.macAddress(my_mac);
   char mac_str[18];
   mac_to_str(my_mac, mac_str, sizeof(mac_str));
-  Serial.printf("[airbuzz] MAC=%s channel=%u\n", mac_str, ESPNOW_CHANNEL);
 
   // ESP-NOW needs Wi-Fi in STA mode, but no AP association.
   WiFi.mode(WIFI_STA);
@@ -191,13 +210,44 @@ void setup() {
   }
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_register_send_cb(on_espnow_sent);
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_peer_info_t peer{};
-  memset(peer.peer_addr, 0xFF, 6);
+  memcpy(peer.peer_addr, bcast, 6);
   peer.channel = ESPNOW_CHANNEL;
   peer.encrypt = false;
   if (esp_now_add_peer(&peer) != ESP_OK) {
     Serial.println("[airbuzz] FATAL: broadcast peer add failed");
   }
+
+  // Channel scan: the host beacons every 500 ms on its ESP-NOW
+  // channel. Listen 300 ms per channel (1, 6, 11 first — the usual
+  // 2.4 GHz channels — then the rest). Power the host first; if no
+  // beacon is found, fall back to the default channel 6 and the
+  // host can still be found when it comes up on 6.
+  static const uint8_t scan_channels[] = {1, 6, 11, 2, 3, 4,
+                                          5, 7, 8, 9, 10, 12, 13};
+  for (uint8_t ch : scan_channels) {
+    beacon_seen = false;
+    esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+    uint32_t scan_start = millis();
+    while (millis() - scan_start < 300) delay(10);
+    if (beacon_seen) {
+      espnow_channel = beacon_channel_seen;
+      Serial.printf("[airbuzz] host beacon on ch=%u\n", espnow_channel);
+      break;
+    }
+  }
+  if (!beacon_seen) {
+    espnow_channel = ESPNOW_CHANNEL;
+    Serial.println("[airbuzz] no host beacon — defaulting to ch 6");
+  }
+  if (espnow_channel != ESPNOW_CHANNEL) {
+    esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
+    esp_now_del_peer(bcast);
+    peer.channel = espnow_channel;
+    esp_now_add_peer(&peer);
+  }
+  Serial.printf("[airbuzz] MAC=%s channel=%u\n", mac_str, espnow_channel);
 
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
   send_hello();
@@ -206,6 +256,17 @@ void setup() {
 
 void loop() {
   led_update();
+
+  // Held-at-arm release: this must be polled every loop, NOT only
+  // when a press interrupt fires. The button interrupt is FALLING
+  // only, so releasing a held button generates no interrupt — polling
+  // here is what clears the held flag. Until the button is released
+  // the hold is still ignored; after release a fresh press counts,
+  // in the same round, with no reset / re-arm needed.
+  if (button_was_down_at_arm && digitalRead(BUTTON_PIN) == HIGH) {
+    button_was_down_at_arm = false;
+    Serial.println("[press] held button released — fresh press counts");
+  }
 
   // The ISR only set a flag. Do the ESP-NOW send here, in loop context.
   if (isr_press_pending) {

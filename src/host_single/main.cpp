@@ -56,8 +56,42 @@ static uint8_t winner_mac_bytes[6] = {0};
 static bool winner_set = false;
 static bool lock_sent = false;
 static uint32_t window_ends_ms = 0;
+static uint32_t last_beacon_ms = 0;
 static uint8_t armed_macs[16][6];
 static uint8_t armed_count = 0;
+// ESP-NOW channel actually in use. Default 6; after a STA connect it
+// follows the venue AP's channel (see setup). Controllers find it
+// via the beacon, so they never need a manual channel change.
+static uint8_t espnow_channel = ESPNOW_CHANNEL;
+
+// Add one press to the ranked list, sorted by ts_us (earliest first).
+// One press per controller per round — a duplicate MAC keeps its
+// earliest timestamp. Deltas are recomputed from the earliest press
+// after every insert, so arrival order never decides the winner.
+static void add_ranked_press(const uint8_t mac[6], uint32_t ts_us) {
+  for (uint8_t i = 0; i < ranked_count; i++) {
+    if (mac_equal(ranked[i].mac, mac)) return;
+  }
+  if (ranked_count >= 16) return;
+  ranked[ranked_count].ts_us = ts_us;
+  memcpy(ranked[ranked_count].mac, mac, 6);
+  ranked[ranked_count].delta_ms = 0;
+  ranked_count++;
+  for (int i = ranked_count - 1; i > 0; i--) {
+    if ((int32_t)(ranked[i].ts_us - ranked[i - 1].ts_us) < 0) {
+      RankedPress tmp = ranked[i];
+      ranked[i] = ranked[i - 1];
+      ranked[i - 1] = tmp;
+    } else {
+      break;
+    }
+  }
+  for (uint8_t i = 0; i < ranked_count; i++) {
+    ranked[i].delta_ms =
+        (int32_t)(ranked[i].ts_us - ranked[0].ts_us) / 1000;
+    if (ranked[i].delta_ms < 0) ranked[i].delta_ms = 0;
+  }
+}
 
 static Player *find_or_add_player(const String &mac) {
   for (uint8_t i = 0; i < player_count; i++) {
@@ -118,6 +152,38 @@ static void send_lock_event() {
   Serial.printf("[host] lock sent winner=%s presses=%u\n", m, ranked_count);
 }
 
+// End the fairness window: winner is the earliest timestamp in the
+// ranked list, lock the round, tell the controllers (winner fast-blinks,
+// losers go dark), and report the full ranked list on /ws.
+// Called once, either when the window expires or on a forced lock.
+static void finalize_lock() {
+  if (!winner_set || lock_sent) return;
+  lock_sent = true;
+  memcpy(winner_mac_bytes, ranked[0].mac, 6);
+  game_state = GameState::LOCKED;
+  broadcast_command(CMD_LOCK, current_round, &winner_mac_bytes, 1);
+  send_lock_event();
+}
+
+// Cancel a window in progress (unlock): back to ARMED, no lock sent.
+static void cancel_collecting() {
+  winner_set = false;
+  ranked_count = 0;
+  lock_sent = false;
+  winner_mac = "";
+  game_state = GameState::ARMED;
+  broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+}
+
+static void broadcast_beacon() {
+  BeaconPacket pkt{};
+  pkt.type = PKT_BEACON;
+  pkt.channel = espnow_channel;
+  pkt.round_id = current_round;
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+}
+
 static void apply_arm(uint16_t round_id, JsonArray arm_set) {
   current_round = round_id;
   game_state = GameState::ARMED;
@@ -163,39 +229,30 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
   const auto *pkt = reinterpret_cast<const PressPacket *>(data);
-  if (game_state != GameState::ARMED || !is_armed_mac(pkt->mac) ||
-      pkt->round_id != current_round) {
+  // Presses are only accepted while ARMED or COLLECTING. Once the
+  // window closes the state is LOCKED and later presses are ignored.
+  if ((game_state != GameState::ARMED &&
+       game_state != GameState::COLLECTING) ||
+      !is_armed_mac(pkt->mac) || pkt->round_id != current_round) {
     return;
   }
   if (!winner_set) {
+    // First valid press: start the fairness window. Do NOT lock yet
+    // and do NOT tell the controllers yet — presses arriving inside
+    // the window still count, ranked by timestamp.
     winner_set = true;
-    memcpy(winner_mac_bytes, pkt->mac, 6);
-    ranked[0].ts_us = pkt->ts_us;
-    memcpy(ranked[0].mac, pkt->mac, 6);
-    ranked[0].delta_ms = 0;
-    ranked_count = 1;
-    game_state = GameState::LOCKED;
+    add_ranked_press(pkt->mac, pkt->ts_us);
+    game_state = GameState::COLLECTING;
     window_ends_ms = millis() + FAIRNESS_WINDOW_MS;
-    broadcast_command(CMD_LOCK, current_round, &winner_mac_bytes, 1);
     char m[18];
     mac_to_str(pkt->mac, m, sizeof(m));
-    Serial.printf("[host] LOCK winner=%s ts_us=%lu\n", m,
-                  (unsigned long)pkt->ts_us);
-  } else if (ranked_count < 16) {
-    int32_t delta_ms = (int32_t)(pkt->ts_us - ranked[0].ts_us) / 1000;
-    if (delta_ms < 0) delta_ms = 0;
-    ranked[ranked_count].ts_us = pkt->ts_us;
-    memcpy(ranked[ranked_count].mac, pkt->mac, 6);
-    ranked[ranked_count].delta_ms = delta_ms;
-    ranked_count++;
-    for (int i = ranked_count - 1; i > 1; i--) {
-      if (ranked[i].delta_ms < ranked[i - 1].delta_ms) {
-        RankedPress tmp = ranked[i];
-        ranked[i] = ranked[i - 1];
-        ranked[i - 1] = tmp;
-      }
-    }
-    ranked[0].delta_ms = 0;
+    Serial.printf("[host] COLLECTING first=%s ts_us=%lu window=%lums\n", m,
+                  (unsigned long)pkt->ts_us,
+                  (unsigned long)FAIRNESS_WINDOW_MS);
+  } else {
+    // Inside the window: collect and rank by timestamp, not arrival.
+    add_ranked_press(pkt->mac, pkt->ts_us);
+    Serial.printf("[host] collected presses=%u\n", ranked_count);
   }
 }
 
@@ -214,7 +271,9 @@ static void setup_routes() {
     doc["round_id"] = current_round;
     doc["state"] = game_state == GameState::IDLE    ? "idle"
                    : game_state == GameState::ARMED ? "armed"
-                                                    : "locked";
+                   : game_state == GameState::COLLECTING ? "collecting"
+                                                         : "locked";
+    doc["espnow_channel"] = espnow_channel;
     doc["winner"] = winner_mac;
     doc["last_lock"] = last_lock_json;
     String out;
@@ -301,15 +360,28 @@ static void setup_routes() {
       if (cmd == CMD_RESET) {
         game_state = GameState::IDLE;
         winner_mac = "";
+        winner_set = false;
+        ranked_count = 0;
+        lock_sent = false;
         broadcast_command(CMD_RESET, current_round, nullptr, 0);
       } else if (cmd == CMD_LOCK) {
-        game_state = GameState::LOCKED;
-        broadcast_command(CMD_LOCK, current_round,
-                          winner_set ? &winner_mac_bytes : nullptr,
-                          winner_set ? 1 : 0);
+        // Forced lock: if a fairness window is collecting, end it now
+        // and report the presses collected so far.
+        if (game_state == GameState::COLLECTING) {
+          finalize_lock();
+        } else {
+          game_state = GameState::LOCKED;
+          broadcast_command(CMD_LOCK, current_round,
+                            winner_set ? &winner_mac_bytes : nullptr,
+                            winner_set ? 1 : 0);
+        }
       } else if (cmd == CMD_UNLOCK) {
-        game_state = GameState::ARMED;
-        broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+        if (game_state == GameState::COLLECTING) {
+          cancel_collecting();
+        } else {
+          game_state = GameState::ARMED;
+          broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+        }
       }
       req->send(200, "application/json", "{\"ok\":true}");
     });
@@ -329,7 +401,11 @@ void setup() {
   Serial.println("\n[airbuzz] host_single starting — PROTOTYPE ONLY");
   Serial.println("[airbuzz] ESP-NOW + Wi-Fi on one radio: expect Wi-Fi jitter");
 
-  // Wi-Fi first (STA, AP fallback), then ESP-NOW on the same channel.
+  // Wi-Fi first (STA, AP fallback), then ESP-NOW on the SAME channel.
+  // ESP-NOW and Wi-Fi share one radio: if STA joins on channel 11
+  // and ESP-NOW is forced to 6, the host goes deaf to the controllers.
+  // So ESP-NOW follows the actual Wi-Fi channel, and the host beacons
+  // that channel so controllers can find it at boot (see controller).
   // NOTE: in production these are two boards for exactly this reason.
   WiFi.mode(WIFI_AP_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -338,18 +414,27 @@ void setup() {
     delay(250);
   }
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[airbuzz] STA connected, IP=%s\n",
-                  WiFi.localIP().toString().c_str());
+    espnow_channel = WiFi.channel();
+    Serial.printf("[airbuzz] STA connected, IP=%s channel=%u\n",
+                  WiFi.localIP().toString().c_str(), espnow_channel);
+    if (espnow_channel != ESPNOW_CHANNEL) {
+      Serial.printf("[airbuzz] NOTE: ESP-NOW follows STA channel %u "
+                    "(not default %u) — controllers find it via beacon\n",
+                    espnow_channel, ESPNOW_CHANNEL);
+    }
   } else {
+    // AP fallback is forced to channel 6, so ESP-NOW stays on 6 too.
+    espnow_channel = ESPNOW_CHANNEL;
     String mac_nocolon = WiFi.macAddress();
     mac_nocolon.replace(":", "");
     String ap = String(AP_SSID_PREFIX) + mac_nocolon.substring(8);
-    WiFi.softAP(ap.c_str(), AP_PASSWORD);
-    Serial.printf("[airbuzz] STA failed — AP fallback %s, 192.168.4.1\n",
-                  ap.c_str());
+    WiFi.softAP(ap.c_str(), AP_PASSWORD, ESPNOW_CHANNEL);
+    Serial.printf("[airbuzz] STA failed — AP fallback %s, 192.168.4.1, "
+                  "ch %u\n",
+                  ap.c_str(), espnow_channel);
   }
   MDNS.begin(MDNS_NAME);
-  esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {
     Serial.println("[airbuzz] FATAL: esp_now_init failed");
@@ -358,7 +443,7 @@ void setup() {
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_peer_info_t peer{};
   memset(peer.peer_addr, 0xFF, 6);
-  peer.channel = ESPNOW_CHANNEL;
+  peer.channel = espnow_channel;
   peer.encrypt = false;
   esp_now_add_peer(&peer);
 
@@ -366,21 +451,30 @@ void setup() {
                 AwsEventType type, void *arg, uint8_t *data, size_t len) {
     (void)s; (void)arg; (void)data; (void)len;
     if (type == WS_EVT_CONNECT) {
-      Serial.printf("[ws] client connected id=%u\n", c->id());
+      Serial.printf("[ws] client connected id=%lu\n", (unsigned long)c->id());
     }
   });
   server.addHandler(&ws);
   setup_routes();
   server.begin();
-  Serial.println("[airbuzz] host_single ready — REST :80, WS /ws, ESP-NOW ch 6");
+  Serial.printf("[airbuzz] host_single ready — REST :80, WS /ws, "
+                "ESP-NOW ch %u\n",
+                espnow_channel);
 }
 
 void loop() {
   ws.cleanupClients();
+  // End of the 15 ms fairness window: lock once, with the full
+  // ranked list. The lock (and the controllers' LED change) happens
+  // here, not on the first press.
   if (winner_set && !lock_sent &&
       (int32_t)(millis() - window_ends_ms) >= 0) {
-    lock_sent = true;
-    send_lock_event();
+    finalize_lock();
+  }
+  // Beacon so controllers can find this host's channel at boot.
+  if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
+    last_beacon_ms = millis();
+    broadcast_beacon();
   }
   delay(1);
 }

@@ -27,7 +27,10 @@ and its loop adds jitter to the timing path.
   off = locked-out. Per-state *colours* are a game config concept
   for the S3 production board (WS2812 on GPIO48), not this prototype.
 - Power: USB-C 5V only. No B+/B- battery pads, no charger here.
-- Radio: ESP-NOW broadcast, fixed channel 6, private, no internet.
+- Radio: ESP-NOW broadcast, private, no internet. Default channel 6.
+  The host beacons its channel every 500 ms and controllers scan for
+  that beacon at boot, so a host on a venue Wi-Fi channel still works
+  — see "Channel discovery" below.
 
 Production board will be the ESP32-S3 SuperMini HW-747. That is a
 board change, not a rewrite — same packet format, same API.
@@ -52,10 +55,34 @@ so Host-A arbitration and Host-B API are separate files/targets —
 splitting later is a flash choice.
 
 Arbitration (Host-A / host_single): gate (only count when armed),
-timestamp in the button ISR (`micros()`), lock on the first valid
-press, collect for a 15 ms fairness window, rank presses in that
-window by timestamp — not arrival order. Ignore non-armed, early,
-and held-at-arm presses.
+timestamp in the button ISR (`micros()`), then a 15 ms fairness
+window. The first valid press starts the window — it does **not**
+lock the round. All valid presses inside the window are collected
+and ranked by timestamp, not arrival order; the earliest timestamp
+wins. When the window closes the host locks, broadcasts the winner
+to the controllers (winner fast-blinks, losers go dark), and sends
+the full ranked lock event on `/ws` / UART. Ignore non-armed and
+early presses. A press held at ARM is ignored only until the button
+is released — after release a fresh press in the same round counts,
+no reset / re-arm needed.
+
+## Channel discovery
+
+ESP-NOW and Wi-Fi share one radio, so host and controllers must be
+on the same channel. Host-A has no Wi-Fi and stays on channel 6.
+`host_single` joins venue Wi-Fi first, so its ESP-NOW channel
+**follows the venue AP's channel** (`WiFi.channel()` after connect);
+in AP-fallback mode the AP is forced to channel 6. The host
+broadcasts a beacon every 500 ms on its ESP-NOW channel, and each
+controller scans channels 1, 6, 11, then the rest, at boot
+(~300 ms per channel, ~4 s worst case if the host is off) and locks
+onto the beacon channel. Practical rules:
+
+- Power the host first, then the controllers (or tap RST on a
+  controller to re-scan).
+- The host logs its channel at boot, e.g. `ESP-NOW ch 11`, and
+  `GET /api/v1/state` reports `espnow_channel`.
+- No manual channel config is needed on the controllers.
 
 ## 1. GitHub — create the repo
 
@@ -157,12 +184,15 @@ Host, expected:
 
 ```
 [airbuzz] host_single starting — PROTOTYPE ONLY
-[airbuzz] STA connected, IP=192.168.1.XX
-[airbuzz] host_single ready — REST :80, WS /ws, ESP-NOW ch 6
+[airbuzz] STA connected, IP=192.168.1.XX channel=11
+[airbuzz] NOTE: ESP-NOW follows STA channel 11 (not default 6) — controllers find it via beacon
+[airbuzz] host_single ready — REST :80, WS /ws, ESP-NOW ch 11
 ```
 
-If STA fails, the host falls back to AP `AirBuzz-XXXX` at
-`192.168.4.1`. Join that AP from a laptop to provision it.
+The channel in that log is the ESP-NOW channel. Controllers log
+`host beacon on ch=11` (or `no host beacon — defaulting to ch 6`)
+at boot. If STA fails, the host falls back to AP `AirBuzz-XXXX` at
+`192.168.4.1` on channel 6. Join that AP from a laptop to provision it.
 
 ## 6. Provision Wi-Fi and players
 
@@ -238,8 +268,11 @@ curl -X POST -H "X-AirBuzz-Token: changeme" \
 ```
 
 Try the edge cases: press before ARM (ignored), hold BOOT at ARM
-(ignored until release + re-press), arm only one controller via
-`arm_set` (the other stays slow-blinking, its press is ignored).
+(release it, then press again in the same round — the fresh press
+counts), press both controllers within 15 ms (both appear in the
+lock event, ranked by timestamp, winner rank 1), arm only one
+controller via `arm_set` (the other stays slow-blinking, its press
+is ignored).
 
 ## 8. OTA — after first flash only
 

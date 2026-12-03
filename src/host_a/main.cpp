@@ -46,6 +46,38 @@ static uint8_t winner_mac[6] = {0};
 static bool winner_set = false;
 static bool lock_sent = false;
 static uint32_t window_ends_ms = 0;
+static uint32_t last_beacon_ms = 0;
+
+// Add one press to the ranked list, sorted by ts_us (earliest first).
+// One press per controller per round — a duplicate MAC keeps its
+// earliest timestamp. Deltas are recomputed from the earliest press
+// after every insert, so arrival order never decides the winner.
+static void add_ranked_press(const uint8_t mac[6], uint32_t ts_us) {
+  for (uint8_t i = 0; i < ranked_count; i++) {
+    if (mac_equal(ranked[i].mac, mac)) return;
+  }
+  if (ranked_count >= 16) return;
+  ranked[ranked_count].ts_us = ts_us;
+  memcpy(ranked[ranked_count].mac, mac, 6);
+  ranked[ranked_count].delta_ms = 0;
+  ranked_count++;
+  // Insertion sort by ts_us. Signed diff handles micros() wrap for
+  // presses that are close together (the only case that matters here).
+  for (int i = ranked_count - 1; i > 0; i--) {
+    if ((int32_t)(ranked[i].ts_us - ranked[i - 1].ts_us) < 0) {
+      RankedPress tmp = ranked[i];
+      ranked[i] = ranked[i - 1];
+      ranked[i - 1] = tmp;
+    } else {
+      break;
+    }
+  }
+  for (uint8_t i = 0; i < ranked_count; i++) {
+    ranked[i].delta_ms =
+        (int32_t)(ranked[i].ts_us - ranked[0].ts_us) / 1000;
+    if (ranked[i].delta_ms < 0) ranked[i].delta_ms = 0;
+  }
+}
 
 // Armed MACs for this round. Empty list (count 0) = all armed.
 static uint8_t armed_macs[16][6];
@@ -91,6 +123,41 @@ static void broadcast_command(uint8_t cmd, uint16_t round_id,
   for (uint8_t i = 0; i < pkt.mac_count; i++) {
     memcpy(pkt.macs[i], macs[i], 6);
   }
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+}
+
+// End the fairness window: winner is the earliest timestamp in the
+// ranked list, lock the round, tell the controllers (winner fast-blinks,
+// losers go dark), and report the full ranked list to Host-B.
+// Called once, either when the window expires or on a forced lock.
+static void finalize_lock() {
+  if (!winner_set || lock_sent) return;
+  lock_sent = true;
+  memcpy(winner_mac, ranked[0].mac, 6);
+  game_state = GameState::LOCKED;
+  broadcast_command(CMD_LOCK, current_round, &winner_mac, 1);
+  uart_send_lock();
+  char mac_str[18];
+  mac_to_str(winner_mac, mac_str, sizeof(mac_str));
+  Serial.printf("[host-a] LOCK winner=%s presses=%u\n", mac_str,
+                ranked_count);
+}
+
+// Cancel a window in progress (unlock): back to ARMED, no lock sent.
+static void cancel_collecting() {
+  winner_set = false;
+  ranked_count = 0;
+  lock_sent = false;
+  game_state = GameState::ARMED;
+  broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+}
+
+static void broadcast_beacon() {
+  BeaconPacket pkt{};
+  pkt.type = PKT_BEACON;
+  pkt.channel = ESPNOW_CHANNEL;
+  pkt.round_id = current_round;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
 }
@@ -148,12 +215,22 @@ static void handle_uart_line(const String &line) {
   } else if (strcmp(type, "reset") == 0) {
     apply_reset();
   } else if (strcmp(type, "lock") == 0) {
-    game_state = GameState::LOCKED;
-    broadcast_command(CMD_LOCK, current_round, winner_set ? &winner_mac : nullptr,
-                      winner_set ? 1 : 0);
+    // Forced lock: if a fairness window is collecting, end it now
+    // and report the presses collected so far.
+    if (game_state == GameState::COLLECTING) {
+      finalize_lock();
+    } else {
+      game_state = GameState::LOCKED;
+      broadcast_command(CMD_LOCK, current_round, winner_set ? &winner_mac : nullptr,
+                        winner_set ? 1 : 0);
+    }
   } else if (strcmp(type, "unlock") == 0) {
-    game_state = GameState::ARMED;
-    broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+    if (game_state == GameState::COLLECTING) {
+      cancel_collecting();
+    } else {
+      game_state = GameState::ARMED;
+      broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+    }
   }
 }
 
@@ -179,7 +256,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   char mac_str[18];
   mac_to_str(p->mac, mac_str, sizeof(mac_str));
 
-  if (game_state != GameState::ARMED) {
+  // Presses are only accepted while ARMED or COLLECTING. Once the
+  // window closes the state is LOCKED and later presses are ignored.
+  if (game_state != GameState::ARMED &&
+      game_state != GameState::COLLECTING) {
     JsonDocument doc;
     doc["type"] = "press_ignored";
     doc["mac"] = mac_str;
@@ -200,41 +280,21 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (p->round_id != current_round) return;  // stale round
 
   if (!winner_set) {
-    // First valid press: lock immediately, then collect the window.
+    // First valid press: start the fairness window. Do NOT lock yet
+    // and do NOT tell the controllers yet — presses arriving inside
+    // the window still count, ranked by timestamp.
     winner_set = true;
-    memcpy(winner_mac, p->mac, 6);
-    ranked_count = 0;
-    ranked[0].ts_us = p->ts_us;
-    memcpy(ranked[0].mac, p->mac, 6);
-    ranked[0].delta_ms = 0;
-    ranked_count = 1;
-    game_state = GameState::LOCKED;
+    add_ranked_press(p->mac, p->ts_us);
+    game_state = GameState::COLLECTING;
     window_ends_ms = millis() + FAIRNESS_WINDOW_MS;
-    // Tell controllers now — winner blinks fast, others go dark.
-    broadcast_command(CMD_LOCK, current_round, &winner_mac, 1);
-    Serial.printf("[host-a] LOCK winner=%s ts_us=%lu\n", mac_str,
-                  (unsigned long)p->ts_us);
-  } else if (ranked_count < 16) {
-    // Inside the window: rank by timestamp, not arrival order.
-    int32_t delta_ms =
-        (int32_t)(p->ts_us - ranked[0].ts_us) / 1000;
-    if (delta_ms < 0) delta_ms = 0;  // micros() wrap / clock skew guard
-    ranked[ranked_count].ts_us = p->ts_us;
-    memcpy(ranked[ranked_count].mac, p->mac, 6);
-    ranked[ranked_count].delta_ms = delta_ms;
-    ranked_count++;
-    // Keep ranked sorted by delta (insertion sort, n is tiny).
-    for (int i = ranked_count - 1; i > 1; i--) {
-      if (ranked[i].delta_ms < ranked[i - 1].delta_ms) {
-        RankedPress tmp = ranked[i];
-        ranked[i] = ranked[i - 1];
-        ranked[i - 1] = tmp;
-      }
-    }
-    // Winner stays rank 1 (delta 0); re-assert after sorting.
-    ranked[0].delta_ms = 0;
-    Serial.printf("[host-a] ranked press mac=%s delta_ms=%ld rank=%u\n",
-                  mac_str, (long)delta_ms, ranked_count);
+    Serial.printf("[host-a] COLLECTING first=%s ts_us=%lu window=%lums\n",
+                  mac_str, (unsigned long)p->ts_us,
+                  (unsigned long)FAIRNESS_WINDOW_MS);
+  } else {
+    // Inside the window: collect and rank by timestamp, not arrival.
+    add_ranked_press(p->mac, p->ts_us);
+    Serial.printf("[host-a] collected mac=%s presses=%u\n", mac_str,
+                  ranked_count);
   }
 }
 
@@ -276,10 +336,17 @@ void loop() {
     }
   }
 
-  // End of the 15 ms fairness window: report the lock once.
+  // End of the 15 ms fairness window: lock once, with the full
+  // ranked list. The lock (and the controllers' LED change) happens
+  // here, not on the first press.
   if (winner_set && !lock_sent && (int32_t)(millis() - window_ends_ms) >= 0) {
-    lock_sent = true;
-    uart_send_lock();
+    finalize_lock();
+  }
+
+  // Beacon so controllers can find this host's channel at boot.
+  if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
+    last_beacon_ms = millis();
+    broadcast_beacon();
   }
   delay(1);
 }

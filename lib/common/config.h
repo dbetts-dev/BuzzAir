@@ -5,9 +5,17 @@
 #include <stdint.h>
 
 // --- Radio ---------------------------------------------------------------
-inline constexpr uint8_t ESPNOW_CHANNEL = 6;  // fixed, all nodes + host
+// Default ESP-NOW channel. All nodes + host must be on the SAME channel
+// (ESP-NOW and Wi-Fi share one radio). Channel 6 is the default.
+// host_single may end up on the venue AP's channel instead — see
+// "Channel discovery" below. Controllers do NOT need a manual channel
+// change: they scan for the host's beacon at boot (see controller).
+inline constexpr uint8_t ESPNOW_CHANNEL = 6;  // default, all nodes + host
 inline constexpr uint32_t FAIRNESS_WINDOW_MS = 15;
 inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
+// Host broadcasts a beacon this often on its ESP-NOW channel so
+// controllers can find it (see packet.h PKT_BEACON).
+inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 
 // --- Prototype board: ESP32-C3 SuperMini HW-466AB ------------------------
 // BOOT button = GPIO9, active-low. Press AFTER boot only —
@@ -44,7 +52,11 @@ inline constexpr const char *AP_PASSWORD = "airbuzz123";
 inline constexpr const char *API_TOKEN = "changeme";
 
 // --- Game state ----------------------------------------------------------
-enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2 };
+// COLLECTING is the 15 ms fairness window: the first valid press has
+// arrived, the host is collecting further presses, and no lock has
+// been sent yet. Controllers stay ARMED (solid LED) until the window
+// closes and the host broadcasts CMD_LOCK.
+enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2, COLLECTING = 3 };
 
 // LED blink patterns (C3 prototype, blue LED only).
 // Solid = armed, fast blink = winner/locked, slow blink = idle,

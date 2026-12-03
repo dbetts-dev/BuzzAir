@@ -9,6 +9,7 @@
 inline constexpr uint8_t PKT_PRESS = 1;
 inline constexpr uint8_t PKT_HELLO = 2;
 inline constexpr uint8_t PKT_COMMAND = 3;
+inline constexpr uint8_t PKT_BEACON = 4;
 
 inline constexpr uint8_t CMD_ARM = 1;
 inline constexpr uint8_t CMD_RESET = 2;  // back to IDLE
@@ -31,6 +32,17 @@ struct HelloPacket {
   uint8_t type;  // PKT_HELLO
   uint8_t mac[6];
   uint16_t round_id;  // last round this controller saw (0 = none)
+} __attribute__((packed));
+
+// Host -> Controllers, broadcast every ~500 ms on the host's ESP-NOW
+// channel. Lets controllers find the host's channel at boot without
+// a manual config change (see controller channel scan). The host's
+// channel is its Wi-Fi channel when it is a STA (host_single), or
+// ESPNOW_CHANNEL when it has no Wi-Fi (Host-A) or is in AP mode.
+struct BeaconPacket {
+  uint8_t type;  // PKT_BEACON
+  uint8_t channel;  // the channel this beacon was sent on
+  uint16_t round_id;
 } __attribute__((packed));
 
 // Host -> Controllers. Broadcast.

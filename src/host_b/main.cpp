@@ -124,7 +124,10 @@ static void setup_routes() {
     doc["round_id"] = current_round;
     doc["state"] = game_state == GameState::IDLE    ? "idle"
                    : game_state == GameState::ARMED ? "armed"
-                                                    : "locked";
+                   : game_state == GameState::COLLECTING ? "collecting"
+                                                         : "locked";
+    // Note: Host-B has no ESP-NOW, so it has no channel conflict.
+    // It only learns the lock after Host-A's fairness window closes.
     doc["winner"] = winner_mac;
     doc["last_lock"] = last_lock_json;
     String out;
