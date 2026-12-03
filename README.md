@@ -1,5 +1,13 @@
 # AirBuzz
 
+> **New here? Start with [docs/handover.md](docs/handover.md)** — a fresh AI
+> (or a fresh human) can take over from the repo alone, no conversation
+> history needed. Project docs: [plan](docs/plan.md) ·
+> [decisions](docs/decisions.md) ·
+> [concept of operations](docs/concept-of-operations.md) ·
+> [technical brief](docs/technical-brief.md) ·
+> [Brian integration](docs/brian-integration.md).
+
 Drop-in wireless/battery core module retrofitting into customer-owned
 hand-controller housings and buttons (RJ45 today), plus a Host box with
 a Secure/Fair state machine and REST API.
@@ -244,7 +252,15 @@ Repo layout:
 
 ```
 airbuzz/
-  platformio.ini
+  README.md
+  docs/                  # plan, decisions, con-ops, technical brief, Brian integration, handover
+    handover.md
+    plan.md
+    decisions.md
+    concept-of-operations.md
+    technical-brief.md
+    brian-integration.md
+  platformio.ini         # 8 envs: 4 roles x C3 + S3
   lib/common/config.h    # channel, pins, Wi-Fi, token — edit here
   lib/common/packet.h    # ESP-NOW packet structs (HELLO v2)
   lib/common/telemetry.h # alive/stale/offline thresholds + helpers

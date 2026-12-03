@@ -1,0 +1,134 @@
+# AirBuzz — Design Decisions
+
+Why each decision was made, and what was rejected. Dates are Dec 2026
+unless noted. Where a decision was later superseded, that is stated.
+
+## S3 SuperMini HW-747 is the production board
+
+- Chosen Dec 2, 2026, Rev 2. ESP32-S3FH4R2, 4 MB flash + 2 MB PSRAM.
+- Why: it is the cheapest SuperMini with an integrated LiPo charger
+  (TP4054, B+/B- pads) and an onboard RGB LED (WS2812, GPIO48) — the
+  two things the controller needs that no other cheap SuperMini has.
+- ACEIRMC 10-pack, $35.98/10 on Walmart = $3.60/board; 20 boards
+  (16 controllers + 2 host ESPs + 2 spares) from 2 packs.
+- S3 is the thirstiest ESP32 (RX ~88–91 mA vs C3 ~84–87 mA, modem-sleep
+  27.6 mA vs 16 mA, light-sleep 240 µA vs 130 µA). Current draw /
+  lifetime was explicitly made secondary to cost (Dave, Dec 2).
+  On a 500 mAh cell: ~4.7 h always-armed, ~19 h polling.
+- Rejected: ESP32-C3 SuperMini — no charger, no battery pads, no RGB
+  (blue LED GPIO8 only). Good for the prototype, not for production.
+  ESP32-C6 SuperMini — in between on current draw, no integrated
+  charger advantage over C3 for this use. Bare ESP32-C3-MINI-1 module
+  + MCP73831 on a custom PCB — rejected by the soldering rule below.
+  XIAO ESP32-C3 — U.FL antenna, no PCB antenna, no charger.
+  LOLIN C3 Pico — JST + TP4054, but more expensive per board.
+
+## No display
+
+- Low-cost variant, Dec 2: no OLED/display. Only multicolour (RGB)
+  and static LEDs. A display adds cost, power, size, and a failure
+  mode, and the gaming system's tablet/TV already shows game state.
+  The controller only needs to show its own state (idle / armed /
+  winner / locked-out / low battery) — an RGB LED does that.
+
+## No ESPHome — plain Arduino / ESP-IDF via PlatformIO
+
+- Dec 2, 2026. ESPHome has an official `espnow:` component (since
+  2025.8), so a buzzer sending a press in YAML is doable, but
+  arbitration / timestamp / 15 ms window, a custom REST API
+  (`/api/v1/...`) and WebSocket events are not ESPHome's web server
+  (fixed entity page) or native API (Home Assistant). It would need
+  C++ lambdas / custom components, and its loop adds jitter to the
+  timing path. Plain Arduino/ESP-IDF in PlatformIO, VS Code, one repo
+  with shared `lib/common/` headers. Dave has VS Code installed.
+- A note to this effect was *not* added to the technical brief at
+  Dave's request ("Not yet", Dec 2) — the repo README does state it.
+
+## Two-ESP production host vs one-ESP prototype host
+
+- Production: Host-A (ESP-NOW only, arbiter) + Host-B (Wi-Fi only,
+  gateway), UART 921600 baud JSON lines, <1 ms. Reason: a single
+  shared radio stalls 20–50 ms on Wi-Fi scan / DHCP / reconnect,
+  which breaks the 15 ms fairness window. Splitting the roles costs
+  one extra low-cost board and removes the whole failure class.
+  Wi-Fi jitter can then delay the TV display; it cannot change the
+  winner. If Host-B / the network dies mid-round, Host-A still locks
+  correctly and holds the log; delivery resumes on reconnect.
+- Prototype: `host_single` combines both on one C3 board so the
+  bench test needs only 3 boards. Known Wi-Fi jitter caveat; do not
+  ship as production. The code is structured so the split is a flash
+  choice, not a rewrite.
+- Arbitration stays on the Host, never on the gaming system or the
+  server: the winner must be decided at one measurement point, on
+  one clock, before any Wi-Fi / TCP / OS scheduling.
+
+## 15 ms fairness window
+
+- Default 15 ms, configurable per round (`fairness_window_ms`, 0 =
+  strict first-only). The first valid press starts the window
+  (`COLLECTING` state); all valid presses inside it are collected
+  and ranked by timestamp, not arrival order; the lock is sent when
+  the window closes. This was a Dec 3 bug fix: the original code
+  locked on the first press and then rejected every later press,
+  so the lock event could only ever list the winner.
+- Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
+  ESP-NOW 1–3 ms, gate + timestamp + lock <1 ms). See
+  `docs/technical-brief.md` for the ladder and what is *not*
+  claimed (press-to-TV latency, which includes the gaming system's
+  rendering pipeline and the TV itself).
+
+## Per-controller arming, per-state colours
+
+- The gaming system configures, per round, which controllers are
+  armed (`arm_set[]`), and per controller, which colour each state
+  shows. There is no fixed "red means winner" in firmware. The Host
+  is a boundary, not a game engine: it stores and distributes the
+  gaming system's configuration.
+- Repo status: `POST /api/v1/config` currently takes `mac`, `name`,
+  `color`, `enabled`; the full per-state colour map from the brief
+  is the target model, not yet implemented in the API.
+
+## Through-hole soldering only
+
+- Dave, Dec 2, 2026, governing constraint, clarified 18:35 EST:
+  "Ok to solder wires to holes, but not surface mount components
+  to PCB." Wires, header pins and battery leads into through-holes /
+  pads are allowed; soldering SMD components to a PCB is not.
+- This killed the custom bare-module SMD PCB proposal and drove the
+  single-module / multiple-module solution: one SuperMini module,
+  wires/connectors only, plus a light pipe and a slide switch.
+
+## Ceramic antenna — and the PCB-antenna requirement
+
+- Original requirement (Dec 2): "Needs to be PCB antenna."
+  **Unresolved conflict.** The chosen S3/C3 SuperMini boards use a
+  ceramic chip antenna, not a PCB antenna; the XIAO C3 uses U.FL.
+- Correction Dec 3, 2026 (Dave): the red "C3" in the ACEIRMC listing
+  photo is the ceramic antenna component, not a C3 chip sticker —
+  the board's antenna is ceramic, not PCB. (Earlier notes that called
+  it a factory copy-paste "C3 sticker" were wrong.)
+- The ceramic antenna works through a plastic housing, but it sits
+  over the board ground plane (detuned, weaker range), so keep the
+  antenna end toward a plastic side wall, clear of the battery and
+  any metal. Range has not yet been bench-tested at show distance.
+- If a PCB-antenna board is ever required, the S3 SuperMini is the
+  wrong board and this decision must be revisited.
+
+## Battery: 500 mAh, TP4054, stub ADC
+
+- Sweet spot: 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g). Charge at
+  100 mA default, 300 mA with BOOST bridged (board-dependent).
+- `battery_mv` is still a stub on both C3 and S3: `read_battery_mv()`
+  returns -1 and the host reports `null`. No reliable HW-747
+  schematic / battery-sense ADC pin or divider ratio was found
+  (sellers publish no schematic). Before relying on `battery_mv`:
+  measure the BAT node on the actual board, check whether any GPIO
+  is tied to a divider, and if there is none, add an external
+  divider (e.g. 100k + 100k, BAT -> ADC1 GPIO1). Do not guess a pin.
+
+## Cost-optimised, offshore OK, long transit OK
+
+- Dave: absolute low cost, long bulk transit OK, offshore OK, small
+  handheld, thumb-triggered, stores in a base with charging contacts
+  (dock/base design is still open — see `docs/handover.md`).
+- Fleet: ~$16/controller, ~$255 for 16, housings/buttons excluded.
