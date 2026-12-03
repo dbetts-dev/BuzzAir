@@ -1,0 +1,1 @@
+{"build":{"includeDir":"."},"description":"AirBuzz shared packet formats and configuration (header-only)","keywords":"airbuzz, esp-now","name":"airbuzz-common","version":"0.1.0"}
