@@ -17,7 +17,19 @@ inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // controllers can find it (see packet.h PKT_BEACON).
 inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 
-// --- Prototype board: ESP32-C3 SuperMini HW-466AB ------------------------
+// Firmware version, reported in every HELLO and in GET /api/v1/health.
+// Bump on any behaviour change so the game system can tell a stale
+// controller binary from a current one.
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.2.0";
+
+// --- Heartbeat / still-alive telemetry -----------------------------------
+// Controllers send HELLO every HELLO_INTERVAL_MS. The host marks a
+// controller alive if seen within STALE_AFTER_MS, stale up to
+// OFFLINE_AFTER_MS, offline after that. A controller seen once must
+// NOT stay "alive" forever — see GET /api/v1/health.
+inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
+inline constexpr uint32_t STALE_AFTER_MS = 15000;
+inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 // BOOT button = GPIO9, active-low. Press AFTER boot only —
 // GPIO9 is a boot strapping pin; holding it at power-on enters
 // download mode. Timestamp the press in the ISR (see controller).
@@ -27,6 +39,14 @@ inline constexpr uint8_t BUTTON_PIN = 9;
 // game config concept for that board, not for this C3 prototype.
 inline constexpr uint8_t LED_PIN = 8;
 inline constexpr bool LED_ACTIVE_LOW = true;
+
+// Battery — PRODUCTION S3 STUB ONLY. The C3 prototype is USB-powered
+// and has no battery pads, so read_battery_mv() (controller) returns
+// BATTERY_MV_NOT_PRESENT (-1) and the host reports battery_mv: null.
+// Production S3 SuperMini: battery on B+/B-, read it via ADC (voltage
+// divider on the board — check the HW-747 schematic for the pin and
+// divider ratio) and return millivolts; do NOT fake a value on C3.
+inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms

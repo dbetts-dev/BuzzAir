@@ -27,6 +27,7 @@
 
 #include "config.h"
 #include "packet.h"
+#include "telemetry.h"
 
 static GameState game_state = GameState::IDLE;
 static uint16_t current_round = 0;
@@ -47,6 +48,76 @@ static bool winner_set = false;
 static bool lock_sent = false;
 static uint32_t window_ends_ms = 0;
 static uint32_t last_beacon_ms = 0;
+static uint32_t last_status_check_ms = 0;
+
+// Heartbeat telemetry, relayed to Host-B over UART as JSON lines.
+// Host-A has no Wi-Fi/API — Host-B surfaces this in /players and
+// /health. A press also proves liveness, so it updates last_seen.
+struct SeenController {
+  uint8_t mac[6];
+  uint32_t last_seen_ms = 0;
+  int16_t rssi_dbm = -127;
+  uint32_t last_hello_seq = 0;
+  bool has_hello_seq = false;
+  uint32_t missed_hellos = 0;
+  uint32_t uptime_ms = 0;
+  uint32_t press_count = 0;
+  uint8_t channel = 0;
+  int16_t battery_mv = BATTERY_MV_NOT_PRESENT;
+  char fw_version[8] = "";
+  LinkStatus status = LinkStatus::ALIVE;
+};
+static SeenController seen[16];
+static uint8_t seen_count = 0;
+
+static SeenController *find_or_add_seen(const uint8_t mac[6]) {
+  for (uint8_t i = 0; i < seen_count; i++) {
+    if (mac_equal(seen[i].mac, mac)) return &seen[i];
+  }
+  if (seen_count >= 16) return nullptr;
+  SeenController *s = &seen[seen_count++];
+  memcpy(s->mac, mac, 6);
+  return s;
+}
+
+static LinkStatus seen_status(SeenController *s) {
+  if (s->last_seen_ms == 0) return LinkStatus::OFFLINE;
+  return link_status(s->last_seen_ms, millis());
+}
+
+static void uart_send_heartbeat(SeenController *s) {
+  JsonDocument doc;
+  doc["type"] = "heartbeat";
+  char m[18];
+  mac_to_str(s->mac, m, sizeof(m));
+  doc["mac"] = m;
+  doc["status"] = link_status_name(seen_status(s));
+  doc["last_seen_age_s"] =
+      s->last_seen_ms == 0 ? -1 : (int32_t)((millis() - s->last_seen_ms) / 1000);
+  doc["rssi_dbm"] = s->rssi_dbm;
+  doc["uptime_s"] = (int32_t)(s->uptime_ms / 1000);
+  doc["hello_seq"] = s->last_hello_seq;
+  doc["missed_hellos"] = s->missed_hellos;
+  doc["press_count"] = s->press_count;
+  doc["channel"] = s->channel;
+  doc["battery_mv"] = s->battery_mv;
+  doc["fw_version"] = s->fw_version;
+  serializeJson(doc, Serial1);
+  Serial1.println();
+}
+
+static void check_status_transitions() {
+  uint32_t now = millis();
+  if (now - last_status_check_ms < 1000) return;
+  last_status_check_ms = now;
+  for (uint8_t i = 0; i < seen_count; i++) {
+    LinkStatus st = seen_status(&seen[i]);
+    if (st != seen[i].status) {
+      seen[i].status = st;
+      uart_send_heartbeat(&seen[i]);
+    }
+  }
+}
 
 // Add one press to the ranked list, sorted by ts_us (earliest first).
 // One press per controller per round — a duplicate MAC keeps its
@@ -236,18 +307,50 @@ static void handle_uart_line(const String &line) {
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
-  (void)info;
+  int16_t rssi = -127;
+  if (info && info->rx_ctrl) rssi = info->rx_ctrl->rssi;
   if (len < 1) return;
 
   if (data[0] == PKT_HELLO && len >= (int)sizeof(HelloPacket)) {
     const auto *h = reinterpret_cast<const HelloPacket *>(data);
-    JsonDocument doc;
-    doc["type"] = "hello";
-    char m[18];
-    mac_to_str(h->mac, m, sizeof(m));
-    doc["mac"] = m;
-    serializeJson(doc, Serial1);
-    Serial1.println();
+    SeenController *s = find_or_add_seen(h->mac);
+    if (s) {
+      LinkStatus old = seen_status(s);
+      if (s->has_hello_seq && h->hello_seq > s->last_hello_seq) {
+        uint32_t gap = h->hello_seq - s->last_hello_seq;
+        if (gap > 1) s->missed_hellos += gap - 1;
+      }
+      s->has_hello_seq = true;
+      s->last_hello_seq = h->hello_seq;
+      s->last_seen_ms = millis();
+      if (rssi != -127) s->rssi_dbm = rssi;
+      s->uptime_ms = h->uptime_ms;
+      s->press_count = h->press_count;
+      s->channel = h->channel;
+      s->battery_mv = h->battery_mv;
+      strncpy(s->fw_version, h->fw_version, sizeof(s->fw_version) - 1);
+      s->fw_version[sizeof(s->fw_version) - 1] = '\0';
+      LinkStatus st = seen_status(s);
+      if (st != old) s->status = st;
+      // Relay the full telemetry to Host-B; Host-B updates its own
+      // last_seen on receipt and only forwards WS on status change.
+      JsonDocument doc;
+      doc["type"] = "hello";
+      char m[18];
+      mac_to_str(h->mac, m, sizeof(m));
+      doc["mac"] = m;
+      doc["status"] = link_status_name(st);
+      doc["rssi_dbm"] = s->rssi_dbm;
+      doc["uptime_s"] = (int32_t)(s->uptime_ms / 1000);
+      doc["hello_seq"] = s->last_hello_seq;
+      doc["missed_hellos"] = s->missed_hellos;
+      doc["press_count"] = s->press_count;
+      doc["channel"] = s->channel;
+      doc["battery_mv"] = s->battery_mv;
+      doc["fw_version"] = s->fw_version;
+      serializeJson(doc, Serial1);
+      Serial1.println();
+    }
     return;
   }
 
@@ -255,6 +358,25 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   const auto *p = reinterpret_cast<const PressPacket *>(data);
   char mac_str[18];
   mac_to_str(p->mac, mac_str, sizeof(mac_str));
+
+  // A press proves liveness too — record it before the gate checks.
+  {
+    SeenController *s = find_or_add_seen(p->mac);
+    if (s) {
+      LinkStatus old = seen_status(s);
+      s->last_seen_ms = millis();
+      if (rssi != -127) s->rssi_dbm = rssi;
+      s->press_count = p->seq;
+      LinkStatus st = seen_status(s);
+      if (st != old) {
+        s->status = st;
+        uart_send_heartbeat(s);
+      } else {
+        // Keep Host-B's last_seen fresh even without a status change.
+        uart_send_heartbeat(s);
+      }
+    }
+  }
 
   // Presses are only accepted while ARMED or COLLECTING. Once the
   // window closes the state is LOCKED and later presses are ignored.
@@ -342,6 +464,9 @@ void loop() {
   if (winner_set && !lock_sent && (int32_t)(millis() - window_ends_ms) >= 0) {
     finalize_lock();
   }
+
+  // Sweep for alive -> stale -> offline transitions with no new packet.
+  check_status_transitions();
 
   // Beacon so controllers can find this host's channel at boot.
   if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {

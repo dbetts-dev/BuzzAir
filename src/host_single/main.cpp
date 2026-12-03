@@ -26,6 +26,7 @@
 
 #include "config.h"
 #include "packet.h"
+#include "telemetry.h"
 
 static AsyncWebServer server(80);
 static AsyncWebSocket ws("/ws");
@@ -40,10 +41,112 @@ struct Player {
   String name;
   String color;
   bool enabled = true;
-  bool seen = false;
+  bool seen = false;  // kept for API compat; use status, not this, for liveness
+  // Heartbeat telemetry — updated on every HELLO and every press.
+  uint32_t last_seen_ms = 0;
+  int16_t rssi_dbm = -127;  // -127 = unknown / never heard
+  uint32_t last_hello_seq = 0;
+  bool has_hello_seq = false;
+  uint32_t missed_hellos = 0;
+  uint32_t uptime_ms = 0;
+  uint32_t press_count = 0;
+  uint8_t channel = 0;
+  int16_t battery_mv = BATTERY_MV_NOT_PRESENT;
+  char fw_version[8] = "";
+  LinkStatus status = LinkStatus::ALIVE;
 };
 static Player players[16];
 static uint8_t player_count = 0;
+static uint32_t last_status_check_ms = 0;
+
+static LinkStatus player_status(Player *p) {
+  if (p->last_seen_ms == 0) return LinkStatus::OFFLINE;
+  return link_status(p->last_seen_ms, millis());
+}
+
+static void player_to_json(JsonObject p, Player *pl) {
+  LinkStatus st = player_status(pl);
+  p["player_id"] = pl->mac;
+  p["name"] = pl->name;
+  p["color"] = pl->color;
+  p["enabled"] = pl->enabled;
+  p["seen"] = pl->seen;
+  p["status"] = link_status_name(st);
+  p["last_seen_age_s"] =
+      pl->last_seen_ms == 0 ? -1 : (int32_t)((millis() - pl->last_seen_ms) / 1000);
+  p["rssi_dbm"] = pl->rssi_dbm;
+  p["uptime_s"] = (int32_t)(pl->uptime_ms / 1000);
+  p["hello_seq"] = pl->last_hello_seq;
+  p["missed_hellos"] = pl->missed_hellos;
+  p["press_count"] = pl->press_count;
+  p["channel"] = pl->channel;
+  if (pl->battery_mv == BATTERY_MV_NOT_PRESENT) {
+    p["battery_mv"] = nullptr;
+  } else {
+    p["battery_mv"] = pl->battery_mv;
+  }
+  p["fw_version"] = pl->fw_version;
+}
+
+// Emit a WS heartbeat event only when a player's status changes.
+// Called from the 1 s status sweep and from HELLO/press handling.
+static void send_heartbeat_event(Player *pl, LinkStatus old_status) {
+  LinkStatus st = player_status(pl);
+  if (st == old_status) return;
+  pl->status = st;
+  JsonDocument doc;
+  doc["type"] = "heartbeat";
+  doc["player_id"] = pl->mac;
+  doc["status"] = link_status_name(st);
+  doc["last_seen_age_s"] =
+      pl->last_seen_ms == 0 ? -1 : (int32_t)((millis() - pl->last_seen_ms) / 1000);
+  doc["rssi_dbm"] = pl->rssi_dbm;
+  doc["uptime_s"] = (int32_t)(pl->uptime_ms / 1000);
+  doc["hello_seq"] = pl->last_hello_seq;
+  doc["missed_hellos"] = pl->missed_hellos;
+  doc["press_count"] = pl->press_count;
+  doc["channel"] = pl->channel;
+  String s;
+  serializeJson(doc, s);
+  ws.textAll(s);
+  Serial.printf("[host] heartbeat %s %s->%s age=%lds rssi=%d\n",
+                pl->mac.c_str(), link_status_name(old_status),
+                link_status_name(st),
+                (long)((millis() - pl->last_seen_ms) / 1000),
+                (int)pl->rssi_dbm);
+}
+
+// Sweep all players ~1/s: a controller that stops sending HELLOs must
+// go alive -> stale (15 s) -> offline (30 s) with no new packet.
+static void check_status_transitions() {
+  uint32_t now = millis();
+  if (now - last_status_check_ms < 1000) return;
+  last_status_check_ms = now;
+  for (uint8_t i = 0; i < player_count; i++) {
+    send_heartbeat_event(&players[i], players[i].status);
+  }
+}
+
+static void update_player_from_hello(Player *p, const HelloPacket *h,
+                                     int16_t rssi) {
+  LinkStatus old = player_status(p);
+  if (p->has_hello_seq && h->hello_seq > p->last_hello_seq) {
+    uint32_t gap = h->hello_seq - p->last_hello_seq;
+    if (gap > 1) p->missed_hellos += gap - 1;
+  }
+  p->has_hello_seq = true;
+  p->last_hello_seq = h->hello_seq;
+  p->last_seen_ms = millis();
+  if (rssi != -127) p->rssi_dbm = rssi;
+  p->uptime_ms = h->uptime_ms;
+  p->press_count = h->press_count;
+  p->channel = h->channel;
+  p->battery_mv = h->battery_mv;
+  strncpy(p->fw_version, h->fw_version, sizeof(p->fw_version) - 1);
+  p->fw_version[sizeof(p->fw_version) - 1] = '\0';
+  p->seen = true;
+  send_heartbeat_event(p, old);
+}
 
 struct RankedPress {
   uint8_t mac[6];
@@ -211,24 +314,62 @@ static void apply_arm(uint16_t round_id, JsonArray arm_set) {
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
-  (void)info;
+  int16_t rssi = -127;
+  if (info && info->rx_ctrl) rssi = info->rx_ctrl->rssi;
   if (len < 1) return;
   if (data[0] == PKT_HELLO && len >= (int)sizeof(HelloPacket)) {
     const auto *h = reinterpret_cast<const HelloPacket *>(data);
     char m[18];
     mac_to_str(h->mac, m, sizeof(m));
-    Player *p = find_or_add_player(m);
-    if (p) p->seen = true;
-    JsonDocument doc;
-    doc["type"] = "hello";
-    doc["player_id"] = m;
-    String s;
-    serializeJson(doc, s);
-    ws.textAll(s);
+    bool is_new = false;
+    Player *p = nullptr;
+    for (uint8_t i = 0; i < player_count; i++) {
+      if (players[i].mac == m) p = &players[i];
+    }
+    if (!p) {
+      is_new = true;
+      p = find_or_add_player(m);
+    }
+    if (!p) return;
+    LinkStatus old = player_status(p);
+    update_player_from_hello(p, h, rssi);
+    // WS hello only on first sighting or on offline -> alive.
+    // NOT every 5 s — that would spam /ws. Status changes go out
+    // as "heartbeat" events (see send_heartbeat_event).
+    if (is_new || old == LinkStatus::OFFLINE) {
+      JsonDocument doc;
+      doc["type"] = "hello";
+      doc["player_id"] = m;
+      doc["status"] = link_status_name(player_status(p));
+      doc["last_seen_age_s"] = 0;
+      doc["rssi_dbm"] = p->rssi_dbm;
+      doc["uptime_s"] = (int32_t)(p->uptime_ms / 1000);
+      doc["hello_seq"] = p->last_hello_seq;
+      doc["missed_hellos"] = p->missed_hellos;
+      doc["press_count"] = p->press_count;
+      doc["channel"] = p->channel;
+      String s;
+      serializeJson(doc, s);
+      ws.textAll(s);
+    }
     return;
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
   const auto *pkt = reinterpret_cast<const PressPacket *>(data);
+  // A press also proves liveness: update last_seen / RSSI / count.
+  {
+    char m[18];
+    mac_to_str(pkt->mac, m, sizeof(m));
+    Player *p = find_or_add_player(m);
+    if (p) {
+      LinkStatus old = player_status(p);
+      p->last_seen_ms = millis();
+      if (rssi != -127) p->rssi_dbm = rssi;
+      p->press_count = pkt->seq;
+      p->seen = true;
+      send_heartbeat_event(p, old);
+    }
+  }
   // Presses are only accepted while ARMED or COLLECTING. Once the
   // window closes the state is LOCKED and later presses are ignored.
   if ((game_state != GameState::ARMED &&
@@ -290,11 +431,50 @@ static void setup_routes() {
     JsonArray arr = doc.to<JsonArray>();
     for (uint8_t i = 0; i < player_count; i++) {
       JsonObject p = arr.add<JsonObject>();
-      p["player_id"] = players[i].mac;
-      p["name"] = players[i].name;
-      p["color"] = players[i].color;
-      p["enabled"] = players[i].enabled;
-      p["seen"] = players[i].seen;
+      player_to_json(p, &players[i]);
+    }
+    String out;
+    serializeJson(doc, out);
+    req->send(200, "application/json", out);
+  });
+
+  // Pre-show health check: poll this before a show. ready == true
+  // only when at least one controller is known and every known
+  // controller is alive (no stale, no offline). expected == known
+  // controllers; the game adds expected MACs via POST /config.
+  server.on("/api/v1/health", HTTP_GET, [](AsyncWebServerRequest *req) {
+    if (!check_token(req)) {
+      req->send(401, "application/json", "{\"error\":\"unauthorized\"}");
+      return;
+    }
+    uint8_t alive = 0, stale = 0, offline = 0;
+    for (uint8_t i = 0; i < player_count; i++) {
+      switch (player_status(&players[i])) {
+        case LinkStatus::ALIVE: alive++; break;
+        case LinkStatus::STALE: stale++; break;
+        default: offline++; break;
+      }
+    }
+    JsonDocument doc;
+    doc["host"] = MDNS_NAME;
+    doc["fw_version"] = AIRBUZZ_FW_VERSION;
+    doc["state"] = game_state == GameState::IDLE    ? "idle"
+                   : game_state == GameState::ARMED ? "armed"
+                   : game_state == GameState::COLLECTING ? "collecting"
+                                                         : "locked";
+    doc["round_id"] = current_round;
+    doc["espnow_channel"] = espnow_channel;
+    doc["uptime_s"] = (int32_t)(millis() / 1000);
+    doc["ready"] = player_count > 0 && stale == 0 && offline == 0;
+    JsonObject counts = doc["counts"].to<JsonObject>();
+    counts["expected"] = player_count;
+    counts["alive"] = alive;
+    counts["stale"] = stale;
+    counts["offline"] = offline;
+    JsonArray arr = doc["players"].to<JsonArray>();
+    for (uint8_t i = 0; i < player_count; i++) {
+      JsonObject p = arr.add<JsonObject>();
+      player_to_json(p, &players[i]);
     }
     String out;
     serializeJson(doc, out);
@@ -464,6 +644,7 @@ void setup() {
 
 void loop() {
   ws.cleanupClients();
+  check_status_transitions();
   // End of the 15 ms fairness window: lock once, with the full
   // ranked list. The lock (and the controllers' LED change) happens
   // here, not on the first press.

@@ -39,6 +39,7 @@ static GameState game_state = GameState::IDLE;
 static bool armed_for_this_round = false;
 static uint16_t current_round = 0;
 static uint32_t press_seq = 0;
+static uint32_t hello_seq = 0;
 static bool button_was_down_at_arm = false;
 static uint8_t my_mac[6] = {0};
 static LedPattern led_pattern = LedPattern::SLOW_BLINK;
@@ -82,11 +83,23 @@ static void led_update() {
   }
 }
 
+// Battery — PRODUCTION S3 STUB. C3 prototype is USB-powered with no
+// battery pads, so this returns BATTERY_MV_NOT_PRESENT (-1). On the
+// S3 production board, replace this body with an ADC read of the
+// battery divider (see config.h) returning millivolts.
+static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
+
 static void send_hello() {
   HelloPacket pkt{};
   pkt.type = PKT_HELLO;
   memcpy(pkt.mac, my_mac, 6);
   pkt.round_id = current_round;
+  pkt.hello_seq = ++hello_seq;
+  pkt.uptime_ms = millis();
+  pkt.press_count = press_seq;
+  pkt.channel = espnow_channel;
+  pkt.battery_mv = read_battery_mv();
+  strncpy(pkt.fw_version, AIRBUZZ_FW_VERSION, sizeof(pkt.fw_version) - 1);
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
 }
@@ -286,9 +299,10 @@ void loop() {
     }
   }
 
-  // Re-announce every 5 s so the host can learn / re-learn MACs.
+  // Re-announce every HELLO_INTERVAL_MS so the host can learn /
+  // re-learn MACs and track liveness (see /api/v1/health).
   static uint32_t last_hello_ms = 0;
-  if (millis() - last_hello_ms > 5000) {
+  if (millis() - last_hello_ms > HELLO_INTERVAL_MS) {
     last_hello_ms = millis();
     send_hello();
   }

@@ -84,6 +84,67 @@ onto the beacon channel. Practical rules:
   `GET /api/v1/state` reports `espnow_channel`.
 - No manual channel config is needed on the controllers.
 
+## Heartbeat / still-alive telemetry (fw 0.2.0)
+
+Every controller sends a HELLO every 5 s (packet v2 — first 9 bytes
+unchanged from v1, telemetry fields appended; reflash host +
+controllers together). HELLO carries: `hello_seq` (increments per
+HELLO — gaps count as `missed_hellos`), `uptime_ms`, `press_count`,
+`channel` (the ESP-NOW channel it is actually on), `fw_version`
+(`"0.2.0"`), and `battery_mv`. A press also proves liveness — the
+host updates `last_seen` / RSSI / press count on every press, not
+just on HELLO.
+
+The host tracks, per controller: `last_seen_ms`, `rssi_dbm` (ESP-NOW
+receive signal), `last_hello_seq`, `missed_hellos`, `uptime_s`,
+`press_count`, `channel`, `battery_mv`, `fw_version`, and a computed
+`status`:
+
+- `alive` — seen within 15 s
+- `stale` — seen 15–30 s ago
+- `offline` — not seen for over 30 s
+
+A controller seen once does **not** stay alive forever. The host
+sweeps status every second, so a controller whose USB is unplugged
+goes `alive -> stale` at ~15 s, then `stale -> offline` at ~30 s,
+with no new packet needed.
+
+**Battery — C3 prototype has none.** The C3 board is USB-powered
+with no battery pads, so `battery_mv` is `null` and is never faked.
+Production S3 SuperMini: `read_battery_mv()` in
+`src/controller/main.cpp` is a stub returning `-1` — replace it
+with an ADC read of the board's battery divider (check the HW-747
+schematic for pin / divider ratio) returning millivolts.
+
+### Pre-show check — GET /api/v1/health
+
+```bash
+curl -H "X-AirBuzz-Token: changeme" http://airbuzz-host.local/api/v1/health
+```
+
+```json
+{"host":"airbuzz-host","fw_version":"0.2.0","state":"idle","round_id":0,
+ "espnow_channel":6,"uptime_s":1234,"ready":true,
+ "counts":{"expected":2,"alive":2,"stale":0,"offline":0},
+ "players":[{"player_id":"AA:BB:CC:DD:EE:01","name":"Red","color":"#FF0000",
+   "enabled":true,"seen":true,"status":"alive","last_seen_age_s":2,
+   "rssi_dbm":-52,"uptime_s":1200,"hello_seq":240,"missed_hellos":0,
+   "press_count":3,"channel":6,"battery_mv":null,"fw_version":"0.2.0"}]}
+```
+
+`ready` is true only when at least one controller is known and
+every known controller is `alive`. `expected` is the number of
+known controllers (MACs added via `POST /config`). On production
+Host-B, `espnow_channel` is `null` — Host-B has no ESP-NOW radio;
+Host-A is fixed to channel 6.
+
+`GET /api/v1/players` returns the same per-player objects as
+`health.players`. On `/ws`, `hello` is sent only on first sighting
+or on `offline -> alive` — never every 5 s — and a `heartbeat`
+event is sent only when a player's status changes
+(`alive -> stale`, `stale -> offline`, `offline -> alive`), with
+`last_seen_age_s` / `rssi_dbm` included.
+
 ## 1. GitHub — create the repo
 
 Web UI, or from this folder:
@@ -106,7 +167,8 @@ Repo layout:
 airbuzz/
   platformio.ini
   lib/common/config.h    # channel, pins, Wi-Fi, token — edit here
-  lib/common/packet.h    # ESP-NOW packet structs
+  lib/common/packet.h    # ESP-NOW packet structs (HELLO v2)
+  lib/common/telemetry.h # alive/stale/offline thresholds + helpers
   src/controller/main.cpp
   src/host_a/main.cpp
   src/host_b/main.cpp
@@ -299,13 +361,16 @@ via UART/USB from Host-B.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/state` | round, state, winner, last lock |
-| GET | `/api/v1/players` | known controllers, names/colours |
+| GET | `/api/v1/players` | known controllers + heartbeat telemetry |
+| GET | `/api/v1/health` | pre-show check: ready, counts, per-player status |
 | POST | `/api/v1/config` | MAC → name / colour / enabled |
 | POST | `/api/v1/arm` | `round_id`, `arm_set[]`, `fairness_window_ms` |
 | POST | `/api/v1/reset` | back to IDLE |
 | POST | `/api/v1/lock` | force lock |
 | POST | `/api/v1/unlock` | LOCKED → ARMED, same round |
-| WS | `/ws` | `press` / `lock` / `state` / `hello` events |
+| WS | `/ws` | `press` / `lock` / `state` / `hello` / `heartbeat` events |
+
+`heartbeat` is sent only on a status change, never every 5 s.
 
 All REST calls need `X-AirBuzz-Token`. Change the token in
 `lib/common/config.h` before a real show.

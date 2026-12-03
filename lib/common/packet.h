@@ -27,11 +27,23 @@ struct PressPacket {
   uint16_t round_id;
 } __attribute__((packed));
 
-// Controller -> Host, on boot and every 5 s. Lets the host learn MACs.
+// Controller -> Host, on boot and every HELLO_INTERVAL_MS (5 s).
+// Packet layout v2 (fw 0.2.0): the first 9 bytes (type, mac, round_id)
+// are unchanged from v1, so an old host can still read the MAC; the
+// new telemetry fields are appended. All controllers + host must be
+// reflashed together — a v1 host will not see the new fields.
+// battery_mv: millivolts, or BATTERY_MV_NOT_PRESENT (-1) when the
+// board has no battery telemetry (C3 USB prototype — never faked).
 struct HelloPacket {
   uint8_t type;  // PKT_HELLO
   uint8_t mac[6];
   uint16_t round_id;  // last round this controller saw (0 = none)
+  uint32_t hello_seq;  // increments per HELLO (gaps = missed hellos)
+  uint32_t uptime_ms;  // millis() on the controller
+  uint32_t press_count;  // total presses sent by this controller
+  uint8_t channel;  // ESP-NOW channel the controller is actually on
+  int16_t battery_mv;  // -1 = no battery telemetry on this board
+  char fw_version[8];  // e.g. "0.2.0", NUL-terminated
 } __attribute__((packed));
 
 // Host -> Controllers, broadcast every ~500 ms on the host's ESP-NOW
