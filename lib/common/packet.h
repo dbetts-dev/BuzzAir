@@ -65,7 +65,16 @@ struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
   uint16_t round_id;
+  uint8_t flags;  // BEACON_FLAG_*; added fw 0.4.0 (older hosts send
+                  // 4 bytes — read flags only when len > 4)
 } __attribute__((packed));
+inline constexpr int BEACON_PACKET_V1_LEN = 4;
+
+// Host is a Buzz Pico replacement (host_pico): controllers send EVERY
+// press, in any state. The Pi's judge decides early / locked / clock
+// vote, exactly as with the wired Pico. Sent in every beacon, so a
+// controller that boots or misses a command converges within 500 ms.
+inline constexpr uint8_t BEACON_FLAG_FORWARD_ALL = 0x01;
 
 // Host -> Controllers. Broadcast.
 // mac_count == 0 means "all controllers". Otherwise only the listed

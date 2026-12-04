@@ -263,7 +263,8 @@ airbuzz/
     concept-of-operations.md
     technical-brief.md
     brian-integration.md
-  platformio.ini         # 8 envs: 4 roles x C3 + S3
+    host-pico.md         # Buzz Pico replacement: protocol, capture, results
+  platformio.ini         # 4 roles x C3 + S3, plus host_pico (C3)
   lib/common/config.h    # channel, pins, Wi-Fi, token — edit here
   lib/common/packet.h    # ESP-NOW packet structs (HELLO v2)
   lib/common/telemetry.h # alive/stale/offline thresholds + helpers
@@ -271,6 +272,7 @@ airbuzz/
   src/host_a/main.cpp
   src/host_b/main.cpp
   src/host_single/main.cpp
+  src/host_pico/main.cpp # Buzz Pico drop-in for Brian's Pi (docs/host-pico.md)
   .vscode/extensions.json
 ```
 

@@ -25,7 +25,7 @@ inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 // Firmware version, reported in every HELLO and in GET /api/v1/health.
 // Bump on any behaviour change so the game system can tell a stale
 // controller binary from a current one.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.3.1";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.4.0";
 
 // --- Heartbeat / still-alive telemetry -----------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. The host marks a

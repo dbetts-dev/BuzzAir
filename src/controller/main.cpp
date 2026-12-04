@@ -58,6 +58,10 @@ static bool led_on = false;
 static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
+// Set from the host beacon (BEACON_FLAG_FORWARD_ALL): send every press
+// in any state — the host is a Buzz Pico replacement and the Pi's
+// judge decides. Commands then only drive the LED.
+static volatile bool forward_all = false;
 
 #ifdef AIRBUZZ_S3
 // S3 WS2812 on GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT the
@@ -184,11 +188,17 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (len < 1) return;
   // Host beacon: record the channel it is on. Used by the boot scan;
   // also seen in normal operation (ignored there).
-  if (data[0] == PKT_BEACON && len >= (int)sizeof(BeaconPacket)) {
+  if (data[0] == PKT_BEACON && len >= BEACON_PACKET_V1_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
       beacon_seen = true;
+    }
+    const uint8_t flags = len > BEACON_PACKET_V1_LEN ? b->flags : 0;
+    const bool fwd = (flags & BEACON_FLAG_FORWARD_ALL) != 0;
+    if (fwd != forward_all) {
+      forward_all = fwd;
+      Serial.printf("[beacon] forward_all=%d\n", (int)fwd);
     }
     return;
   }
@@ -390,7 +400,9 @@ void loop() {
   if (isr_press_pending) {
     isr_press_pending = false;
     uint32_t ts = isr_ts_us;
-    if (game_state == GameState::ARMED && armed_for_this_round) {
+    if (forward_all) {
+      send_press(ts);
+    } else if (game_state == GameState::ARMED && armed_for_this_round) {
       if (button_was_down_at_arm) {
         // Held-at-arm: ignore until the button is released and
         // pressed again. Clear the flag once the button is up.
