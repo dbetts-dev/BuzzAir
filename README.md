@@ -75,7 +75,7 @@ CI builds all three on every PR (`.github/workflows/build.yml`).
 
 ## Hardware
 
-Bench prototype: 3× ESP32-C3 SuperMini HW-466AB (boards 23, 24, 25 —
+Bench prototype: 4× ESP32-C3 SuperMini HW-466AB (boards 23–26 —
 MACs and roles in `docs/handover.md`). Production controller:
 ESP32-S3 SuperMini (DWEII 10-pack ordered Dec 4, 2026). Datasheets,
 pin facts and photos live in [`hardware/`](hardware/README.md).
