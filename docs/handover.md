@@ -75,6 +75,7 @@ airbuzz/
     handover.md               # this file
     airbuzz-host.md           # AirBuzzHost <-> Pi protocol, capture, results
     recommendations.md        # bench results + prioritised next work
+    roadmap.md                # decided-direction items (R1: no power switch)
     brian-integration.md      # review of Brian's system (Dec 3)
     plan.md                   # product plan (Rev 2, updated)
     decisions.md              # design decisions and why
@@ -161,6 +162,9 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
   BAT node first — do not guess a pin. Show-length runtime untested.
 - `CMD_ARM` lists at most 8 MACs; fine for LEDs, revisit for 20.
 - Dock/base for storing + charging — not designed.
+- Game button on GPIO4: `CUSTOMER_BUTTON_PIN` is defined but the
+  controller only reads BOOT, so a button wired to GPIO4 does nothing
+  yet (roadmap R1, phase B0).
 
 ## Open questions
 
@@ -198,6 +202,11 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
 6. Pilot: AirBuzzHost + 4 retrofitted controllers against Brian's
    real tablet/TV apps.
 7. Then: order the second 10-pack, build the fleet, design the dock.
+
+Roadmap (decided direction, not scheduled): `docs/roadmap.md`. R1 is
+a soft power latch to remove the power switch; its phase B0 (GPIO4
+as the game button, trace the S3 power path, measure sleep current)
+is worth doing when the S3s arrive.
 
 ## Where the docs came from
 
