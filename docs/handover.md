@@ -54,15 +54,14 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 24 | `48:F6:EE:16:A0:88` | AirBuzzHost (flashed as `host_pico` 0.4.0) | AirBuzzHost | COM13 |
+| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.4.1 | AirBuzzHost | COM13 |
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.4.0 | `"1"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.4.0 | `"2"` | not connected (Dec 4) |
 
 Labels live in AirBuzzHost's NVS (namespace `airbuzz`) and survive
-reset and reflash. Board 24 still runs the 0.4.0 build, which reports
-`"role":"host_pico"`; reflashing with `airbuzz_host` (0.4.1) changes
-only the name in the boot line. Controller 0.4.0 and 0.4.1 behave
-the same.
+reset and reflash — confirmed when board 24 was reflashed to 0.4.1 on
+Dec 4. Controller 0.4.0 and 0.4.1 behave the same, so the controllers
+were not reflashed.
 
 ## Repo layout
 
