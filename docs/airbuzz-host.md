@@ -36,7 +36,11 @@ capture below was taken with that build, fw 0.4.0.)
   parser ignores JSON that has neither `controllerId` nor `event`, so
   they are harmless on the Pi. Setup commands from the Pi side:
   `{"airbuzz":"labels"}`, `{"airbuzz":"set_label","mac":"AA:..","id":"3"}`,
-  `{"airbuzz":"clear_labels"}`.
+  `{"airbuzz":"forget","id":"3"}`, `{"airbuzz":"clear_labels"}`.
+- **fw 0.5.0:** acknowledged presses, health (`status`, `health`
+  lines), channel `survey` / `set_channel`, and test mode — see
+  `radio-reliability.md`. During a test no `controllerId` lines are
+  sent.
 
 **Not done:** the 320-LED strip (GP20 on the Pico). Decide with Brian
 — see `docs/recommendations.md` rec. 1.

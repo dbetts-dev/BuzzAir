@@ -81,6 +81,24 @@ Superseded by the decision above; kept for the reasoning.
   server: the winner must be decided at one measurement point, on
   one clock, before any Wi-Fi / TCP / OS scheduling.
 
+## Presses acknowledged; channel chosen per venue (Dec 4, 2026)
+
+- Presses go unicast to AirBuzzHost so the radio acknowledges them;
+  the controller resends up to 6× and the host drops repeats by
+  `boot_id` + `seq`. A lost press is now counted, not silent.
+- Commands stay broadcast (3×): they only drive LEDs; controllers send
+  every press and the host filters, so a lost command cannot change
+  the winner. Acks from 20 controllers per command were rejected as
+  too much traffic for LED state.
+- Bench measurement: on a channel shared with a strong home router,
+  ~8 % of sends waited 6–77 ms inside the radio — time `age_us` cannot
+  see, so a fairness error. On a quiet channel, 0.5 %. Hence the
+  channel survey + `set_channel` at every venue, instead of a fixed
+  channel 6.
+- Resolution measured with test mode: ≥ 2 ms apart always correct,
+  ~1 ms ~99 %, < 0.5 ms close to random (one frame's airtime).
+  Accepted for people; faster PHY rate is the lever if ever needed.
+
 ## 15 ms fairness window
 
 - Default 15 ms, configurable per round (`fairness_window_ms`, 0 =

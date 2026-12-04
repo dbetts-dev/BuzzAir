@@ -26,19 +26,24 @@ that design was dropped). Steps marked *(open item)* are not built yet.
    went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
    `PICO_PORT` = AirBuzzHost's port). AirBuzzHost prints
    `{"airbuzz":"ready",…}` at boot; Brian's server ignores it.
-2. Power the controllers **after** AirBuzzHost (or tap RST to
-   re-scan): controllers find its ESP-NOW channel (6) via its beacon
-   every 500 ms. No channel config on controllers.
-3. Controller numbers: each controller's MAC has a fixed label
+2. Pick a quiet channel: `survey` lists the venue's Wi-Fi per channel
+   and recommends 1, 6 or 11; `set_channel` stores it on AirBuzzHost.
+   A busy channel delays presses inside the radio, which hurts
+   fairness (`radio-reliability.md`).
+3. Power the controllers: they find AirBuzzHost's channel from its
+   beacon (every 500 ms), at boot and again whenever beacons stop.
+   No channel config on controllers.
+4. Controller numbers: each controller's MAC has a fixed label
    `"1"`–`"20"` stored on AirBuzzHost. New controllers get the lowest
    free number on their first HELLO. For a show, set them once with
    `{"airbuzz":"set_label",…}` and print the number on each housing
    *(setup tooling is an open item)*.
-4. Walk-test: arm via Brian's tablet, press each controller once,
+5. Walk-test: arm via Brian's tablet, press each controller once,
    confirm the tablet shows the right controller number. Wrong number
    = wrong label, not a firmware bug.
-5. Pre-show health check — every controller alive *(open item; today
-   check that each controller's press shows up on the tablet)*.
+6. Pre-show health check: `status` shows every controller alive and
+   `"ready": true`. Optionally a short soak (`tools/airbuzz_cli.py`)
+   to confirm 0 lost and few `tx_slow` on the chosen channel.
 
 ### Retrofit, per controller (one time)
 
@@ -73,6 +78,8 @@ does with the wired Pico. Behind it:
 | --- | --- | --- |
 | A controller is low on battery | Nothing reported yet *(battery sense is an open item)* | Swap in a spare; charge it later |
 | A controller dies mid-round | Round continues for the rest | Swap in a spare module in the same housing; give it the same label |
+| A press is not acknowledged (radio) | Controller resends up to 6×; AirBuzzHost drops repeats and counts any truly lost press (`status` → `lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
+| A controller goes quiet | AirBuzzHost prints a `health` line (stale / offline); `ready` goes false | Check power / range; swap in a spare |
 | A command to controllers is lost (radio) | AirBuzzHost sends each command 3×; controllers also re-sync forward-all mode from the 500 ms beacon | None |
 | Pi / Brian's server dies mid-round | AirBuzzHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; AirBuzzHost needs no action unless its USB stalled (then RST) |
 | AirBuzzHost USB stalls (seen on Windows after force-killing the port's owner) | No presses reach the Pi | Tap RST on AirBuzzHost *(real-Pi test pending)* |
