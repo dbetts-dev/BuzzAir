@@ -8,6 +8,12 @@ Firmware, API, telemetry and channel-discovery details as implemented
 live in `../README.md`. Where this brief and the repo disagree, the
 repo is current — see "Conflicts with the repo" at the end.
 
+> **Update Dec 4, 2026:** the Host-A + Host-B architecture in this
+> brief is superseded. Production is one Host (env `host_pico`, no
+> Wi-Fi) on USB serial to Brian's Pi, replacing his Buzz Pico; there
+> is no Host-B and no AirBuzz REST/WS API in production. See
+> `../README.md` and `decisions.md`.
+
 ## 1. Architecture
 
 The Host is a boundary, not a game engine. Everything to its left is

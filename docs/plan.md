@@ -54,7 +54,13 @@ game logic, it arbitrates presses and reports them.
 
 ## Host
 
-Production host is two ESPs (see `docs/decisions.md`):
+**Updated Dec 4, 2026:** the production Host is one ESP with no
+Wi-Fi (Host-A, env `host_pico`), on USB serial to Brian's Pi in place
+of his Buzz Pico. No Host-B — the Pi does the network side. See
+`docs/decisions.md` and `docs/host-pico.md`. The original two-ESP
+plan below is superseded.
+
+Original plan — production host is two ESPs:
 
 - **Host-A** — dedicated ESP-NOW arbiter, no Wi-Fi. Decides the winner
   and lock in 1–3 ms.
