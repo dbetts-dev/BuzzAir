@@ -16,10 +16,7 @@ The game system is the configurator: player names/colours, which
 controllers are armed, round rules. The Host never decides game logic —
 it arbitrates presses and reports them.
 
-**Firmware stack: plain Arduino / ESP-IDF via PlatformIO. NOT ESPHome.**
-ESPHome's web server is a fixed entity page and its native API talks
-to Home Assistant — it cannot serve this custom REST + WebSocket API,
-and its loop adds jitter to the timing path.
+**Firmware stack: plain Arduino / ESP-IDF via PlatformIO.**
 
 ## Prototype hardware (on hand)
 
