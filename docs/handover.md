@@ -74,6 +74,10 @@ airbuzz/
     decisions.md             # design decisions and why
     concept-of-operations.md # charge / set up / play, failure modes
     technical-brief.md       # 10-page brief in Markdown
+  hardware/                  # specs, datasheets, schematics, mechanicals, photos
+    esp32-c3-supermini-hw466ab/  # bench prototype board
+    esp32-s3-supermini-hw747/    # production controller board
+    common/                  # battery, switch, light pipe, buttons, housings
   platformio.ini             # 9 envs (below)
   lib/common/config.h        # channel, pins, fw version, fairness window
   lib/common/packet.h        # ESP-NOW packet structs
