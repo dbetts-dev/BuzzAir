@@ -41,7 +41,9 @@ Host box that arbitrates presses fairly. Product name: **AirBuzz**
   no battery. Firmware 0.4.0 on all three bench boards.
 - Production board is the ESP32-S3 SuperMini HW-747. All four S3
   targets compile (locally and in CI) but have **never been flashed**.
-- No hardware order placed yet; no fleet built.
+- **S3 boards ordered Dec 4, 2026:** 1× DWEII 10-pack (ESP32-S3FH4R2
+  SuperMini, $35.99) — in transit. Details and listing photos:
+  `hardware/esp32-s3-supermini-hw747/README.md`. No fleet built.
 - GitHub: **`dbetts-dev/airbuzz`**, private, branch `main`. CI builds
   all 9 envs on every push to `main` and every PR
   (`.github/workflows/build.yml`).
@@ -180,8 +182,10 @@ Details and captures: `docs/recommendations.md`, `docs/host-pico.md`.
   the SuperMini boards use a ceramic chip antenna. Unresolved.
 - **S3 vs C3 current draw:** S3 RX ~88–91 mA, ~4.7 h always-armed on
   500 mAh. Cost was prioritised; runtime untested.
-- **Order:** ACEIRMC 10-pack, ~$3.60/board, 2 packs for 20. Verify
-  one board before ordering the fleet.
+- **Second pack:** 1× DWEII 10-pack ordered Dec 4 (not the ACEIRMC
+  pack in the plan). Verify one board, then order a second pack for a
+  16–20 controller fleet. The listing shows no `HW-747` silkscreen and
+  a `BAT` pad — check both on arrival.
 - **Brief vs repo conflicts** (repo is current): see
   `docs/technical-brief.md` and `docs/plan.md`.
 
@@ -201,11 +205,12 @@ Details and captures: `docs/recommendations.md`, `docs/host-pico.md`.
 2. Agree the LED-strip plan and label setup with Brian.
 3. Command robustness on the other hubs (rec 3).
 4. < 15 ms fairness jig test.
-5. S3: verify the first HW-747, flash `controller_s3`, measure the
+5. S3 (10 boards in transit): run the arrival checklist, flash
+   `controller_s3`, check the `BAT` pad, measure the
    battery node, implement `read_battery_mv()`, runtime test.
 6. Pilot: one hub + 4 retrofitted controllers against Brian's real
    tablet/TV apps.
-7. Then: place the order, build the fleet, design the dock.
+7. Then: order the second 10-pack, build the fleet, design the dock.
 
 ## Where the docs came from
 

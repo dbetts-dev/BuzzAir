@@ -1,9 +1,44 @@
 # ESP32-S3 SuperMini HW-747 (production controller board)
 
-Role: production controller core module. ACEIRMC 10-pack,
-$35.98/10 ($3.60/board). **Not yet ordered or verified on a real
-board** — everything below comes from the listing and the plan until
-the arrival checklist in the top-level `README.md` is done.
+Role: production controller core module.
+
+## Order
+
+| | |
+| --- | --- |
+| Ordered | Dec 4, 2026, Amazon, 1× 10-pack |
+| Listing | "10PCS ESP32 S3 mini Development Board USB-C, ESP32-S3 Supermini … ESP32-S3FH4R2", brand **DWEII** |
+| Price | $35.99 / 10 = $3.60/board |
+| Status | in transit — not yet verified on a real board |
+
+This is a different seller from the ACEIRMC 10-pack in the original
+plan; same board family, same price. 10 boards covers the pilot; a
+16–20 controller fleet needs a second pack once one board passes the
+arrival checklist (top-level `README.md`).
+
+Listing photos: `photos/listing-dweii-10pack.png`,
+`photos/listing-dweii-front-back.png`.
+
+### What the listing photos show (unverified until boards arrive)
+
+- Chip marking `ESP32-S3 FH4R2`.
+- Back silkscreen `Super Mini / ESP32-S3` — **no `HW-747` marking
+  visible** in the photo. The `HW-747 V0.0.2` check in the arrival
+  checklist may not apply; record what the real board says and rename
+  this folder if it is a different variant.
+- B+ / B- pads on the back by the USB-C connector.
+- Small SOT-23 part marked `LTH7` near the RESET button — the usual
+  marking for a 4054-type single-cell LiPo charger, consistent with
+  the TP4054 in the plan.
+- An RGB LED next to the `48` label (WS2812 on GPIO48, as expected).
+- Edge pins: left `TX, RX, 1–7`; right `5V, GND, 3V3, 13–8`. Labels
+  `48` and `BAT` at the USB end. **`BAT` may be a battery pad or a
+  battery-sense point — check it with a meter; it could settle the
+  battery-sense question.**
+- Extra inner pads on the back: `34 33 21 18 17 16 15 14`,
+  `38 37 36 35`, `48 47 46 45 42 41 40 39`.
+- GPIO4 (customer button) and GPIO11 are on the edge pins.
+- Red ceramic antenna marked `C3` (not a chip marking).
 
 ## Known facts (from listing / plan — unverified)
 

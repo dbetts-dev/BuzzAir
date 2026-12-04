@@ -120,8 +120,10 @@ part marked "C3" in the listing photo is the ceramic antenna, not a
 chip marking.
 
 1. Chip top marking reads `ESP32-S3FH4R2`.
-2. Back silkscreen reads `Super Mini / ESP32-S3 / HW-747 V0.0.2`.
+2. Back silkscreen reads `Super Mini / ESP32-S3` (the ordered DWEII
+   listing shows no `HW-747 V0.0.2` line — record what is there).
 3. B+/B- pads are present by the USB-C connector.
+   Check what the `BAT` pad at the USB end connects to.
 4. Flash `controller_s3`; the boot log should say `S3 SuperMini
    HW-747` and the RGB should slow-blink blue. If the winner shows
    red instead of green, the LED is GRB: change `NEO_RGB` to
