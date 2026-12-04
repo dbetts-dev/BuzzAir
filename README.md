@@ -66,10 +66,13 @@ splitting later is a flash choice.
 
 Arbitration (Host-A / host_single): gate (only count when armed),
 timestamp in the button ISR (`micros()`), then a 15 ms fairness
-window. The first valid press starts the window — it does **not**
-lock the round. All valid presses inside the window are collected
-and ranked by timestamp, not arrival order; the earliest timestamp
-wins. When the window closes the host locks, broadcasts the winner
+window. Controller clocks are not synchronised, so the controller
+sends `age_us` (time since the ISR, on its own clock) and the host
+places each press on **its own** clock: `press_us = host micros() at
+receive − age_us` (fw 0.3.0; see `PressPacket` in `packet.h`). The
+first valid press starts the window — it does **not** lock the
+round. All valid presses inside the window are collected and ranked
+by `press_us`, not arrival order; the earliest press wins. When the window closes the host locks, broadcasts the winner
 to the controllers (winner fast-blinks, losers go dark), and sends
 the full ranked lock event on `/ws` / UART. Ignore non-armed and
 early presses. A press held at ARM is ignored only until the button

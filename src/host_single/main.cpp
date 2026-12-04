@@ -150,7 +150,7 @@ static void update_player_from_hello(Player *p, const HelloPacket *h,
 
 struct RankedPress {
   uint8_t mac[6];
-  uint32_t ts_us;
+  uint32_t press_us;  // press time on the HOST clock (see PressPacket)
   int32_t delta_ms;
 };
 static RankedPress ranked[16];
@@ -167,21 +167,23 @@ static uint8_t armed_count = 0;
 // via the beacon, so they never need a manual channel change.
 static uint8_t espnow_channel = ESPNOW_CHANNEL;
 
-// Add one press to the ranked list, sorted by ts_us (earliest first).
+// Add one press to the ranked list, sorted by press_us (earliest
+// first). press_us is on the host clock — never rank on the
+// controllers' own ts_us, their clocks are not synchronised.
 // One press per controller per round — a duplicate MAC keeps its
 // earliest timestamp. Deltas are recomputed from the earliest press
 // after every insert, so arrival order never decides the winner.
-static void add_ranked_press(const uint8_t mac[6], uint32_t ts_us) {
+static void add_ranked_press(const uint8_t mac[6], uint32_t press_us) {
   for (uint8_t i = 0; i < ranked_count; i++) {
     if (mac_equal(ranked[i].mac, mac)) return;
   }
   if (ranked_count >= 16) return;
-  ranked[ranked_count].ts_us = ts_us;
+  ranked[ranked_count].press_us = press_us;
   memcpy(ranked[ranked_count].mac, mac, 6);
   ranked[ranked_count].delta_ms = 0;
   ranked_count++;
   for (int i = ranked_count - 1; i > 0; i--) {
-    if ((int32_t)(ranked[i].ts_us - ranked[i - 1].ts_us) < 0) {
+    if ((int32_t)(ranked[i].press_us - ranked[i - 1].press_us) < 0) {
       RankedPress tmp = ranked[i];
       ranked[i] = ranked[i - 1];
       ranked[i - 1] = tmp;
@@ -191,7 +193,7 @@ static void add_ranked_press(const uint8_t mac[6], uint32_t ts_us) {
   }
   for (uint8_t i = 0; i < ranked_count; i++) {
     ranked[i].delta_ms =
-        (int32_t)(ranked[i].ts_us - ranked[0].ts_us) / 1000;
+        (int32_t)(ranked[i].press_us - ranked[0].press_us) / 1000;
     if (ranked[i].delta_ms < 0) ranked[i].delta_ms = 0;
   }
 }
@@ -246,7 +248,7 @@ static void send_lock_event() {
     p["player_id"] = mm;
     p["mac"] = mm;
     p["delta_ms"] = ranked[i].delta_ms;
-    p["timestamp_ms"] = (int32_t)(ranked[i].ts_us / 1000);
+    p["timestamp_ms"] = (int32_t)(ranked[i].press_us / 1000);  // host uptime
     p["rank"] = i + 1;
   }
   serializeJson(doc, last_lock_json);
@@ -314,6 +316,8 @@ static void apply_arm(uint16_t round_id, JsonArray arm_set) {
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
+  // Receive time on the host clock — first thing, before any work.
+  const uint32_t rx_us = micros();
   int16_t rssi = -127;
   if (info && info->rx_ctrl) rssi = info->rx_ctrl->rssi;
   if (len < 1) return;
@@ -354,8 +358,17 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     }
     return;
   }
-  if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
+  if (data[0] != PKT_PRESS) return;
+  if (len < (int)sizeof(PressPacket)) {
+    // Pre-0.3.0 controllers send no age_us and can't be ranked fairly.
+    Serial.printf("[host] short press packet (%d bytes) ignored - "
+                  "controller firmware older than %s, reflash it\n",
+                  len, AIRBUZZ_FW_VERSION);
+    return;
+  }
   const auto *pkt = reinterpret_cast<const PressPacket *>(data);
+  // The press happened age_us before it was sent; put it on our clock.
+  const uint32_t press_us = rx_us - pkt->age_us;
   // A press also proves liveness: update last_seen / RSSI / count.
   {
     char m[18];
@@ -382,18 +395,23 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     // and do NOT tell the controllers yet — presses arriving inside
     // the window still count, ranked by timestamp.
     winner_set = true;
-    add_ranked_press(pkt->mac, pkt->ts_us);
+    add_ranked_press(pkt->mac, press_us);
     game_state = GameState::COLLECTING;
     window_ends_ms = millis() + FAIRNESS_WINDOW_MS;
     char m[18];
     mac_to_str(pkt->mac, m, sizeof(m));
-    Serial.printf("[host] COLLECTING first=%s ts_us=%lu window=%lums\n", m,
-                  (unsigned long)pkt->ts_us,
+    Serial.printf("[host] COLLECTING first=%s press_us=%lu age_us=%lu "
+                  "window=%lums\n", m, (unsigned long)press_us,
+                  (unsigned long)pkt->age_us,
                   (unsigned long)FAIRNESS_WINDOW_MS);
   } else {
-    // Inside the window: collect and rank by timestamp, not arrival.
-    add_ranked_press(pkt->mac, pkt->ts_us);
-    Serial.printf("[host] collected presses=%u\n", ranked_count);
+    // Inside the window: collect and rank by press time, not arrival.
+    add_ranked_press(pkt->mac, press_us);
+    char m[18];
+    mac_to_str(pkt->mac, m, sizeof(m));
+    Serial.printf("[host] collected mac=%s press_us=%lu age_us=%lu "
+                  "presses=%u\n", m, (unsigned long)press_us,
+                  (unsigned long)pkt->age_us, ranked_count);
   }
 }
 

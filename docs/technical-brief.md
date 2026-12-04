@@ -274,9 +274,9 @@ heartbeat telemetry.
   list the winner (bug fixed Dec 3, 2026).
 - **Timestamp source:** the brief says presses are stamped with
   Host-A's monotonic clock and controller clocks are never trusted.
-  The repo ranks by the controller ISR timestamp (`ts_us`,
-  `micros()` at the button interrupt), with signed-diff handling
-  for wrap.
+  Since fw 0.3.0 the repo matches: it ranks on the host clock
+  (`press_us` = receive time − `age_us`); the controller clock only
+  measures the short ISR-to-send delay `age_us`.
 - **Auth header:** the brief says `Authorization: Bearer <token>`.
   The repo implements `X-AirBuzz-Token: <token>`.
 - **Config API:** the brief's per-state colour map is the target

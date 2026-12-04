@@ -165,13 +165,16 @@ static void send_press(uint32_t ts_us) {
   pkt.ts_us = ts_us;
   pkt.round_id = current_round;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  // Stamp the age last, right before sending, so it covers all the
+  // loop / queueing delay since the ISR (see PressPacket).
+  pkt.age_us = micros() - ts_us;
   esp_err_t err = esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt),
                                sizeof(pkt));
   char mac_str[18];
   mac_to_str(my_mac, mac_str, sizeof(mac_str));
-  Serial.printf("[press] seq=%lu ts_us=%lu round=%u err=%d mac=%s\n",
+  Serial.printf("[press] seq=%lu ts_us=%lu age_us=%lu round=%u err=%d mac=%s\n",
                 (unsigned long)pkt.seq, (unsigned long)ts_us,
-                current_round, (int)err, mac_str);
+                (unsigned long)pkt.age_us, current_round, (int)err, mac_str);
 }
 
 // ESP-NOW receive: host commands and beacons. Runs in the Wi-Fi

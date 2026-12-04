@@ -17,14 +17,23 @@ inline constexpr uint8_t CMD_LOCK = 3;   // force lock (no winner)
 inline constexpr uint8_t CMD_UNLOCK = 4; // LOCKED -> ARMED, same round
 
 // Controller -> Host. Sent by broadcast.
-// ts_us is micros() captured in the button ISR — the fairness
-// timestamp. Host compares ts_us values, not arrival times.
+// ts_us is micros() captured in the button ISR, on the CONTROLLER's
+// clock (time since that controller booted). Controller clocks are
+// not synchronised, so the host must NOT compare ts_us across
+// controllers. Instead the controller sends age_us = micros() at send
+// - ts_us (how long ago the press happened, on its own clock), and
+// the host computes press time = host micros() at receive - age_us,
+// putting every press on the host's single clock. Airtime is
+// sub-millisecond and near-constant, so it cancels out in ranking.
+// Packet layout v3 (fw 0.3.0): age_us appended. Hosts reject shorter
+// (v2) press packets — reflash all nodes together.
 struct PressPacket {
   uint8_t type;       // PKT_PRESS
   uint8_t mac[6];
   uint32_t seq;       // increments per press on this controller
-  uint32_t ts_us;     // micros() at the interrupt
+  uint32_t ts_us;     // micros() at the interrupt (controller clock)
   uint16_t round_id;
+  uint32_t age_us;    // micros() at send - ts_us (controller clock)
 } __attribute__((packed));
 
 // Controller -> Host, on boot and every HELLO_INTERVAL_MS (5 s).

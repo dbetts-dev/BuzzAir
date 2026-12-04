@@ -122,9 +122,11 @@ production board — a board change, not a rewrite.
   (Dec 3, 2026) — without it the lock event could only ever list the
   winner.
 - The brief says presses are stamped with Host-A's monotonic clock
-  and "controller-side clocks are never trusted". The repo ranks by
-  the controller ISR timestamp (`ts_us`, `micros()` at the button
-  interrupt), with signed-diff handling for `micros()` wrap.
+  and "controller-side clocks are never trusted". Since fw 0.3.0 the
+  repo agrees: it ranks on the host clock (`press_us` = receive time
+  − `age_us`), using the controller clock only to measure the short
+  ISR-to-send delay. (Before 0.3.0 it ranked on raw controller
+  `ts_us`, which was wrong across controllers.)
 - The brief's API auth is `Authorization: Bearer <token>`. The repo
   implements `X-AirBuzz-Token: <token>`.
 - The brief shows 3 firmware targets. The repo has 4 roles x 2 boards

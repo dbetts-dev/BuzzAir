@@ -123,9 +123,16 @@ GPIO4 + GND on both boards; onboard BOOT is bench-test only.
   ESPAsyncWebServer 3.12.1 / AsyncTCP 3.6.1 from the registry.
 - **Fairness window bug fix** (`cdf8a19`, GitHub `8cecb88`):
   new `COLLECTING` state — first valid press starts the 15 ms
-  window, presses are collected and ranked by `ts_us`, lock is
-  sent only when the window closes (`finalize_lock()`). Before
-  this the lock event could only ever list the winner.
+  window, presses are collected and ranked, lock is sent only when
+  the window closes (`finalize_lock()`). Before this the lock event
+  could only ever list the winner. (Ranked by raw controller `ts_us`
+  until fw 0.3.0, which was wrong — see "Fairness clock fix" below.)
+- **Fairness clock fix, fw 0.3.0** (Dec 3, 2026, after the first
+  bench test): controllers' `micros()` are unsynchronised, so ranking
+  on raw `ts_us` let the most recently booted controller win close
+  calls. `PressPacket` v3 adds `age_us`; hosts rank on
+  `press_us = rx micros() - age_us` (host clock). Reflash all nodes
+  together — hosts reject v2 press packets with a log line.
 - **Channel beacon** (same commit): hosts beacon their ESP-NOW
   channel every 500 ms (`PKT_BEACON`); controllers scan channels
   1, 6, 11, then the rest at boot and lock onto it. `host_single`

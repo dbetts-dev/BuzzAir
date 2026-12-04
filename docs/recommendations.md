@@ -124,6 +124,15 @@ repeat each command 2–3 times.
 
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 
+**Status: fixed in code, fw 0.3.0** (`age_us` approach below, in
+`controller`, `host_a`, `host_single`). Single-controller bench check
+done (board 23 → `host_single`, round 1 locked, winner fast-blink;
+the lock's `timestamp_ms` matches host uptime, not controller uptime,
+so ranking is on the host clock). `age_us` itself was not captured on
+serial. The 3-board close-press test is still to do. Minor:
+`timestamp_ms` is `uint32` `micros()`/1000, so it wraps every ~71.6
+min of host uptime — fine for in-window ranking, confusing in logs.
+
 `add_ranked_press()` in `host_a` and `host_single` sorts presses by
 raw `ts_us`, but each `ts_us` is `micros()` **since that controller
 booted** — there is no clock offset or sync anywhere in the code.
