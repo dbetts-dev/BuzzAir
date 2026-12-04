@@ -192,9 +192,10 @@ check `delta_ms` accuracy at the real window size.
 
 - `platformio.ini`: rename deprecated `src_filter` →
   `build_src_filter` (PlatformIO warns it will be removed).
-- `host_single_s3` `src_filter` has `-<host_single/*>` after
-  `+<host_single/*>` — likely a copy-paste slip; check before the S3
-  build.
+- ~~`host_single_s3` `src_filter` excluded its own sources~~ — fixed
+  Dec 4, 2026; all four S3 targets now compile (not yet flashed).
+- CI: `.github/workflows/build.yml` builds all 9 targets on every
+  push to `main` and every PR.
 - `brian-integration.md` cites `hardwareInput.ts:199-231` / `:283`;
   in `0dc27d3` the clock-vote routing is lines 98–122 and the hard-coded
   15-controller cap is line 150.
