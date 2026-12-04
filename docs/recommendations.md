@@ -4,7 +4,7 @@ First real-hardware session: 2x ESP32-C3 SuperMini (board 23 =
 controller `30:ED:A0:5B:6B:78`, board 24 = controller
 `48:F6:EE:16:A0:88`, later `host_a` and then `host_single`), Arduino
 core 4.0, flashed and driven from Dave's Windows laptop. Board 25
-untouched.
+(controller `48:F6:EE:16:9F:4C`) was added later for the fairness test.
 
 ## What the bench test proved
 
@@ -18,7 +18,7 @@ untouched.
 | Held-at-ARM ignored; release → fresh press wins | PASS |
 | Unplug → stale at 15 s → offline at 30 s → replug → alive | PASS, exact |
 | Press after UNLOCK | **FAIL** — round never locks again (see 2) |
-| Two-controller fairness / ranking | NOT TESTED — needs a 3rd board; code review found it broken (see 4) |
+| Two-controller fairness / ranking (fw 0.3.0, board 25 added) | PASS both orders (see 4) |
 
 ## Bugs fixed in this session
 
@@ -124,14 +124,28 @@ repeat each command 2–3 times.
 
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 
-**Status: fixed in code, fw 0.3.0** (`age_us` approach below, in
-`controller`, `host_a`, `host_single`). Single-controller bench check
-done (board 23 → `host_single`, round 1 locked, winner fast-blink;
-the lock's `timestamp_ms` matches host uptime, not controller uptime,
-so ranking is on the host clock). `age_us` itself was not captured on
-serial. The 3-board close-press test is still to do. Minor:
-`timestamp_ms` is `uint32` `micros()`/1000, so it wraps every ~71.6
-min of host uptime — fine for in-window ranking, confusing in logs.
+**Status: fixed in fw 0.3.0 and verified on 3 boards** (`age_us`
+approach below, in `controller`, `host_a`, `host_single`). Board 25
+flashed as a 2nd controller (`48:F6:EE:16:9F:4C`), booted ~5 min after
+board 23 — the case the old code got wrong. Host built with a 1 s
+window (`-DAIRBUZZ_FAIRNESS_WINDOW_MS=1000`, bench only) so presses
+could be made by hand in a known order:
+
+| Round | Pressed | Rank 1 | Rank 2, `delta_ms` | `age_us` |
+| --- | --- | --- | --- | --- |
+| 3 | 25 then 23 | 25 | 23, 579 | 580 / 707 |
+| 4 | 23 then 25 | 23 | 25, 526 | 265 / 831 |
+
+Round 4 is the decisive one: raw controller clocks would have ranked
+the later-booted board 25 first. `age_us` is 0.3–0.9 ms (ISR to send
+from `loop()`); it cancels out, so it does not bias the ranking.
+Not done: presses genuinely < 15 ms apart (needs a jig, not hands).
+In round 2 board 23's press never reached the host (`press_count`
+0, board 23 not on USB so no serial log) — most likely a lost ARM
+broadcast, see 3; both LEDs were confirmed solid before rounds 3–4.
+Minor: `timestamp_ms` is `uint32` `micros()`/1000, so it wraps every
+~71.6 min of host uptime — fine for in-window ranking, confusing in
+logs.
 
 `add_ranked_press()` in `host_a` and `host_single` sorts presses by
 raw `ts_us`, but each `ts_us` is `micros()` **since that controller
@@ -151,9 +165,9 @@ is small and the same for every controller. (Alternative: per-
 controller offset learned from HELLO arrival times, minimum over
 samples.) Bump the packet / fw version — all nodes reflash together.
 
-Then **test with 3 boards**: board 25 as a second controller, two
-presses < 15 ms apart in both orders, with the controllers booted at
-different times; verify rank and `delta_ms`.
+Next: a < 15 ms test with a jig (one switch wired to both controllers'
+GPIO9 through a small RC delay, or a second MCU driving both pins) to
+check `delta_ms` accuracy at the real window size.
 
 ### 5. Housekeeping
 

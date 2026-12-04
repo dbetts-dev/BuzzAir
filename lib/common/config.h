@@ -11,7 +11,12 @@
 // "Channel discovery" below. Controllers do NOT need a manual channel
 // change: they scan for the host's beacon at boot (see controller).
 inline constexpr uint8_t ESPNOW_CHANNEL = 6;  // default, all nodes + host
-inline constexpr uint32_t FAIRNESS_WINDOW_MS = 15;
+// Bench override: build with -DAIRBUZZ_FAIRNESS_WINDOW_MS=1000 to test
+// ranking with presses made by hand in a known order.
+#ifndef AIRBUZZ_FAIRNESS_WINDOW_MS
+#define AIRBUZZ_FAIRNESS_WINDOW_MS 15
+#endif
+inline constexpr uint32_t FAIRNESS_WINDOW_MS = AIRBUZZ_FAIRNESS_WINDOW_MS;
 inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // Host broadcasts a beacon this often on its ESP-NOW channel so
 // controllers can find it (see packet.h PKT_BEACON).
