@@ -1,5 +1,12 @@
 # AirBuzz — Concept of Operations
 
+> **Update Dec 4, 2026:** production is one Host on USB serial to
+> Brian's Pi (no Host-B, no AirBuzz REST/WS API in production — see
+> `../README.md`). The REST steps below (`/api/v1/...`) apply to the
+> `host_single` bench hub only. The production equivalents — label
+> setup via `{"airbuzz":"set_label",...}` and a pre-show health check
+> over serial — are open items (`docs/host-pico.md`).
+
 Charge, set up, play — three separate jobs. Nothing about playing a
 round involves cables, pairing, or the Host's physical location
 beyond radio range. The fiddly work happens once, at load-in.
@@ -77,7 +84,7 @@ artifact, updated to the repo as of Dec 3, 2026 (fw 0.2.0).
 | A controller dies mid-round | Round continues for the rest; absence noted at the next heartbeat; arm set unchanged | Swap in a spare module in the same housing, re-push config — no matched-set problem |
 | A controller goes stale / offline | `alive -> stale` at ~15 s without a HELLO/press, `stale -> offline` at ~30 s; `GET /api/v1/health` flips `ready` to false; `/ws` sends a `heartbeat` event on status change only | Check its USB/battery; plug it back in and it comes back `offline -> alive` |
 | Disputed finish | Press log already exists: winner, deltas, ranks, `round_id` | Read `GET /api/v1/state`; show the numbers |
-| Host-B / network dies mid-round | Host-A still locks correctly and holds the log | None during the round; log is delivered intact when the link returns |
+| Pi / server dies mid-round (Host-B dropped Dec 4, 2026) | Host keeps running; presses during the outage are lost (no buffering yet) | Restart Brian's server; the Host needs no action unless its USB stalled (then RST) |
 
 ## Test-a-round (bench)
 

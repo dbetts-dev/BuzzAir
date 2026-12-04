@@ -44,7 +44,26 @@ unless noted. Where a decision was later superseded, that is stated.
 - A note to this effect was *not* added to the technical brief at
   Dave's request ("Not yet", Dec 2) — the repo README does state it.
 
-## Two-ESP production host vs one-ESP prototype host
+## One Host, serial to Brian's Pi — no Host-B (Dec 4, 2026)
+
+- Production Host is **one ESP, no Wi-Fi** (Host-A, firmware env
+  `host_pico`), plugged into Brian's venue Pi over USB in place of
+  his Buzz Pico. It speaks the Pico's JSON-lines serial protocol, so
+  nothing changes on Brian's side (`docs/host-pico.md`).
+- Host-B (the Wi-Fi gateway) is dropped: Brian's Pi already serves the
+  tablet and TV, so a second network path adds a board and a failure
+  point for nothing. With no Wi-Fi on the Host, the shared-radio
+  stall that motivated the split (below) cannot happen.
+- Arbitration stays on the Host: it timestamps every press on its own
+  clock, ranks a 15 ms window, and sends presses earliest first.
+  Brian's judge locks on the first line it reads, so it agrees.
+- `host_a` / `host_b` envs are kept in the repo (they still build)
+  but are superseded. `host_single` stays as a Wi-Fi bench hub.
+
+## Two-ESP production host vs one-ESP prototype host (superseded Dec 4, 2026)
+
+Superseded by the decision above; kept for the reasoning.
+
 
 - Production: Host-A (ESP-NOW only, arbiter) + Host-B (Wi-Fi only,
   gateway), UART 921600 baud JSON lines, <1 ms. Reason: a single
