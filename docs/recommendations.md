@@ -148,8 +148,10 @@ that reboots mid-round also comes back IDLE. Put the current state
 repeat each command 2–3 times.
 
 **Status (Dec 4, 2026):** AirBuzzHost repeats every command 3× and
-carries forward-all mode in the beacon. Putting the full round state
-in the beacon is still open.
+carries forward-all mode in the beacon. fw 0.5.0 made presses
+acknowledged and resent, and added health tracking and test mode
+(`radio-reliability.md`). Putting the full round state in the beacon
+is still open (radio phase 2).
 
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 

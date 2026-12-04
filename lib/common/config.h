@@ -5,10 +5,11 @@
 #include <stdint.h>
 
 // --- Radio ---------------------------------------------------------------
-// ESP-NOW channel. AirBuzzHost has no Wi-Fi and stays on this channel.
+// Default ESP-NOW channel. AirBuzzHost has no Wi-Fi; its channel can be
+// changed at runtime ({"airbuzz":"set_channel"}, stored in NVS).
 // Controllers do NOT need a manual channel change: they scan for the
-// host's beacon at boot (see controller).
-inline constexpr uint8_t ESPNOW_CHANNEL = 6;  // default, all nodes + host
+// host's beacon at boot and whenever beacons stop (see controller).
+inline constexpr uint8_t ESPNOW_CHANNEL = 6;
 // Bench override: build with -DAIRBUZZ_FAIRNESS_WINDOW_MS=1000 to test
 // ranking with presses made by hand in a known order.
 #ifndef AIRBUZZ_FAIRNESS_WINDOW_MS
@@ -19,15 +20,36 @@ inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // Host broadcasts a beacon this often on its ESP-NOW channel so
 // controllers can find it (see packet.h PKT_BEACON).
 inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
+// Controller re-scans for the host after this long without a beacon
+// (host moved channel, rebooted, or out of range).
+inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.4.1";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.5.0";
 
 // --- Heartbeat -----------------------------------------------------------
-// Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost uses it to
-// assign labels; alive/stale/offline tracking is an open item.
+// Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
+// labels from it and tracks health: a controller is alive if any
+// packet arrived within STALE_AFTER_MS (two missed HELLOs + margin),
+// stale until OFFLINE_AFTER_MS, then offline.
 inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
+inline constexpr uint32_t STALE_AFTER_MS = 12000;
+inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
+
+// --- Press delivery -------------------------------------------------------
+// A press is sent unicast to the host and retried until the radio
+// reports it acknowledged, at most PRESS_MAX_ATTEMPTS sends, with a
+// short random backoff between them. Then it is dropped and counted
+// (HelloPacket.press_drops); the host sees the gap in seq.
+inline constexpr uint8_t PRESS_MAX_ATTEMPTS = 6;
+inline constexpr uint32_t PRESS_SEND_TIMEOUT_MS = 50;  // no send callback
+// An acknowledgement slower than this is counted as a slow send
+// (HelloPacket.press_slow). The radio's own retries on a busy channel
+// cause it; that time is not in age_us, so it is a fairness error.
+// Measured Dec 4, 2026: ~8 % of sends on a channel shared with a
+// strong home router, 0.4 % on a quieter one. Pick a quiet channel.
+inline constexpr uint32_t PRESS_SLOW_US = 5000;
 // --- Board selection -----------------------------------------------------
 // AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
 // Without it the build is for the C3 prototype board. Pins below are

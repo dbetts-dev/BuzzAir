@@ -4,7 +4,7 @@
 > (or a fresh human) can take over from the repo alone, no conversation
 > history needed. Project docs: [AirBuzzHost ↔ Pi protocol](docs/airbuzz-host.md) ·
 > [recommendations](docs/recommendations.md) · [plan](docs/plan.md) ·
-> [roadmap](docs/roadmap.md) ·
+> [roadmap](docs/roadmap.md) · [radio reliability](docs/radio-reliability.md) ·
 > [decisions](docs/decisions.md) ·
 > [concept of operations](docs/concept-of-operations.md) ·
 > [Brian integration](docs/brian-integration.md) ·
@@ -48,6 +48,11 @@ In short:
   parser ignores them.
 - **IDs:** each controller MAC gets a fixed label `"1"`–`"20"`, stored
   in AirBuzzHost's NVS (survives reset and reflash).
+- **Delivery:** presses are acknowledged and resent until they arrive;
+  AirBuzzHost drops repeats and counts lost presses. Health, a
+  pre-show "ready" check, a channel survey and a test mode (synthetic
+  presses, no button needed) — see
+  [docs/radio-reliability.md](docs/radio-reliability.md).
 
 Not done yet: the 320-LED perimeter strip the Buzz Pico drives, and a
 test on a real Pi — see `docs/airbuzz-host.md` open items.
@@ -62,15 +67,18 @@ in `lib/common/packet.h`). The first press opens a 15 ms window;
 every press in the window is sent to the Pi earliest first. Brian's
 judge accepts the first line it reads, so it agrees with AirBuzzHost's
 ranking. Each press is one button edge (debounced 20 ms), so holding
-a button down never sends repeats.
+a button down never sends repeats. Measured (test mode, Dec 4):
+presses ≥ 2 ms apart always rank correctly, ~1 ms apart ~99 %; on a
+channel shared with busy Wi-Fi the radio's own retries add errors, so
+pick a quiet channel.
 
 ### Firmware targets
 
 | Env | Board | Role | Status |
 | --- | --- | --- | --- |
-| `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.4.x |
+| `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.5.0 |
 | `controller_s3` | S3 SuperMini | production controller | compiles; boards in transit |
-| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.4.x |
+| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.5.0 |
 
 CI builds all three on every PR (`.github/workflows/build.yml`).
 
@@ -124,19 +132,24 @@ marking.
 
 ## Radio and telemetry
 
-- **Channel.** AirBuzzHost has no Wi-Fi and stays on channel 6. It
-  beacons every 500 ms; controllers scan 1, 6, 11, then the rest at
-  boot (~4 s worst case) and lock on. Power AirBuzzHost first, or tap
-  RST on a controller to re-scan. The beacon also sets
-  `BEACON_FLAG_FORWARD_ALL`, so controllers send every press (needed
-  for Brian's clock votes).
+- **Channel.** Default 6; **pick a quiet one at every venue**:
+  `{"airbuzz":"survey"}` lists nearby Wi-Fi per channel and recommends
+  1, 6 or 11; `{"airbuzz":"set_channel","channel":N}` stores it in
+  AirBuzzHost's NVS. AirBuzzHost beacons every 500 ms; controllers
+  scan 1, 6, 11, then the rest at boot, and re-scan after 3 s without
+  a beacon, so they follow a channel change on their own. The beacon
+  also sets `BEACON_FLAG_FORWARD_ALL`, so controllers send every press
+  (needed for Brian's clock votes).
+- **Presses** go unicast to AirBuzzHost and are resent (up to 6
+  attempts) until the radio acknowledges them.
 - **Commands to controllers** (ARM / LOCK / RESET / UNLOCK) are
-  ESP-NOW broadcasts without acknowledgement. AirBuzzHost sends each
-  3× 20 ms apart; one was lost on the bench without this.
-- **Heartbeat.** Controllers send a HELLO every 5 s (`hello_seq`,
-  `uptime_ms`, `press_count`, `channel`, `fw_version`, `battery_mv`).
-  AirBuzzHost uses HELLOs only to assign labels today. Alive / stale /
-  offline tracking and a pre-show "ready" check are open items.
+  broadcasts without acknowledgement, sent 3× 20 ms apart. They only
+  drive LEDs.
+- **Heartbeat and health.** Controllers send a HELLO every 5 s (uptime,
+  channel, fw, battery, send counters). AirBuzzHost marks each one
+  alive / stale (12 s) / offline (30 s) and answers
+  `{"airbuzz":"status"}` with per-controller stats and `"ready"`.
+- **Wi-Fi modem sleep is off** on both roles.
 
 ## Getting started
 
@@ -175,7 +188,7 @@ pio run -t upload -e airbuzz_host --upload-port COMy
 Open AirBuzzHost's port at 115200 (any serial terminal). At boot:
 
 ```json
-{"airbuzz":"ready","role":"AirBuzzHost","fw":"0.4.1","channel":6,"window_ms":15}
+{"airbuzz":"ready","role":"AirBuzzHost","fw":"0.5.0","channel":6,"window_ms":15}
 ```
 
 Each controller gets a label on its first HELLO or press
@@ -205,8 +218,23 @@ Label setup:
 ```json
 {"airbuzz":"labels"}
 {"airbuzz":"set_label","mac":"AA:BB:CC:DD:EE:01","id":"3"}
+{"airbuzz":"forget","id":"3"}
 {"airbuzz":"clear_labels"}
 ```
+
+Health, channel and tests — easiest with `tools/airbuzz_cli.py`
+(needs `pip install pyserial`; opens the port without resetting the
+board):
+
+```bash
+python tools/airbuzz_cli.py COM13 status        # health + "ready"
+python tools/airbuzz_cli.py COM13 survey        # Wi-Fi per channel
+python tools/airbuzz_cli.py COM13 channel 1
+python tools/airbuzz_cli.py COM13 soak --count 2000 --interval-ms 10
+python tools/airbuzz_cli.py COM13 tie --rounds 200 --spacing-us 1000
+```
+
+While a test runs, AirBuzzHost sends nothing to the Pi.
 
 ### On Brian's Pi
 

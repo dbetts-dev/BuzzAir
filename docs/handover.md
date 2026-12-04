@@ -2,15 +2,18 @@
 
 Read this file cold and you can continue the work. No conversation
 history needed. The repo is the source of truth. Last refreshed
-Dec 4, 2026 (fw 0.4.1, repo cleanup: AirBuzzHost only).
+Dec 4, 2026 (fw 0.5.0: acked presses, health, test mode, channel
+select).
 
 Read next, in this order:
 
 1. `docs/airbuzz-host.md` — AirBuzzHost ↔ Pi protocol, real serial
    capture, bench results, open items.
-2. `docs/recommendations.md` — Dec 3–4 bench findings and the
+2. `docs/radio-reliability.md` — how presses are delivered, health,
+   channel survey, test mode, measured results.
+3. `docs/recommendations.md` — Dec 3–4 bench findings and the
    prioritised work list.
-3. `README.md` — architecture, targets, hardware, getting started.
+4. `README.md` — architecture, targets, hardware, getting started.
 
 ## What AirBuzz is
 
@@ -36,6 +39,12 @@ and buttons the customer already owns (RJ45 cables today), plus
   Pico's JSON-lines serial protocol exactly. **Nothing changes on
   Brian's side.** Verified on the bench with the laptop playing the
   Pi; **not yet tested on a real Pi.**
+- fw 0.5.0 (Dec 4): presses are acknowledged and resent; AirBuzzHost
+  tracks controller health, has a pre-show `ready` check, a channel
+  survey + `set_channel`, and a test mode (soak / tie) driven by
+  `tools/airbuzz_cli.py`. Measured: 0 lost in 6000 presses; presses
+  ≥ 2 ms apart always rank correctly. **A busy Wi-Fi channel is the
+  main fairness risk** — survey and pick a quiet channel at each venue.
 - Bench controllers and AirBuzzHost are ESP32-C3 SuperMini boards,
   USB-powered, no battery.
 - Production controller is the ESP32-S3 SuperMini. `controller_s3`
@@ -54,16 +63,17 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.4.1 | AirBuzzHost | COM13 |
-| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.4.0 | `"1"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.4.0 | `"2"` | not connected (Dec 4) |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.4.1 | `"3"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.5.0 | AirBuzzHost | COM13 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.5.0 | `"1"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.5.0 | `"2"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.5.0 | `"3"` | COM15 |
 
-Labels live in AirBuzzHost's NVS (namespace `airbuzz`) and survive
-reset and reflash — confirmed when board 24 was reflashed to 0.4.1 on
-Dec 4. Controller 0.4.0 and 0.4.1 behave the same, so the controllers
-were not reflashed. Board 26 was added Dec 4 and got `"3"`
-automatically on its first HELLO.
+Windows keeps each board's COM number (keyed by its MAC), whichever
+USB port or hub it is on. Labels and the channel live in AirBuzzHost's
+NVS (namespace `airbuzz`) and survive reset and reflash. **AirBuzzHost
+is on channel 1** (set Dec 4 after a survey; the home router is on 6).
+0.5.0 changed the packet format: every board must run 0.5.0 — a 0.4.x
+controller shows `offline`.
 
 ## Repo layout
 
@@ -75,6 +85,7 @@ airbuzz/
     handover.md               # this file
     airbuzz-host.md           # AirBuzzHost <-> Pi protocol, capture, results
     recommendations.md        # bench results + prioritised next work
+    radio-reliability.md      # delivery, health, channel, test mode, results
     roadmap.md                # decided-direction items (R1: no power switch)
     brian-integration.md      # review of Brian's system (Dec 3)
     plan.md                   # product plan (Rev 2, updated)
@@ -90,6 +101,7 @@ airbuzz/
   lib/common/packet.h         # ESP-NOW packet structs
   src/controller/main.cpp     # buzzer core
   src/airbuzz_host/main.cpp   # AirBuzzHost (USB serial to Brian's Pi)
+  tools/airbuzz_cli.py        # laptop CLI: status, survey, channel, soak, tie
 ```
 
 ## Targets
@@ -124,10 +136,9 @@ BOOT is bench-test only.
     board's USB until RST. Close ports cleanly.
   - A board that doesn't enumerate at all (no `VID_303A` device) is
     usually on a charge-only cable.
-- Bench scripts (fake Pi, serial listener) were session scratch files,
-  not in the repo. AirBuzzHost can be driven by any serial terminal by
-  pasting Brian's judge JSON lines; see `README.md` and
-  `docs/airbuzz-host.md`.
+- `tools/airbuzz_cli.py` (pyserial) drives AirBuzzHost from the laptop
+  without resetting it. Any serial terminal also works: paste Brian's
+  judge JSON lines; see `README.md` and `docs/airbuzz-host.md`.
 
 ## What is done and verified
 
@@ -140,6 +151,7 @@ BOOT is bench-test only.
 | Dec 3 | UNLOCK fix: previous winner sits out, others can steal | 0.3.1 | 3 boards, both directions |
 | Dec 4 | AirBuzzHost (as `host_pico`): drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
 | Dec 4 | CI; repo cleanup to 3 envs; `host_pico` → `airbuzz_host` | 0.4.1 | CI |
+| Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in AirBuzzHost.
@@ -152,11 +164,9 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
   server, USB unplug/replug. Main risk: the force-kill USB stall.
 - 320-LED perimeter strip (the Buzz Pico drives it on GP20) — not
   implemented on AirBuzzHost; plan with Brian.
-- Controller health on AirBuzzHost: alive / stale / offline tracking
-  and a pre-show "all controllers ready" check (the removed Wi-Fi hub
-  had this; AirBuzzHost does not yet).
-- Fairness for presses < 15 ms apart — needs a jig; humans can't
-  test it.
+- Game state in the beacon so a missed command self-corrects
+  (phase 2 of the radio work).
+- Range / through-housing / crowded-venue radio tests at show distance.
 - S3: first flash and the arrival checklist in `README.md`.
 - Battery: `read_battery_mv()` is a stub (-1). Measure the S3 board's
   BAT node first — do not guess a pin. Show-length runtime untested.
@@ -194,8 +204,8 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
 
 1. Test AirBuzzHost on a real Pi with Brian's server (list above).
 2. Agree the LED-strip plan and label setup with Brian.
-3. Controller health tracking + pre-show check on AirBuzzHost.
-4. < 15 ms fairness jig test.
+3. Radio phase 2: game state in the beacon. Then range tests.
+4. Venue setup steps: survey → set_channel → status `ready`.
 5. S3 (10 boards in transit): run the arrival checklist, flash
    `controller_s3`, check the `BAT` pad, implement
    `read_battery_mv()`, runtime test.

@@ -19,8 +19,14 @@
 //   first one; then every press in the window is sent, earliest
 //   first. The Pi's judge accepts the first line it reads, so it
 //   agrees with AirBuzz's ranking. Cost: <= 15 ms on the winner.
+// - Delivery: controllers send presses unicast and retry until this
+//   board's radio acknowledges them. Repeats (same boot_id + seq) are
+//   dropped here; gaps in seq are counted as lost presses.
 // - IDs: controller MAC -> "N" is a fixed label stored in NVS, like
 //   GP pin -> "N" on the Pico. Unknown MACs get the lowest free label.
+// - Health: every packet from a controller marks it alive; it goes
+//   stale / offline after STALE_AFTER_MS / OFFLINE_AFTER_MS of silence
+//   ({"airbuzz":"health",...} line on each change).
 // - Diagnostics go out as JSON lines with an "airbuzz" key. The Pi's
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
@@ -31,7 +37,20 @@
 // Pi-side extension commands (ignored by Brian's code, for setup):
 //   {"airbuzz":"labels"}                          list MAC -> label
 //   {"airbuzz":"set_label","mac":"AA:..","id":"3"}
+//   {"airbuzz":"forget","id":"3"}                 free one label
 //   {"airbuzz":"clear_labels"}
+//   {"airbuzz":"status"}        health + delivery stats; "ready" = all
+//                               labelled controllers alive
+//   {"airbuzz":"clear_stats"}
+//   {"airbuzz":"survey"}        list nearby Wi-Fi per channel and
+//                               recommend a quiet one (radio off-air ~3 s)
+//   {"airbuzz":"set_channel","channel":11}   stored in NVS; controllers
+//                               find the new channel within a few seconds
+//   {"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}
+//   {"airbuzz":"test","mode":"tie","rounds":100,"spacing_us":1000}
+//   {"airbuzz":"test","mode":"stop"}
+// While a test runs, NO controllerId lines are sent (the Pi sees
+// nothing); results come as {"airbuzz":"test_result",...}.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -49,6 +68,8 @@ static constexpr uint8_t MAX_LABELS = 20;  // Pico has GP0..GP19 -> "1".."20"
 // labels[i] is the MAC for controllerId i+1; all-zero = free.
 static uint8_t labels[MAX_LABELS][6];
 static Preferences prefs;
+// ESP-NOW channel in use (NVS "channel", default ESPNOW_CHANNEL).
+static uint8_t channel = ESPNOW_CHANNEL;
 
 static bool mac_is_zero(const uint8_t mac[6]) {
   for (int i = 0; i < 6; i++) if (mac[i]) return false;
@@ -75,6 +96,41 @@ static void log_label(uint8_t idx, const char *why) {
   send_line(doc);
 }
 
+// --- Per-controller health and delivery stats (RAM, since boot) -------
+struct CtrlStats {
+  bool seen;            // any packet since this board booted
+  uint32_t last_seen_ms;
+  uint8_t health;       // HEALTH_*
+  int8_t rssi;          // last packet
+  // Press delivery, per controller boot.
+  bool boot_known;
+  uint16_t boot_id;
+  bool seq_synced;      // last_seq is meaningful
+  uint32_t last_seq;
+  uint32_t presses;     // unique presses received
+  uint32_t dups;        // repeats dropped (retry after a lost ack)
+  uint32_t lost;        // seq gaps: presses that never arrived
+  uint32_t retried;     // arrived on attempt > 0
+  uint32_t reboots;
+  // Last HELLO.
+  uint32_t hello_seq;
+  uint32_t hellos_lost;
+  uint32_t uptime_ms;
+  uint8_t channel;
+  int16_t battery_mv;
+  char fw[8];
+  uint32_t tx_retries;
+  uint32_t tx_drops;
+  uint32_t tx_slow;
+};
+static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
+                         HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
+static const char *const HEALTH_NAMES[] = {"unknown", "alive", "stale",
+                                           "offline"};
+static CtrlStats stats[MAX_LABELS];
+
+static void clear_label_stats(uint8_t i) { memset(&stats[i], 0, sizeof(CtrlStats)); }
+
 // Label index (0-based) for a MAC, assigning the lowest free one if
 // new. -1 when all 20 are taken.
 static int label_for(const uint8_t mac[6]) {
@@ -85,6 +141,7 @@ static int label_for(const uint8_t mac[6]) {
     if (mac_is_zero(labels[i])) {
       memcpy(labels[i], mac, 6);
       save_labels();
+      clear_label_stats(i);
       log_label(i, "auto");
       return i;
     }
@@ -92,16 +149,47 @@ static int label_for(const uint8_t mac[6]) {
   return -1;
 }
 
-// --- Press queue: ESP-NOW callback (Wi-Fi task) -> loop ---------------
+static void mark_seen(uint8_t label, int8_t rssi) {
+  CtrlStats &s = stats[label];
+  s.seen = true;
+  s.last_seen_ms = millis();
+  s.rssi = rssi;
+}
+
+// A different boot_id means the controller rebooted: its seq restarts.
+static void check_boot(CtrlStats &s, uint16_t boot_id) {
+  if (!s.boot_known) {
+    s.boot_known = true;
+    s.boot_id = boot_id;
+    return;  // seq not synced until its first press
+  }
+  if (s.boot_id != boot_id) {
+    s.boot_id = boot_id;
+    s.reboots++;
+    s.seq_synced = true;  // new boot: seq starts at 1
+    s.last_seq = 0;
+  }
+}
+
+// --- Radio receive: ESP-NOW callback (Wi-Fi task) -> loop -------------
 struct QueuedPress {
   uint8_t mac[6];
   uint32_t press_us;  // host clock
   uint32_t age_us;
   uint32_t seq;
+  uint16_t boot_id;
+  uint8_t attempt;
+  uint8_t flags;
+  uint16_t test_round;
+  int8_t rssi;
+};
+struct QueuedHello {
+  HelloPacket pkt;
+  int8_t rssi;
 };
 static QueuedPress press_q[32];
 static volatile uint8_t q_head = 0, q_tail = 0;
-static uint8_t hello_q[8][6];
+static QueuedHello hello_q[8];
 static volatile uint8_t hq_head = 0, hq_tail = 0;
 static portMUX_TYPE q_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -109,14 +197,14 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the host clock — first thing, before any work.
   const uint32_t rx_us = micros();
-  (void)info;
   if (len < 1) return;
+  const int8_t rssi = info && info->rx_ctrl ? (int8_t)info->rx_ctrl->rssi : 0;
   if (data[0] == PKT_HELLO && len >= (int)sizeof(HelloPacket)) {
-    const auto *h = reinterpret_cast<const HelloPacket *>(data);
     portENTER_CRITICAL(&q_mux);
     uint8_t next = (hq_head + 1) % 8;
     if (next != hq_tail) {
-      memcpy(hello_q[hq_head], h->mac, 6);
+      memcpy(&hello_q[hq_head].pkt, data, sizeof(HelloPacket));
+      hello_q[hq_head].rssi = rssi;
       hq_head = next;
     }
     portEXIT_CRITICAL(&q_mux);
@@ -132,6 +220,11 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     q.press_us = rx_us - p->age_us;
     q.age_us = p->age_us;
     q.seq = p->seq;
+    q.boot_id = p->boot_id;
+    q.attempt = p->attempt;
+    q.flags = p->flags;
+    q.test_round = p->test_round;
+    q.rssi = rssi;
     q_head = next;
   }
   portEXIT_CRITICAL(&q_mux);
@@ -149,16 +242,39 @@ static bool pop_press(QueuedPress &out) {
   return ok;
 }
 
-static bool pop_hello(uint8_t mac[6]) {
+static bool pop_hello(QueuedHello &out) {
   bool ok = false;
   portENTER_CRITICAL(&q_mux);
   if (hq_tail != hq_head) {
-    memcpy(mac, hello_q[hq_tail], 6);
+    out = hello_q[hq_tail];
     hq_tail = (hq_tail + 1) % 8;
     ok = true;
   }
   portEXIT_CRITICAL(&q_mux);
   return ok;
+}
+
+static void handle_hello(const QueuedHello &h) {
+  int label = label_for(h.pkt.mac);
+  if (label < 0) return;
+  CtrlStats &s = stats[label];
+  mark_seen((uint8_t)label, h.rssi);
+  const bool was_known = s.boot_known;
+  const uint16_t old_boot = s.boot_id;
+  check_boot(s, h.pkt.boot_id);
+  if (was_known && old_boot == h.pkt.boot_id && s.hello_seq &&
+      h.pkt.hello_seq > s.hello_seq + 1) {
+    s.hellos_lost += h.pkt.hello_seq - s.hello_seq - 1;
+  }
+  s.hello_seq = h.pkt.hello_seq;
+  s.uptime_ms = h.pkt.uptime_ms;
+  s.channel = h.pkt.channel;
+  s.battery_mv = h.pkt.battery_mv;
+  memcpy(s.fw, h.pkt.fw_version, sizeof(s.fw));
+  s.fw[sizeof(s.fw) - 1] = 0;
+  s.tx_retries = h.pkt.press_retries;
+  s.tx_drops = h.pkt.press_drops;
+  s.tx_slow = h.pkt.press_slow;
 }
 
 // --- Fairness window ------------------------------------------------
@@ -214,6 +330,318 @@ static void close_window() {
   win_open = false;
 }
 
+// --- Test mode (see packet.h TestPacket) ------------------------------
+static const uint8_t bcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static uint8_t test_mode = TEST_STOP;
+static uint16_t test_id = 0;
+
+// SOAK: per-label counts for the running test id.
+struct SoakStats {
+  uint32_t received;
+  uint32_t retried;
+  uint8_t max_attempt;
+  uint64_t age_sum;
+  uint32_t age_max;
+  int32_t rssi_sum;
+  int8_t rssi_min;
+};
+static SoakStats soak[MAX_LABELS];
+static bool soak_in[MAX_LABELS];
+static uint16_t soak_count = 0;
+static uint32_t soak_ends_ms = 0;
+static uint8_t soak_repeats_left = 0;
+static uint32_t soak_next_repeat_ms = 0;
+static TestPacket soak_pkt;
+
+// TIE: rounds of scheduled presses in a shuffled, known order.
+static uint16_t tie_rounds = 0, tie_round = 0;
+static uint32_t tie_spacing_us = 0;
+static uint8_t tie_order[MAX_LABELS];
+static uint8_t tie_n = 0;
+static bool tie_waiting = false;
+static uint32_t tie_deadline_ms = 0, tie_next_ms = 0;
+struct TiePress { uint8_t label; uint32_t press_us; };
+static TiePress tie_got[MAX_LABELS];
+static uint8_t tie_got_n = 0;
+static uint32_t tie_complete = 0, tie_correct = 0, tie_wrong = 0,
+                tie_incomplete = 0;
+static uint64_t tie_err_sum = 0;
+static uint32_t tie_err_n = 0, tie_err_max = 0;
+
+static bool is_alive(uint8_t i) {
+  return !mac_is_zero(labels[i]) && stats[i].health == HEALTH_ALIVE;
+}
+
+static void soak_press(uint8_t label, const QueuedPress &q) {
+  if (test_mode != TEST_SOAK || q.test_round != test_id) return;
+  SoakStats &t = soak[label];
+  if (t.received == 0) t.rssi_min = q.rssi;
+  t.received++;
+  if (q.attempt > 0) t.retried++;
+  if (q.attempt > t.max_attempt) t.max_attempt = q.attempt;
+  t.age_sum += q.age_us;
+  if (q.age_us > t.age_max) t.age_max = q.age_us;
+  t.rssi_sum += q.rssi;
+  if (q.rssi < t.rssi_min) t.rssi_min = q.rssi;
+}
+
+static void tie_press(uint8_t label, const QueuedPress &q) {
+  if (test_mode != TEST_TIE || !tie_waiting || q.test_round != tie_round) return;
+  for (uint8_t i = 0; i < tie_got_n; i++) {
+    if (tie_got[i].label == label) return;
+  }
+  if (tie_got_n < MAX_LABELS) tie_got[tie_got_n++] = {label, q.press_us};
+}
+
+static void test_report_soak() {
+  JsonDocument doc;
+  doc["airbuzz"] = "test_result";
+  doc["mode"] = "soak";
+  doc["test_id"] = test_id;
+  doc["count"] = soak_count;
+  JsonArray arr = doc["controllers"].to<JsonArray>();
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (!soak_in[i]) continue;
+    const SoakStats &t = soak[i];
+    JsonObject o = arr.add<JsonObject>();
+    o["id"] = String(i + 1);
+    o["sent"] = soak_count;
+    o["received"] = t.received;
+    o["lost"] = (int32_t)soak_count - (int32_t)t.received;
+    o["retried"] = t.retried;
+    o["max_attempt"] = t.max_attempt;
+    o["age_avg_us"] = t.received ? (uint32_t)(t.age_sum / t.received) : 0;
+    o["age_max_us"] = t.age_max;
+    o["rssi_avg"] = t.received ? (int32_t)(t.rssi_sum / (int32_t)t.received) : 0;
+    o["rssi_min"] = t.rssi_min;
+  }
+  send_line(doc);
+}
+
+static void test_report_tie() {
+  JsonDocument doc;
+  doc["airbuzz"] = "test_result";
+  doc["mode"] = "tie";
+  doc["rounds"] = tie_round;
+  doc["spacing_us"] = tie_spacing_us;
+  doc["controllers"] = tie_n;
+  doc["complete"] = tie_complete;
+  doc["correct"] = tie_correct;
+  doc["wrong"] = tie_wrong;
+  doc["incomplete"] = tie_incomplete;
+  doc["err_avg_us"] = tie_err_n ? (uint32_t)(tie_err_sum / tie_err_n) : 0;
+  doc["err_max_us"] = tie_err_max;
+  send_line(doc);
+}
+
+static void test_stop(bool report) {
+  if (report) {
+    if (test_mode == TEST_SOAK) test_report_soak();
+    if (test_mode == TEST_TIE) test_report_tie();
+  }
+  TestPacket pkt{};
+  pkt.type = PKT_TEST;
+  pkt.mode = TEST_STOP;
+  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  test_mode = TEST_STOP;
+  tie_waiting = false;
+}
+
+static void test_error(const char *msg) {
+  JsonDocument doc;
+  doc["airbuzz"] = "error";
+  doc["error"] = msg;
+  send_line(doc);
+}
+
+static void test_start(JsonDocument &in) {
+  const char *mode = in["mode"] | "";
+  if (strcmp(mode, "stop") == 0) {
+    test_stop(true);
+    return;
+  }
+  if (test_mode != TEST_STOP) test_stop(false);
+  // Abandon any half-open real window; the Pi gets nothing during tests.
+  win_count = 0;
+  win_open = false;
+  test_id++;
+
+  uint8_t n_alive = 0;
+  for (uint8_t i = 0; i < MAX_LABELS; i++) if (is_alive(i)) n_alive++;
+  if (n_alive == 0) {
+    test_error("test: no alive controllers");
+    return;
+  }
+
+  JsonDocument ack;
+  ack["airbuzz"] = "test_started";
+  ack["test_id"] = test_id;
+  ack["mode"] = mode;
+  ack["controllers"] = n_alive;
+
+  if (strcmp(mode, "soak") == 0) {
+    soak_count = in["count"] | 500;
+    uint16_t interval = in["interval_ms"] | 40;
+    if (interval < 5) interval = 5;
+    memset(soak, 0, sizeof(soak));
+    soak_pkt = {};
+    soak_pkt.type = PKT_TEST;
+    soak_pkt.mode = TEST_SOAK;
+    soak_pkt.test_round = test_id;
+    soak_pkt.count = soak_count;
+    soak_pkt.interval_ms = interval;
+    for (uint8_t i = 0; i < MAX_LABELS; i++) {
+      soak_in[i] = is_alive(i);
+      if (soak_in[i] && soak_pkt.mac_count < TEST_MAX_MACS) {
+        memcpy(soak_pkt.macs[soak_pkt.mac_count++], labels[i], 6);
+      }
+    }
+    esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&soak_pkt),
+                 sizeof(soak_pkt));
+    soak_repeats_left = 2;  // controllers start once per test id
+    soak_next_repeat_ms = millis() + 20;
+    // Mean interval, at most 1.5x per press, plus time for retries.
+    soak_ends_ms = millis() + (uint32_t)soak_count * interval * 3 / 2 + 3000;
+    test_mode = TEST_SOAK;
+    ack["count"] = soak_count;
+    ack["interval_ms"] = interval;
+    ack["max_duration_ms"] = soak_ends_ms - millis();
+  } else if (strcmp(mode, "tie") == 0) {
+    tie_rounds = in["rounds"] | 100;
+    tie_spacing_us = in["spacing_us"] | 1000;
+    tie_n = 0;
+    for (uint8_t i = 0; i < MAX_LABELS; i++) {
+      if (is_alive(i)) tie_order[tie_n++] = i;
+    }
+    // Everyone must fit in one fairness window.
+    if ((uint32_t)(tie_n - 1) * tie_spacing_us >= FAIRNESS_WINDOW_US) {
+      test_error("test: (controllers-1) * spacing_us must be < window");
+      return;
+    }
+    tie_round = 0;
+    tie_complete = tie_correct = tie_wrong = tie_incomplete = 0;
+    tie_err_sum = 0;
+    tie_err_n = tie_err_max = 0;
+    tie_waiting = false;
+    tie_next_ms = millis();
+    test_mode = TEST_TIE;
+    ack["rounds"] = tie_rounds;
+    ack["spacing_us"] = tie_spacing_us;
+  } else {
+    test_error("test: mode must be soak, tie or stop");
+    return;
+  }
+  send_line(ack);
+}
+
+static void tie_evaluate() {
+  tie_waiting = false;
+  if (tie_got_n < tie_n) {
+    tie_incomplete++;
+    JsonDocument doc;
+    doc["airbuzz"] = "tie_round";
+    doc["round"] = tie_round;
+    doc["result"] = "incomplete";
+    doc["got"] = tie_got_n;
+    send_line(doc);
+    return;
+  }
+  tie_complete++;
+  // Sort what arrived by press time (as the fairness window does).
+  for (uint8_t i = 1; i < tie_got_n; i++) {
+    for (uint8_t j = i; j > 0 &&
+         (int32_t)(tie_got[j].press_us - tie_got[j - 1].press_us) < 0; j--) {
+      TiePress t = tie_got[j];
+      tie_got[j] = tie_got[j - 1];
+      tie_got[j - 1] = t;
+    }
+  }
+  bool correct = true;
+  for (uint8_t i = 0; i < tie_n; i++) {
+    if (tie_got[i].label != tie_order[i]) correct = false;
+  }
+  // Timing error: measured gap between adjacent controllers vs spacing.
+  // Uses the expected order, so it is meaningful even when wrong.
+  for (uint8_t k = 1; k < tie_n; k++) {
+    uint32_t a = 0, b = 0;
+    for (uint8_t i = 0; i < tie_got_n; i++) {
+      if (tie_got[i].label == tie_order[k - 1]) a = tie_got[i].press_us;
+      if (tie_got[i].label == tie_order[k]) b = tie_got[i].press_us;
+    }
+    int32_t err = (int32_t)(b - a) - (int32_t)tie_spacing_us;
+    uint32_t e = err < 0 ? -err : err;
+    tie_err_sum += e;
+    tie_err_n++;
+    if (e > tie_err_max) tie_err_max = e;
+  }
+  if (correct) {
+    tie_correct++;
+  } else {
+    tie_wrong++;
+    JsonDocument doc;
+    doc["airbuzz"] = "tie_round";
+    doc["round"] = tie_round;
+    doc["result"] = "wrong";
+    JsonArray exp = doc["expected"].to<JsonArray>();
+    JsonArray got = doc["got"].to<JsonArray>();
+    for (uint8_t i = 0; i < tie_n; i++) {
+      exp.add(String(tie_order[i] + 1));
+      got.add(String(tie_got[i].label + 1));
+    }
+    send_line(doc);
+  }
+}
+
+static void test_tick() {
+  if (test_mode == TEST_SOAK) {
+    if (soak_repeats_left && (int32_t)(millis() - soak_next_repeat_ms) >= 0) {
+      esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&soak_pkt),
+                   sizeof(soak_pkt));
+      soak_repeats_left--;
+      soak_next_repeat_ms = millis() + 20;
+    }
+    // Done early when everyone has delivered everything.
+    bool all = true;
+    for (uint8_t i = 0; i < MAX_LABELS; i++) {
+      if (soak_in[i] && soak[i].received < soak_count) all = false;
+    }
+    if (all || (int32_t)(millis() - soak_ends_ms) >= 0) test_stop(true);
+  } else if (test_mode == TEST_TIE) {
+    if (tie_waiting) {
+      if (tie_got_n == tie_n || (int32_t)(millis() - tie_deadline_ms) >= 0) {
+        tie_evaluate();
+        tie_next_ms = millis() + 150;
+      }
+      return;
+    }
+    if ((int32_t)(millis() - tie_next_ms) < 0) return;
+    if (tie_round >= tie_rounds) {
+      test_stop(true);
+      return;
+    }
+    // New round: shuffle the order, fire.
+    for (uint8_t i = tie_n - 1; i > 0; i--) {
+      uint8_t j = esp_random() % (i + 1);
+      uint8_t t = tie_order[i];
+      tie_order[i] = tie_order[j];
+      tie_order[j] = t;
+    }
+    tie_round++;
+    TestPacket pkt{};
+    pkt.type = PKT_TEST;
+    pkt.mode = TEST_TIE;
+    pkt.test_round = tie_round;
+    pkt.spacing_us = tie_spacing_us;
+    pkt.mac_count = tie_n;
+    for (uint8_t i = 0; i < tie_n; i++) memcpy(pkt.macs[i], labels[tie_order[i]], 6);
+    tie_got_n = 0;
+    tie_waiting = true;
+    // All presses plus retries (6 attempts, a few ms each).
+    tie_deadline_ms = millis() + (tie_n * tie_spacing_us) / 1000 + 200;
+    esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  }
+}
+
 static void handle_press(const QueuedPress &q) {
   int label = label_for(q.mac);
   if (label < 0) {
@@ -226,6 +654,30 @@ static void handle_press(const QueuedPress &q) {
     send_line(doc);
     return;
   }
+  // Delivery bookkeeping: drop repeats, count gaps.
+  CtrlStats &s = stats[label];
+  mark_seen((uint8_t)label, q.rssi);
+  check_boot(s, q.boot_id);
+  if (!s.seq_synced) {
+    s.seq_synced = true;
+    s.last_seq = q.seq - 1;  // first press seen from this boot
+  }
+  if ((int32_t)(q.seq - s.last_seq) <= 0) {
+    s.dups++;
+    return;
+  }
+  if (q.seq > s.last_seq + 1) s.lost += q.seq - s.last_seq - 1;
+  s.last_seq = q.seq;
+  s.presses++;
+  if (q.attempt > 0) s.retried++;
+
+  if (q.flags & PRESS_FLAG_TEST) {
+    soak_press((uint8_t)label, q);
+    tie_press((uint8_t)label, q);
+    return;
+  }
+  if (test_mode != TEST_STOP) return;  // the Pi gets nothing during tests
+
   if (failed[label]) {
     // Same as the Pico: a locked-out controller's press is not sent.
     JsonDocument doc;
@@ -242,6 +694,80 @@ static void handle_press(const QueuedPress &q) {
   add_to_window((uint8_t)label, q.press_us, q.age_us);
 }
 
+// --- Health ---------------------------------------------------------
+static void health_tick() {
+  static uint32_t last_ms = 0;
+  if (millis() - last_ms < 1000) return;
+  last_ms = millis();
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (mac_is_zero(labels[i])) continue;
+    CtrlStats &s = stats[i];
+    uint8_t h;
+    if (!s.seen) {
+      // Labelled but not heard since this board booted.
+      h = millis() > OFFLINE_AFTER_MS ? HEALTH_OFFLINE : HEALTH_UNKNOWN;
+    } else {
+      uint32_t quiet = millis() - s.last_seen_ms;
+      h = quiet < STALE_AFTER_MS     ? HEALTH_ALIVE
+          : quiet < OFFLINE_AFTER_MS ? HEALTH_STALE
+                                     : HEALTH_OFFLINE;
+    }
+    if (h != s.health) {
+      s.health = h;
+      JsonDocument doc;
+      doc["airbuzz"] = "health";
+      doc["id"] = String(i + 1);
+      doc["state"] = HEALTH_NAMES[h];
+      send_line(doc);
+    }
+  }
+}
+
+static void send_status() {
+  JsonDocument doc;
+  doc["airbuzz"] = "status";
+  doc["fw"] = AIRBUZZ_FW_VERSION;
+  doc["uptime_s"] = millis() / 1000;
+  doc["channel"] = channel;
+  bool ready = true;
+  uint8_t n = 0;
+  JsonArray arr = doc["controllers"].to<JsonArray>();
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (mac_is_zero(labels[i])) continue;
+    const CtrlStats &s = stats[i];
+    n++;
+    if (s.health != HEALTH_ALIVE) ready = false;
+    JsonObject o = arr.add<JsonObject>();
+    char m[18];
+    mac_to_str(labels[i], m, sizeof(m));
+    o["id"] = String(i + 1);
+    o["mac"] = m;
+    o["health"] = HEALTH_NAMES[s.health];
+    if (!s.seen) continue;
+    o["last_seen_ms"] = millis() - s.last_seen_ms;
+    o["rssi"] = s.rssi;
+    o["fw"] = s.fw;
+    o["uptime_s"] = s.uptime_ms / 1000;
+    o["channel"] = s.channel;
+    if (s.battery_mv == BATTERY_MV_NOT_PRESENT) {
+      o["battery_mv"] = nullptr;
+    } else {
+      o["battery_mv"] = s.battery_mv;
+    }
+    o["presses"] = s.presses;
+    o["dups"] = s.dups;
+    o["lost"] = s.lost;
+    o["retried"] = s.retried;
+    o["tx_retries"] = s.tx_retries;
+    o["tx_drops"] = s.tx_drops;
+    o["tx_slow"] = s.tx_slow;
+    o["hellos_lost"] = s.hellos_lost;
+    o["reboots"] = s.reboots;
+  }
+  doc["ready"] = ready && n > 0;
+  send_line(doc);
+}
+
 // --- Controller LEDs: mirror judge state over ESP-NOW ----------------
 // Broadcasts are not acknowledged and one was lost on the bench, so
 // each command is sent CMD_REPEATS times, CMD_REPEAT_GAP_MS apart. All
@@ -251,7 +777,6 @@ static constexpr uint32_t CMD_REPEAT_GAP_MS = 20;
 static CommandPacket last_cmd{};
 static uint8_t cmd_repeats_left = 0;
 static uint32_t cmd_next_ms = 0;
-static const uint8_t bcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 static void broadcast_command(uint8_t cmd, const uint8_t (*macs)[6],
                               uint8_t mac_count) {
@@ -317,6 +842,57 @@ static int label_from_id(const char *id) {
   return (n >= 1 && n <= MAX_LABELS) ? n - 1 : -1;
 }
 
+// --- Channel survey / selection ----------------------------------------
+// Scan for Wi-Fi access points (the radio leaves the ESP-NOW channel for
+// ~3 s — setup only, never during a game), report them per channel and
+// recommend the quietest of 1 / 6 / 11. Interference score per channel:
+// signal power of every AP within 4 channels, weighted by overlap.
+static void survey_channels() {
+  JsonDocument start;
+  start["airbuzz"] = "survey_started";
+  send_line(start);
+  int n = WiFi.scanNetworks(false, true);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);  // back on air
+
+  double score[14] = {0};
+  JsonDocument doc;
+  doc["airbuzz"] = "survey";
+  doc["channel"] = channel;
+  JsonArray aps = doc["aps"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    int ch = WiFi.channel(i);
+    int rssi = WiFi.RSSI(i);
+    JsonObject o = aps.add<JsonObject>();
+    o["ssid"] = WiFi.SSID(i);
+    o["ch"] = ch;
+    o["rssi"] = rssi;
+    for (int c = 1; c <= 13; c++) {
+      int d = abs(c - ch);
+      if (d <= 4) score[c] += pow(10.0, rssi / 10.0) * (5 - d) / 5.0;
+    }
+  }
+  WiFi.scanDelete();
+  JsonObject sc = doc["score_dbm"].to<JsonObject>();
+  uint8_t best = 1;
+  for (uint8_t c : {1, 6, 11}) {
+    // In dBm for reading; -100 = nothing heard.
+    sc[String(c)] = score[c] > 0 ? (int)(10 * log10(score[c])) : -100;
+    if (score[c] < score[best]) best = c;
+  }
+  doc["recommend"] = best;
+  send_line(doc);
+}
+
+static void set_channel(uint8_t ch) {
+  channel = ch;
+  prefs.putUChar("channel", ch);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+  JsonDocument doc;
+  doc["airbuzz"] = "channel";
+  doc["channel"] = channel;
+  send_line(doc);
+}
+
 static void handle_airbuzz_cmd(JsonDocument &in) {
   const char *cmd = in["airbuzz"];
   if (strcmp(cmd, "labels") == 0) {
@@ -346,17 +922,58 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     for (int i = 0; i < 6; i++) mac[i] = (uint8_t)b[i];
     // A MAC has one label: free its old slot first.
     for (uint8_t i = 0; i < MAX_LABELS; i++) {
-      if (mac_equal(labels[i], mac)) memset(labels[i], 0, 6);
+      if (mac_equal(labels[i], mac)) {
+        memset(labels[i], 0, 6);
+        clear_label_stats(i);
+      }
     }
     memcpy(labels[idx], mac, 6);
+    clear_label_stats(idx);
     save_labels();
     log_label(idx, "set");
+  } else if (strcmp(cmd, "forget") == 0) {
+    int idx = label_from_id(in["id"] | "");
+    if (idx < 0) {
+      test_error("forget needs id 1..20");
+      return;
+    }
+    memset(labels[idx], 0, 6);
+    clear_label_stats(idx);
+    save_labels();
+    JsonDocument doc;
+    doc["airbuzz"] = "forgot";
+    doc["id"] = String(idx + 1);
+    send_line(doc);
   } else if (strcmp(cmd, "clear_labels") == 0) {
     memset(labels, 0, sizeof(labels));
+    memset(stats, 0, sizeof(stats));
     save_labels();
     JsonDocument doc;
     doc["airbuzz"] = "labels_cleared";
     send_line(doc);
+  } else if (strcmp(cmd, "status") == 0) {
+    send_status();
+  } else if (strcmp(cmd, "clear_stats") == 0) {
+    // Keep what health and dedup need; zero the counters.
+    for (uint8_t i = 0; i < MAX_LABELS; i++) {
+      CtrlStats &s = stats[i];
+      s.presses = s.dups = s.lost = s.retried = s.reboots = s.hellos_lost = 0;
+    }
+    JsonDocument doc;
+    doc["airbuzz"] = "stats_cleared";
+    send_line(doc);
+  } else if (strcmp(cmd, "test") == 0) {
+    test_start(in);
+  } else if (strcmp(cmd, "survey") == 0) {
+    if (test_mode != TEST_STOP) test_stop(false);
+    survey_channels();
+  } else if (strcmp(cmd, "set_channel") == 0) {
+    int ch = in["channel"] | 0;
+    if (ch < 1 || ch > 13) {
+      test_error("set_channel needs channel 1..13");
+      return;
+    }
+    set_channel((uint8_t)ch);
   }
 }
 
@@ -418,11 +1035,10 @@ static void handle_pi_line(const String &line) {
 static void send_beacon() {
   BeaconPacket pkt{};
   pkt.type = PKT_BEACON;
-  pkt.channel = ESPNOW_CHANNEL;
+  pkt.channel = channel;
   pkt.round_id = led_round;
   pkt.flags = BEACON_FLAG_FORWARD_ALL;
-  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-  esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
 }
 
 void setup() {
@@ -434,18 +1050,25 @@ void setup() {
   prefs.begin("airbuzz", false);
   memset(labels, 0, sizeof(labels));
   prefs.getBytes("labels", labels, sizeof(labels));
+  channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
+  if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
+  memset(stats, 0, sizeof(stats));
 
   WiFi.mode(WIFI_STA);
   // disconnect() only — NOT disconnect(true), which turns Wi-Fi off
   // on Arduino-ESP32 3.x/4.x and leaves ESP-NOW deaf.
   WiFi.disconnect();
-  esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  // Modem sleep OFF. Arduino turns it on by default on C3/S3; then the
+  // radio dozes, misses frames, and each unicast press needs radio
+  // retries - 6-38 ms per press on the bench, which age_us cannot see.
+  WiFi.setSleep(false);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
 
   JsonDocument doc;
   doc["airbuzz"] = "ready";
   doc["role"] = "AirBuzzHost";
   doc["fw"] = AIRBUZZ_FW_VERSION;
-  doc["channel"] = ESPNOW_CHANNEL;
+  doc["channel"] = channel;
   doc["window_ms"] = FAIRNESS_WINDOW_MS;
   if (esp_now_init() != ESP_OK) {
     doc["airbuzz"] = "fatal";
@@ -456,7 +1079,7 @@ void setup() {
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_peer_info_t peer{};
   memset(peer.peer_addr, 0xFF, 6);
-  peer.channel = ESPNOW_CHANNEL;
+  peer.channel = 0;  // follow the radio's current channel
   peer.encrypt = false;
   esp_now_add_peer(&peer);
   send_line(doc);
@@ -479,8 +1102,8 @@ void loop() {
   // Presses and hellos from the radio.
   QueuedPress q;
   while (pop_press(q)) handle_press(q);
-  uint8_t mac[6];
-  while (pop_hello(mac)) label_for(mac);
+  QueuedHello h;
+  while (pop_hello(h)) handle_hello(h);
 
   // End of the fairness window: send presses, earliest first.
   if (win_open && (int32_t)(millis() - win_ends_ms) >= 0) close_window();
@@ -491,6 +1114,8 @@ void loop() {
   }
 
   repeat_command();
+  health_tick();
+  test_tick();
 
   static uint32_t last_beacon_ms = 0;
   if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
