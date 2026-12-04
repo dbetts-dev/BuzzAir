@@ -1,88 +1,106 @@
 # AirBuzz — Handover for a fresh AI session
 
 Read this file cold and you can continue the work. No conversation
-history needed. The repo is now the source of truth — the project
-artifacts below were the source material, but everything in them
-that matters is now in this repo under `docs/`.
+history needed. The repo is the source of truth. Last refreshed
+Dec 4, 2026 (fw 0.4.0, `main` after PR #1).
+
+Read next, in this order:
+
+1. `docs/host-pico.md` — the current integration (hub = drop-in Buzz
+   Pico), real serial capture, bench results, open items.
+2. `docs/recommendations.md` — Dec 3–4 bench findings and the
+   prioritised work list.
+3. `README.md` — firmware, REST/WS API, telemetry, S3 arrival checklist.
 
 ## What AirBuzz is
 
 A drop-in wireless/battery core module for hand-controller housings
 and buttons the customer already owns (RJ45 cables today), plus a
-Host box with a Secure/Fair state machine and a REST + WebSocket API.
-Product name: **AirBuzz** (chosen Dec 2, 2026).
+Host box that arbitrates presses fairly. Product name: **AirBuzz**
+(chosen Dec 2, 2026).
 
 - Customer: the game-system creator, Brian Cunningham — his system
-  is sophisticated client/server software on a tablet and a TV web
-  app for players (`brianncunningham/game-show`, public). See
+  is client/server software on a tablet and a TV web app for players
+  (`brianncunningham/game-show`, public). See
   `docs/brian-integration.md`.
 - Customer owns the housings and buttons; Dave sells the wireless /
   battery core module for the hand controllers and the Host box.
-- The gaming system configures everything (player names/colours,
-  which controllers are armed, round rules). The Host never decides
-  game logic — it arbitrates presses and reports them.
+- The gaming system configures everything and owns game logic. The
+  Host never decides game logic — it arbitrates presses and reports
+  them.
 - Pitch: "Keep your buzzers. Cut the cable." / "Prove the winner."
 
-## Current product state (Dec 3, 2026)
+## Current state (Dec 4, 2026)
 
-- Prototype firmware works on 3x ESP32-C3 SuperMini boards on the
-  bench (2 controllers + 1 `host_single`), USB-powered, no battery.
-- Production board is the ESP32-S3 SuperMini HW-747. S3 targets
-  exist in the repo and compile (Dec 4, 2026, and in CI) but have
-  not been flashed to an S3 board yet.
-- No order placed yet: no ACEIRMC 10-pack ordered, no fleet built.
-- **First real bench test done Dec 3, 2026** on Dave's Windows laptop
-  (2 boards: controller + `host_single` on the home `_iot` Wi-Fi).
-  Found and fixed a Wi-Fi-off bug that made every earlier build deaf
-  on Arduino core 4.0. Later the same day: fairness clock fix
-  (fw 0.3.0, verified on 3 boards) and UNLOCK fix (fw 0.3.1, winner
-  sits out, others steal). Results, open items and the Brian
-  integration recommendation are in **`docs/recommendations.md` —
-  read it next.**
-- GitHub: `dbettinger/airbuzz`, **private**, branch `main`.
-  Local HEAD: `5e66602` "Add ESP32-S3 SuperMini HW-747 targets".
-  GitHub head at last push: `764c0959` "Add ESP32-S3 SuperMini
-  HW-747 targets" (snapshot push, Dec 3, 2026). The docs in this
-  commit are the next push, not yet on GitHub at the time this
-  file was written — check `git log` / GitHub before assuming.
+- **Integration route chosen: "Pico-only replacement".** The AirBuzz
+  hub (`host_pico` env) plugs into Brian's venue Pi over USB in place
+  of his Buzz Pico and speaks the Pico's JSON-lines serial protocol
+  exactly. **Nothing changes on Brian's side.** Verified on the bench
+  with the laptop playing the Pi; **not yet tested on a real Pi.**
+- Controllers and hub are ESP32-C3 SuperMini prototypes, USB-powered,
+  no battery. Firmware 0.4.0 on all three bench boards.
+- Production board is the ESP32-S3 SuperMini HW-747. All four S3
+  targets compile (locally and in CI) but have **never been flashed**.
+- No hardware order placed yet; no fleet built.
+- GitHub: **`dbetts-dev/airbuzz`**, private, branch `main`. CI builds
+  all 9 envs on every push to `main` and every PR
+  (`.github/workflows/build.yml`).
+
+### Bench boards
+
+| Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
+| --- | --- | --- | --- | --- |
+| 24 | `48:F6:EE:16:A0:88` | `host_pico` 0.4.0 | hub | COM13 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.4.0 | `"1"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.4.0 | `"2"` | not connected (Dec 4) |
+
+Labels live in the hub's NVS and survive reset and reflash. Board 24
+no longer serves the REST API; reflash it with `host_single` for that.
+Controller fw 0.4.0 works with any hub type — no controller reflash is
+needed when switching hubs.
 
 ## Repo layout
 
 ```
 airbuzz/
-  README.md                  # firmware / API / telemetry / S3 — start here after this file
+  README.md                  # firmware / API / telemetry / S3
+  .github/workflows/build.yml # CI: pio run for all 9 envs
   docs/
     handover.md              # this file
+    host-pico.md             # current integration: hub as drop-in Buzz Pico
+    recommendations.md       # bench results + prioritised next work
+    brian-integration.md     # review of Brian's system (Dec 3)
     plan.md                  # Rev 2 controller plan
     decisions.md             # design decisions and why
     concept-of-operations.md # charge / set up / play, failure modes
     technical-brief.md       # 10-page brief in Markdown
-    brian-integration.md     # Brian Cunningham's game system + integration
-    recommendations.md       # Dec 3 bench-test results + prioritised next work
-  platformio.ini             # 8 envs (below)
-  lib/common/config.h        # channel, pins, Wi-Fi, token, fairness window
-  lib/common/packet.h        # ESP-NOW packet structs (HELLO v2)
+  platformio.ini             # 9 envs (below)
+  lib/common/config.h        # channel, pins, fw version, fairness window
+  lib/common/packet.h        # ESP-NOW packet structs
   lib/common/telemetry.h     # alive/stale/offline thresholds + helpers
-  lib/common/library.json
+  lib/common/secrets.h       # GITIGNORED: Wi-Fi + API token (never commit/print)
   src/controller/main.cpp    # buzzer core
-  src/host_a/main.cpp        # production arbiter (ESP-NOW only)
-  src/host_b/main.cpp        # production gateway (Wi-Fi only, REST + WS)
-  src/host_single/main.cpp   # PROTOTYPE ONLY: both hosts on one board
-  .vscode/extensions.json
+  src/host_pico/main.cpp     # hub for Brian's Pi (USB serial, no Wi-Fi)
+  src/host_single/main.cpp   # standalone hub: ESP-NOW + Wi-Fi REST/WS on one board
+  src/host_a/main.cpp        # split hub: arbiter (ESP-NOW only)
+  src/host_b/main.cpp        # split hub: gateway (Wi-Fi REST + WS)
 ```
 
-## All 8 targets
+## All 9 targets
 
 | Env | Board | Role |
 | --- | --- | --- |
-| `controller` | `esp32-c3-devkitm-1` | C3 prototype controller |
-| `host_a` | `esp32-c3-devkitm-1` | C3 production arbiter |
-| `host_b` | `esp32-c3-devkitm-1` | C3 production gateway |
-| `host_single` | `esp32-c3-devkitm-1` | C3 prototype combined host |
-| `controller_s3` | `esp32-s3-devkitc-1`, 4 MB flash, opi PSRAM 2 MB | S3 production controller |
-| `host_a_s3` | `esp32-s3-devkitc-1` | S3 production arbiter |
-| `host_b_s3` | `esp32-s3-devkitc-1` | S3 production gateway |
-| `host_single_s3` | `esp32-s3-devkitc-1` | S3 prototype combined host |
+| `controller` | `esp32-c3-devkitm-1` | C3 controller |
+| `host_pico` | `esp32-c3-devkitm-1` | C3 hub for Brian's Pi (USB serial) |
+| `host_single` | `esp32-c3-devkitm-1` | C3 standalone hub (REST + WS) |
+| `host_a` | `esp32-c3-devkitm-1` | C3 split-hub arbiter |
+| `host_b` | `esp32-c3-devkitm-1` | C3 split-hub gateway |
+| `controller_s3` | `esp32-s3-devkitc-1`, 4 MB flash, PSRAM 2 MB | S3 controller |
+| `host_a_s3` | `esp32-s3-devkitc-1` | S3 split-hub arbiter |
+| `host_b_s3` | `esp32-s3-devkitc-1` | S3 split-hub gateway |
+| `host_single_s3` | `esp32-s3-devkitc-1` | S3 standalone hub |
+
+There is no `host_pico_s3` yet; the hub can stay a C3.
 
 Pin differences (selected by `-D AIRBUZZ_S3`): BOOT button GPIO0
 on S3 (GPIO9 on C3); WS2812 RGB GPIO48 on S3 (blue LED GPIO8 on
@@ -90,200 +108,108 @@ C3); Host-A <-> Host-B UART RX GPIO11 on S3 (GPIO20 on C3 —
 GPIO19/20 are native USB on the S3). Production customer button is
 GPIO4 + GND on both boards; onboard BOOT is bench-test only.
 
-## Toolchain and build / flash / monitor
+## Toolchain, build, flash, monitor
 
-- PlatformIO 6.2.0 (in this VM: `~/.pio-venv`), espressif32 9.0,
-  Arduino core 4.0. VS Code + PlatformIO IDE on Dave's machine.
-- Build C3: `pio run -e controller`, `-e host_a`, `-e host_b`,
-  `-e host_single` — all four SUCCESS in this VM (Dec 3, 2026).
-- Build S3: same with `_s3` suffix. **NOT yet compiled anywhere.**
-  In this VM the S3 Arduino libs download is blocked (proxy 403
-  for registry.platformio.org) — the first S3 build must run on a
-  machine with PlatformIO egress (Dave's machine).
-- Flash (USB only, known-good USB-C *data* cable, native USB,
-  `ARDUINO_USB_CDC_ON_BOOT=1`): `pio run -t upload -e controller`
-  (same binary to all controllers — identity is the MAC address),
-  `pio run -t upload -e host_single` for the prototype host.
-  If a board won't enter download mode: hold BOOT, tap RST,
-  release BOOT, then upload.
-- Monitor: `pio device monitor` at 115200. Expected controller
-  boot: `[airbuzz] controller starting`, `MAC=… channel=6`,
-  `controller ready — waiting for ARM`. Host: `host_single ready —
-  REST :80, WS /ws, ESP-NOW ch <n>`.
-- API: `GET /api/v1/state`, `/players`, `/health`; `POST
-  /api/v1/config`, `/arm`, `/reset`, `/lock`, `/unlock`; `WS /ws`.
-  Token header is `X-AirBuzz-Token: <token>` (default `changeme`;
-  real value in gitignored `lib/common/secrets.h` — set before a real show). mDNS
-  `airbuzz-host.local`, fallback AP `AirBuzz-XXXX` at 192.168.4.1.
+- PlatformIO, espressif32 platform, Arduino core 4.0. Dave's machine:
+  Windows 11, VS Code + PlatformIO IDE; `pio` is under
+  `~/.platformio/penv/Scripts/`.
+- Build: `pio run -e <env>`. CI does the same for all 9 envs.
+- `secrets.h` is gitignored; without it, `config.h` falls back to
+  placeholders (CI builds that way). Bench Wi-Fi is the home `_iot`
+  SSID. Never commit or print `secrets.h` contents.
+- Flash: `pio run -t upload -e <env> --upload-port COMn`. Same binary
+  for every controller — identity is the MAC.
+- Monitor: 115200 baud. Controller boot prints `MAC=…`; `host_pico`
+  boot prints `{"airbuzz":"ready",…}`.
+- **C3 USB gotchas (seen repeatedly on the bench):**
+  - A board can stay in download mode after flashing (silent) —
+    press RST.
+  - If upload fails with "No serial data received": hold BOOT, tap
+    RST, release BOOT, upload again.
+  - Force-killing a program that holds the COM port can stall the
+    board's USB until RST. Close ports cleanly.
+  - A board that doesn't enumerate at all (no `VID_303A` device) is
+    usually on a charge-only cable.
+- Bench scripts (fake Pi, serial listener) were session scratch files,
+  not in the repo. `host_pico` can be driven by any serial terminal by
+  pasting Brian's judge JSON lines; see `docs/host-pico.md`.
 
-## What is done and verified (Dec 3, 2026)
+## What is done and verified
 
-- **C3 prototype scaffold** (commit `17a316d`, pushed as
-  `4487ccd2`): controller + host_a + host_b + host_single,
-  ESP-NOW channel 6, 15 ms fairness window, GPIO9/GPIO8.
-- **Compile fix for Arduino core 4.0** (`4e0bd88`): ESP-NOW
-  send-callback signature changed in core 4.0; pinned
-  ESPAsyncWebServer 3.12.1 / AsyncTCP 3.6.1 from the registry.
-- **Fairness window bug fix** (`cdf8a19`, GitHub `8cecb88`):
-  new `COLLECTING` state — first valid press starts the 15 ms
-  window, presses are collected and ranked, lock is sent only when
-  the window closes (`finalize_lock()`). Before this the lock event
-  could only ever list the winner. (Ranked by raw controller `ts_us`
-  until fw 0.3.0, which was wrong — see "Fairness clock fix" below.)
-- **Fairness clock fix, fw 0.3.0** (Dec 3, 2026, after the first
-  bench test): controllers' `micros()` are unsynchronised, so ranking
-  on raw `ts_us` let the most recently booted controller win close
-  calls. `PressPacket` v3 adds `age_us`; hosts rank on
-  `press_us = rx micros() - age_us` (host clock). Reflash all nodes
-  together — hosts reject v2 press packets with a log line.
-- **Channel beacon** (same commit): hosts beacon their ESP-NOW
-  channel every 500 ms (`PKT_BEACON`); controllers scan channels
-  1, 6, 11, then the rest at boot and lock onto it. `host_single`
-  follows the venue Wi-Fi channel (`WiFi.channel()`); AP fallback
-  is forced to channel 6. Host-A stays on channel 6.
-- **Held-at-ARM fix** (same commit): button release is polled
-  every loop (the ISR is FALLING-only, so release generates no
-  interrupt). A held-at-ARM press is ignored until release, then
-  a fresh press in the same round counts. `RESET` also clears it.
-- **Heartbeat telemetry, fw 0.2.0** (`31ad32f`, GitHub `167b589`):
-  HELLO v2 every 5 s (`hello_seq`, `uptime_ms`, `press_count`,
-  `channel`, `fw_version "0.2.0"`, `battery_mv`). Host tracks
-  `last_seen`, RSSI, `missed_hellos`, status `alive` (≤15 s) /
-  `stale` (15–30 s) / `offline` (>30 s), `GET /api/v1/health`
-  with `ready` (true only when ≥1 controller is known and every
-  known controller is alive), `/ws` `heartbeat` events on status
-  change only.
-- **S3 targets** (`5e66602`, GitHub `764c0959`): 4 `_s3` envs,
-  S3 pins, WS2812 RGB (idle blue, armed white, winner green —
-  placeholder mapping), README S3 section + arrival checklist.
-  C3 targets still build clean after this change.
-- All C3 builds above were run in this VM and reported SUCCESS.
+| Date | Work | fw | Verified |
+| --- | --- | --- | --- |
+| Dec 2–3 | Scaffold: controller + host_a/host_b/host_single, ESP-NOW ch 6, 15 ms COLLECTING window, heartbeat telemetry (HELLO v2, alive/stale/offline, `/health`) | 0.2.0 | builds |
+| Dec 3 | S3 targets added (WS2812 RGB, S3 pins) | — | compile only (Dec 4) |
+| Dec 3 | Radio fix: Wi-Fi-off made every build deaf on core 4.0; MAC read fix; secrets moved to `secrets.h` | 0.2.x | 2 boards |
+| Dec 3 | Fairness clock fix: rank on hub clock (`rx_us − age_us`), channel beacon, held-at-ARM fix | 0.3.0 | 3 boards, both orders |
+| Dec 3 | UNLOCK fix: previous winner sits out, others can steal | 0.3.1 | 3 boards, both directions |
+| Dec 4 | `host_pico`: drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
+| Dec 4 | CI for all 9 envs; `host_single_s3` build filter fixed | — | CI green (PR #1) |
 
-## What is NOT done / not yet tested
+Details and captures: `docs/recommendations.md`, `docs/host-pico.md`.
 
-- First build on Dave's machine (all builds so far were in this VM).
-- Bench test with the 3 C3 boards (flash, monitor, provision by
-  MAC, test-a-round, edge cases — see `README.md` §7).
-- S3: first compile, first flash, arrival verification (chip
-  `ESP32-S3FH4R2`, back silkscreen `Super Mini / ESP32-S3 /
-  HW-747 V0.0.2`, B+/B- pads present, RGB slow-blinks blue idle;
-  if the winner LED shows red instead of green, the variant is
-  GRB not RGB — change `NEO_RGB` to `NEO_GRB`).
-- Battery ADC pin/divider for HW-747: `read_battery_mv()` is
-  still a stub returning -1 on both boards; `battery_mv` is
-  reported as `null`. Do not guess a pin (see `docs/decisions.md`).
-- Brian integration adapter (`airbuzzInput.ts` on Brian's side,
-  press-delivery channel, per-show MAC→`"1"`–`"20"` map) — not
-  started. See `docs/brian-integration.md`.
-- Dock/base design for storing + charging controllers — not designed.
-- Pilot: one Host + 4 retrofitted controllers against Brian's real
-  tablet/TV apps.
+## Not done / not yet tested
 
-## Open questions / unresolved decisions
+- **Real Pi with Brian's server** (`HARDWARE_INPUT=1`,
+  `PICO_PORT=/dev/ttyACM0`): boot, server restart, `kill -9` of the
+  server, USB unplug/replug. Main risk: the force-kill USB stall.
+- 320-LED perimeter strip (the Buzz Pico drives it on GP20) — not
+  implemented on the hub; plan with Brian.
+- Command robustness on `host_single`/`host_a` (only `host_pico`
+  repeats commands 3×) — recommendations rec 3.
+- Fairness for presses < 15 ms apart — needs a jig; humans can't
+  test it.
+- S3: first flash, arrival checks (chip `ESP32-S3FH4R2`, silkscreen
+  `HW-747 V0.0.2`, B+/B- pads; if the winner LED shows red not green,
+  change `NEO_RGB` to `NEO_GRB`).
+- Battery: `read_battery_mv()` is a stub (-1). Measure the HW-747 BAT
+  node first — do not guess a pin. Show-length runtime untested.
+- `CMD_ARM` lists at most 8 MACs; fine for LEDs, revisit for 20.
+- Dock/base for storing + charging — not designed.
 
-- **PCB antenna vs ceramic antenna:** Dave originally required a
-  PCB antenna. The S3/C3 SuperMini boards use a ceramic chip
-  antenna. Unresolved — if a PCB antenna is ever required, the
-  SuperMini is the wrong board. Correction Dec 3 (Dave): the red
-  "C3" in the ACEIRMC listing photo is the ceramic antenna
-  component, not a chip sticker.
-- **Battery ADC pin/divider for HW-747:** unknown; sellers publish
-  no schematic. Measure the BAT node on the actual board first.
-- **S3 vs C3 current draw:** S3 is thirstier (RX ~88–91 mA);
-  ~4.7 h always-armed on 500 mAh. Current draw was made secondary
-  to cost, but show-length runtime has not been bench-tested.
-- **Dock/base:** thumb-triggered handheld storing in a base with
-  charging contacts was pictured early on; no detailed design for
-  the S3/USB-C version.
-- **ACEIRMC order:** not yet placed. Candidate is the 10-pack,
-  $35.98/10 on Walmart ($3.60/board); 2 packs for a 20-board fleet.
-  Verify one board before wiring the fleet.
-- **Brian integration:** MAC→`"1"`–`"20"` map ownership and
-  per-show rebuild; clock votes must be forwarded (all presses,
-  not just the winner); who drives the 320-LED perimeter strip;
-  `JUDGE_URL` must NOT be used for v1 (see
-  `docs/brian-integration.md`); network path — AirBuzz Host
-  reachable from Brian's VPS over Tailscale/LAN.
-- **Brief vs repo conflicts** (repo is current): `COLLECTING`
-  vs brief's lock-on-first-press; controller ISR timestamp vs
-  brief's Host-A stamp; `X-AirBuzz-Token` vs brief's
-  `Authorization: Bearer`; per-state colour map is the target
-  model, repo `POST /config` takes `mac`/`name`/`color`/`enabled`
-  only. Full list in `docs/technical-brief.md` and `docs/plan.md`.
+## Open questions
 
-## How to push (snapshot route — read this first)
+- **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
+- **Labels:** first-come today. For a show, set them with
+  `{"airbuzz":"set_label",…}` and print the number on each housing?
+- **PCB vs ceramic antenna:** Dave originally wanted a PCB antenna;
+  the SuperMini boards use a ceramic chip antenna. Unresolved.
+- **S3 vs C3 current draw:** S3 RX ~88–91 mA, ~4.7 h always-armed on
+  500 mAh. Cost was prioritised; runtime untested.
+- **Order:** ACEIRMC 10-pack, ~$3.60/board, 2 packs for 20. Verify
+  one board before ordering the fleet.
+- **Brief vs repo conflicts** (repo is current): see
+  `docs/technical-brief.md` and `docs/plan.md`.
 
-- **Local CLI git has no GitHub credentials. Never use plain
-  `git push`, `gh auth login`, PATs, or tokens in chat.**
-- Read `/opt/hatch/connectors/github/references/snapshot-push.md`
-  before every push. Use:
-  `github push-files --owner dbettinger --repo airbuzz --branch main
-  --message "<message>" --source-dir /home/hatch/workspace/airbuzz
-  --paths-file <manifest>` where the manifest is built with
-  `git ls-files --cached --others --exclude-standard -z` excluding
-  `*.muse-github-snapshot-sync.json*`, written outside the repo.
-- After a confirmed push, append the new SHA + submitted paths to
-  the adjacent sync record
-  `/home/hatch/workspace/airbuzz.muse-github-snapshot-sync.json`
-  (atomically, via a `.tmp-*` file + rename). Never advance the
-  record on a failed/uncertain write.
-- Verify after push with the GitHub connector:
-  `list_commits` for `dbettinger/airbuzz` shows the new head, and
-  `get_file_contents` for the changed paths reflects the new content.
-- Local git commits are separate from GitHub snapshot commits:
-  the snapshot lands as one GitHub commit containing the local
-  changes (e.g. local `5e66602` landed as GitHub `764c0959`).
+## How to work in the repo
 
-## Where the docs live, and what the artifacts were
-
-- The repo is now the source of truth. `docs/` carries the project
-  documentation; `README.md` carries firmware / API / telemetry.
-- `game-show-controller-plan` — web artifact, "Game Show
-  Controller Plan", Rev 2 (S3 SuperMini, no display, WS2812 +
-  light pipe, 500 mAh, 16 controllers). Its content is now in
-  `docs/plan.md` (plus `docs/decisions.md`).
-- `game-show-controller-slick-sheet` — file artifact, 10-page
-  technical brief PDF at
-  `workspace/your_files/game-show-controller-slick-sheet/game-show-controller-slick-sheet.pdf`
-  (cover, architecture, fairness/state machine, latency ladder,
-  configuration model, API reference, concept of operations,
-  GitHub setup appendix). Its content is now in
-  `docs/technical-brief.md` and `docs/concept-of-operations.md`.
-- The plan artifact is a client-only web artifact (no server
-  actions), so its content was carried over from the brief PDF
-  and the README, which hold the same Rev 2 content.
-- The artifacts themselves are unchanged and remain the
-  presentation versions; do not edit them to fix repo content —
-  fix the repo, and note the change here / in the relevant doc.
+- Plain `git` + `gh` from Dave's machine; `origin` is
+  `https://github.com/dbetts-dev/airbuzz.git`.
+- Work on a branch, open a PR, let CI go green, then merge (Dave's
+  approval). Commit or push only when Dave asks.
+- Bump `AIRBUZZ_FW_VERSION` in `lib/common/config.h` on firmware
+  behaviour changes. Packet-format changes need all boards reflashed
+  together.
 
 ## Next steps, in priority order
 
-Superseded in part by `docs/recommendations.md` (Dec 3 bench test):
-C3 builds on Dave's machine and the 2-board bench test are done.
-Fairness clock fix and UNLOCK fix are done. Next there: agree the
-Buzz Pico serial protocol + LED-strip plan with Brian, make commands
-robust, a < 15 ms fairness jig test. The list below is
-the original plan.
+1. Test `host_pico` on a real Pi with Brian's server (list above).
+2. Agree the LED-strip plan and label setup with Brian.
+3. Command robustness on the other hubs (rec 3).
+4. < 15 ms fairness jig test.
+5. S3: verify the first HW-747, flash `controller_s3`, measure the
+   battery node, implement `read_battery_mv()`, runtime test.
+6. Pilot: one hub + 4 retrofitted controllers against Brian's real
+   tablet/TV apps.
+7. Then: place the order, build the fleet, design the dock.
 
-1. Dave: first build on his machine — C3 targets, then S3 targets
-   (S3 needs PlatformIO egress for the Arduino libs download).
-2. Dave: bench test with the 3 C3 boards — flash, monitor,
-   provision by MAC, test-a-round + edge cases (`README.md` §7),
-   unplug-a-controller heartbeat test (alive → stale at ~15 s →
-   offline at ~30 s, `ready` flips false).
-3. Dave: verify one S3 board on arrival (checklist in `README.md`),
-   flash `controller_s3`, confirm RGB + boot log.
-4. Resolve the battery ADC question on the real HW-747 board
-   (measure BAT node; do not guess a pin), then implement
-   `read_battery_mv()`.
-5. Confirm the open Brian questions with Brian (see
-   `docs/brian-integration.md` checklist), then build the
-   AirBuzz Host press-delivery channel + per-show MAC→`"1"`–`"20"`
-   map. Do not start a `JUDGE_URL` judge swap for v1.
-6. Pilot: one Host + 4 retrofitted controllers against Brian's
-   real tablet/TV apps; run close-press tests against the press log.
-7. Only then: place the ACEIRMC order (2x 10-packs), build the
-   16-controller fleet, design the dock/base.
+## Where the docs came from
+
+The repo is the source of truth. `docs/plan.md`, `docs/decisions.md`,
+`docs/technical-brief.md` and `docs/concept-of-operations.md` were
+carried over from the earlier presentation artifacts (plan web
+artifact, 10-page brief PDF). Those artifacts are unchanged; fix the
+repo, not them.
 
 ## Standing constraints (from Dave)
 
@@ -295,6 +221,8 @@ the original plan.
 - Current draw / lifetime secondary to cost.
 - The Host is API-only (no local buttons/LEDs other than power);
   arbitration stays on the Host, not the gaming system.
+- Stay on Brian's current API; nothing should require changes on his
+  side for v1.
 - Do not re-push closed threads: BeLite booking management, fridge
   GFCI alarm, home-protection plan, HA-MCP connection — all closed
   at Dave's request (not AirBuzz-related, just don't reopen them).
