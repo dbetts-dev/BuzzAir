@@ -155,6 +155,19 @@ static void add_ranked_press(const uint8_t mac[6], uint32_t press_us) {
 // Armed MACs for this round. Empty list (count 0) = all armed.
 static uint8_t armed_macs[16][6];
 static uint8_t armed_count = 0;
+// Controllers sitting out the rest of this round: each winner whose
+// lock was UNLOCKed (wrong answer -> others may steal). Cleared on
+// ARM and RESET.
+static uint8_t excluded_macs[16][6];
+static uint8_t excluded_count = 0;
+
+static bool is_excluded_mac(const uint8_t mac[6]) {
+  for (uint8_t i = 0; i < excluded_count; i++) {
+    if (mac_equal(excluded_macs[i], mac)) return true;
+  }
+  return false;
+}
+
 
 static bool is_armed_mac(const uint8_t mac[6]) {
   if (armed_count == 0) return true;
@@ -223,7 +236,23 @@ static void cancel_collecting() {
   ranked_count = 0;
   lock_sent = false;
   game_state = GameState::ARMED;
-  broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+  broadcast_command(CMD_UNLOCK, current_round, excluded_macs, excluded_count);
+}
+
+// UNLOCK after a lock: the winner sits out, everyone else may press
+// again in the same round (new fairness window). The UNLOCK command
+// carries the excluded MACs so those controllers stay dark.
+static void unlock_after_lock() {
+  if (winner_set && excluded_count < 16 && !is_excluded_mac(winner_mac)) {
+    memcpy(excluded_macs[excluded_count++], winner_mac, 6);
+  }
+  winner_set = false;
+  lock_sent = false;
+  ranked_count = 0;
+  game_state = GameState::ARMED;
+  broadcast_command(CMD_UNLOCK, current_round, excluded_macs, excluded_count);
+  Serial.printf("[host-a] UNLOCK round=%u excluded=%u\n", current_round,
+                excluded_count);
 }
 
 static void broadcast_beacon() {
@@ -246,6 +275,7 @@ static void apply_arm(uint16_t round_id, const uint8_t (*macs)[6],
   ranked_count = 0;
   winner_set = false;
   lock_sent = false;
+  excluded_count = 0;
   arm_started_ms = millis();
   broadcast_command(CMD_ARM, round_id, macs, mac_count);
   Serial.printf("[host-a] ARM round=%u armed_count=%u\n", round_id,
@@ -257,6 +287,7 @@ static void apply_reset() {
   ranked_count = 0;
   winner_set = false;
   lock_sent = false;
+  excluded_count = 0;
   broadcast_command(CMD_RESET, current_round, nullptr, 0);
   Serial.println("[host-a] RESET -> IDLE");
 }
@@ -300,9 +331,8 @@ static void handle_uart_line(const String &line) {
   } else if (strcmp(type, "unlock") == 0) {
     if (game_state == GameState::COLLECTING) {
       cancel_collecting();
-    } else {
-      game_state = GameState::ARMED;
-      broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+    } else if (game_state == GameState::LOCKED) {
+      unlock_after_lock();
     }
   }
 }
@@ -403,11 +433,11 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     Serial1.println();
     return;
   }
-  if (!is_armed_mac(p->mac)) {
+  if (!is_armed_mac(p->mac) || is_excluded_mac(p->mac)) {
     JsonDocument doc;
     doc["type"] = "press_ignored";
     doc["mac"] = mac_str;
-    doc["reason"] = "not_in_arm_set";
+    doc["reason"] = is_excluded_mac(p->mac) ? "excluded" : "not_in_arm_set";
     serializeJson(doc, Serial1);
     Serial1.println();
     return;

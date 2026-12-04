@@ -237,12 +237,25 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
         Serial.println("[cmd] LOCK — locked out");
       }
       break;
-    case CMD_UNLOCK:
+    case CMD_UNLOCK: {
+      // Same round, new window. macs[] lists the controllers that sit
+      // out the rest of the round (earlier winners); they stay dark.
+      // The host also drops their presses, so this is LED-only.
       game_state = GameState::ARMED;
-      led_pattern = armed_for_this_round ? LedPattern::SOLID
-                                         : LedPattern::SLOW_BLINK;
-      Serial.println("[cmd] UNLOCK -> ARMED");
+      bool excluded = false;
+      for (uint8_t i = 0; i < cmd->mac_count && i < 8; i++) {
+        if (mac_equal(cmd->macs[i], my_mac)) excluded = true;
+      }
+      if (excluded) armed_for_this_round = false;
+      // A button still down from the last press must not count.
+      button_was_down_at_arm = (digitalRead(BUTTON_PIN) == LOW);
+      led_pattern = excluded               ? LedPattern::OFF
+                    : armed_for_this_round ? LedPattern::SOLID
+                                           : LedPattern::SLOW_BLINK;
+      Serial.printf("[cmd] UNLOCK -> ARMED excluded=%d armed=%d\n",
+                    (int)excluded, (int)armed_for_this_round);
       break;
+    }
     default:
       break;
   }

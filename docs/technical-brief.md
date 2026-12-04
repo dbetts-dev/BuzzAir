@@ -221,7 +221,7 @@ local controls to diverge from the API. Discovery, three ways:
 | `POST /api/v1/arm` | Start a round: accepts `round_id`, `arm_set[]`, round rules. Returns confirmed arm set + `held_at_arm` flags |
 | `POST /api/v1/reset` | End a round: clears the lock, archives the log, returns to IDLE |
 | `POST /api/v1/lock` | Void / time out: locks with no winner; reason string is yours and is logged |
-| `POST /api/v1/unlock` | Resume: returns LOCKED to ARMED, preserving recorded timestamps |
+| `POST /api/v1/unlock` | Resume: returns LOCKED to ARMED in the same round with a new fairness window; the previous winner sits out until the next arm/reset (repo behaviour since fw 0.3.1) |
 | `WS /ws` | Live events (below). On connect you first get a full state snapshot |
 
 WebSocket events:

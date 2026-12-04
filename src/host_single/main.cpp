@@ -162,6 +162,19 @@ static uint32_t window_ends_ms = 0;
 static uint32_t last_beacon_ms = 0;
 static uint8_t armed_macs[16][6];
 static uint8_t armed_count = 0;
+// Controllers sitting out the rest of this round: each winner whose
+// lock was UNLOCKed (wrong answer -> others may steal). Cleared on
+// ARM and RESET.
+static uint8_t excluded_macs[16][6];
+static uint8_t excluded_count = 0;
+
+static bool is_excluded_mac(const uint8_t mac[6]) {
+  for (uint8_t i = 0; i < excluded_count; i++) {
+    if (mac_equal(excluded_macs[i], mac)) return true;
+  }
+  return false;
+}
+
 // ESP-NOW channel actually in use. Default 6; after a STA connect it
 // follows the venue AP's channel (see setup). Controllers find it
 // via the beacon, so they never need a manual channel change.
@@ -277,7 +290,25 @@ static void cancel_collecting() {
   lock_sent = false;
   winner_mac = "";
   game_state = GameState::ARMED;
-  broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+  broadcast_command(CMD_UNLOCK, current_round, excluded_macs, excluded_count);
+}
+
+// UNLOCK after a lock: the winner sits out, everyone else may press
+// again in the same round (new fairness window). The UNLOCK command
+// carries the excluded MACs so those controllers stay dark.
+static void unlock_after_lock() {
+  if (winner_set && excluded_count < 16 &&
+      !is_excluded_mac(winner_mac_bytes)) {
+    memcpy(excluded_macs[excluded_count++], winner_mac_bytes, 6);
+  }
+  winner_set = false;
+  lock_sent = false;
+  ranked_count = 0;
+  winner_mac = "";
+  game_state = GameState::ARMED;
+  broadcast_command(CMD_UNLOCK, current_round, excluded_macs, excluded_count);
+  Serial.printf("[host] UNLOCK round=%u excluded=%u\n", current_round,
+                excluded_count);
 }
 
 static void broadcast_beacon() {
@@ -310,6 +341,7 @@ static void apply_arm(uint16_t round_id, JsonArray arm_set) {
   ranked_count = 0;
   winner_set = false;
   lock_sent = false;
+  excluded_count = 0;
   broadcast_command(CMD_ARM, round_id, armed_macs, armed_count);
   Serial.printf("[host] ARM round=%u armed_count=%u\n", round_id, armed_count);
 }
@@ -387,7 +419,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   // window closes the state is LOCKED and later presses are ignored.
   if ((game_state != GameState::ARMED &&
        game_state != GameState::COLLECTING) ||
-      !is_armed_mac(pkt->mac) || pkt->round_id != current_round) {
+      !is_armed_mac(pkt->mac) || is_excluded_mac(pkt->mac) ||
+      pkt->round_id != current_round) {
     return;
   }
   if (!winner_set) {
@@ -561,6 +594,7 @@ static void setup_routes() {
         winner_set = false;
         ranked_count = 0;
         lock_sent = false;
+        excluded_count = 0;
         broadcast_command(CMD_RESET, current_round, nullptr, 0);
       } else if (cmd == CMD_LOCK) {
         // Forced lock: if a fairness window is collecting, end it now
@@ -576,9 +610,8 @@ static void setup_routes() {
       } else if (cmd == CMD_UNLOCK) {
         if (game_state == GameState::COLLECTING) {
           cancel_collecting();
-        } else {
-          game_state = GameState::ARMED;
-          broadcast_command(CMD_UNLOCK, current_round, nullptr, 0);
+        } else if (game_state == GameState::LOCKED) {
+          unlock_after_lock();
         }
       }
       req->send(200, "application/json", "{\"ok\":true}");

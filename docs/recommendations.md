@@ -17,7 +17,7 @@ core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 | RESET; selective arm (other MAC only → press ignored locally) | PASS |
 | Held-at-ARM ignored; release → fresh press wins | PASS |
 | Unplug → stale at 15 s → offline at 30 s → replug → alive | PASS, exact |
-| Press after UNLOCK | **FAIL** — round never locks again (see 2) |
+| Press after UNLOCK | FAIL at first; fixed in fw 0.3.1, PASS (see 2) |
 | Two-controller fairness / ranking (fw 0.3.0, board 25 added) | PASS both orders (see 4) |
 
 ## Bugs fixed in this session
@@ -104,14 +104,29 @@ Consequences for AirBuzz firmware (real work, not just a new env):
   recommendation in `brian-integration.md` for the Pico-only
   architecture; that doc's "no `JUDGE_URL` swap" advice still holds.
 
-### 2. Fix UNLOCK (confirmed bug, needs a rule decision)
+### 2. UNLOCK — fixed in fw 0.3.1
 
-After `/unlock` from LOCKED, `host_single` and `host_a` keep
-`winner_set`/`lock_sent`, so later presses are collected but the
-round never locks again. If AirBuzz stays on Brian's judge (rec. 1),
-UNLOCK semantics are Brian's (steal windows) and this path is only
-used standalone — still fix it: on unlock, clear the lock, keep the
-previous winner excluded, and allow a new window.
+Bug: after `/unlock` from LOCKED, `host_single` and `host_a` kept
+`winner_set`/`lock_sent`, so later presses were collected but the
+round never locked again.
+
+Rule now (steal): UNLOCK from LOCKED clears the lock and opens a new
+fairness window in the same round; the previous winner **sits out**
+until the next ARM or RESET (several unlocks accumulate). The UNLOCK
+command carries the sit-out MACs (`macs[]`, up to 8); a 0.3.1
+controller on the list goes dark and drops presses locally, and the
+host also drops their presses (authoritative — covers older
+controllers and lost commands). UNLOCK during COLLECTING still just
+cancels the window. Forced lock with no press, then UNLOCK: plain
+re-arm, nobody sits out.
+
+Bench (board 24 host, boards 23/25): 25 wins → UNLOCK → 25 dark, 23
+solid → 25 press not sent (`press_count` unchanged), 23 wins. Then
+23 (fw 0.3.0) wins → UNLOCK → 23 press reaches host and is ignored →
+25 wins.
+
+If AirBuzz goes on Brian's judge (rec. 1), steal rules are his and
+this path is standalone-only.
 
 ### 3. Make host→controller commands robust
 

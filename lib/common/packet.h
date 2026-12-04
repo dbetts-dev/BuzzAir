@@ -14,7 +14,8 @@ inline constexpr uint8_t PKT_BEACON = 4;
 inline constexpr uint8_t CMD_ARM = 1;
 inline constexpr uint8_t CMD_RESET = 2;  // back to IDLE
 inline constexpr uint8_t CMD_LOCK = 3;   // force lock (no winner)
-inline constexpr uint8_t CMD_UNLOCK = 4; // LOCKED -> ARMED, same round
+inline constexpr uint8_t CMD_UNLOCK = 4; // LOCKED -> ARMED, same round;
+                                         // macs[] = controllers sitting out
 
 // Controller -> Host. Sent by broadcast.
 // ts_us is micros() captured in the button ISR, on the CONTROLLER's

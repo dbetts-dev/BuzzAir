@@ -33,9 +33,11 @@ Product name: **AirBuzz** (chosen Dec 2, 2026).
 - **First real bench test done Dec 3, 2026** on Dave's Windows laptop
   (2 boards: controller + `host_single` on the home `_iot` Wi-Fi).
   Found and fixed a Wi-Fi-off bug that made every earlier build deaf
-  on Arduino core 4.0. Results, open bugs (fairness clock
-  comparison, UNLOCK) and the Brian integration recommendation are
-  in **`docs/recommendations.md` — read it next.**
+  on Arduino core 4.0. Later the same day: fairness clock fix
+  (fw 0.3.0, verified on 3 boards) and UNLOCK fix (fw 0.3.1, winner
+  sits out, others steal). Results, open items and the Brian
+  integration recommendation are in **`docs/recommendations.md` —
+  read it next.**
 - GitHub: `dbettinger/airbuzz`, **private**, branch `main`.
   Local HEAD: `5e66602` "Add ESP32-S3 SuperMini HW-747 targets".
   GitHub head at last push: `764c0959` "Add ESP32-S3 SuperMini
@@ -257,9 +259,9 @@ GPIO4 + GND on both boards; onboard BOOT is bench-test only.
 
 Superseded in part by `docs/recommendations.md` (Dec 3 bench test):
 C3 builds on Dave's machine and the 2-board bench test are done.
-Next there: fix the fairness clock comparison, agree the Buzz Pico
-serial protocol + LED-strip plan with Brian, fix UNLOCK, make
-commands robust, then the 3-board fairness test. The list below is
+Fairness clock fix and UNLOCK fix are done. Next there: agree the
+Buzz Pico serial protocol + LED-strip plan with Brian, make commands
+robust, a < 15 ms fairness jig test. The list below is
 the original plan.
 
 1. Dave: first build on his machine — C3 targets, then S3 targets

@@ -477,7 +477,7 @@ via UART/USB from Host-B.
 | POST | `/api/v1/arm` | `round_id`, `arm_set[]`, `fairness_window_ms` |
 | POST | `/api/v1/reset` | back to IDLE |
 | POST | `/api/v1/lock` | force lock |
-| POST | `/api/v1/unlock` | LOCKED → ARMED, same round |
+| POST | `/api/v1/unlock` | LOCKED → ARMED, same round, new fairness window; the previous winner sits out until the next ARM/RESET (steal). During COLLECTING: cancels the window |
 | WS | `/ws` | `press` / `lock` / `state` / `hello` / `heartbeat` events |
 
 `heartbeat` is sent only on a status change, never every 5 s.
