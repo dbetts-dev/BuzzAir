@@ -57,11 +57,13 @@ and buttons the customer already owns (RJ45 cables today), plus
 | 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.4.1 | AirBuzzHost | COM13 |
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.4.0 | `"1"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.4.0 | `"2"` | not connected (Dec 4) |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.4.1 | `"3"` | COM15 |
 
 Labels live in AirBuzzHost's NVS (namespace `airbuzz`) and survive
 reset and reflash — confirmed when board 24 was reflashed to 0.4.1 on
 Dec 4. Controller 0.4.0 and 0.4.1 behave the same, so the controllers
-were not reflashed.
+were not reflashed. Board 26 was added Dec 4 and got `"3"`
+automatically on its first HELLO.
 
 ## Repo layout
 
