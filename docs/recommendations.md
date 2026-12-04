@@ -1,8 +1,14 @@
 # AirBuzz — Recommendations after the first bench test (Dec 3, 2026)
 
+> Dated bench record. The Dec 3 tests ran on the old Wi-Fi hubs
+> (`host_a`, `host_single`), since removed; their fairness and UNLOCK
+> logic carried into AirBuzzHost. REST calls below refer to that removed
+> API. Current state: `handover.md`.
+
 First real-hardware session: 2x ESP32-C3 SuperMini (board 23 =
 controller `30:ED:A0:5B:6B:78`, board 24 = controller
-`48:F6:EE:16:A0:88`, later `host_a` and then `host_single`), Arduino
+`48:F6:EE:16:A0:88`, later `host_a`, then `host_single`, then
+AirBuzzHost), Arduino
 core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 (controller `48:F6:EE:16:9F:4C`) was added later for the fairness test.
 
@@ -41,7 +47,7 @@ core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 ### 1. Integration with Brian: stay on his current API — the Buzz Pico serial protocol
 
 **Status (Dec 4, 2026): first cut built and bench-tested as
-`host_pico` (fw 0.4.0) — see `docs/host-pico.md`.** Everything below
+`host_pico` (fw 0.4.0), now AirBuzzHost — see `docs/airbuzz-host.md`.** Everything below
 except the LED strip is implemented; a real-Pi test is next.
 
 Yes, stay with Brian's current API. For the chosen "Pico-only
@@ -141,6 +147,10 @@ that reboots mid-round also comes back IDLE. Put the current state
 500 ms beacon and have controllers converge on it; optionally also
 repeat each command 2–3 times.
 
+**Status (Dec 4, 2026):** AirBuzzHost repeats every command 3× and
+carries forward-all mode in the beacon. Putting the full round state
+in the beacon is still open.
+
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 
 **Status: fixed in fw 0.3.0 and verified on 3 boards** (`age_us`
@@ -190,12 +200,13 @@ check `delta_ms` accuracy at the real window size.
 
 ### 5. Housekeeping
 
-- `platformio.ini`: rename deprecated `src_filter` →
-  `build_src_filter` (PlatformIO warns it will be removed).
-- ~~`host_single_s3` `src_filter` excluded its own sources~~ — fixed
-  Dec 4, 2026; all four S3 targets now compile (not yet flashed).
-- CI: `.github/workflows/build.yml` builds all 9 targets on every
-  push to `main` and every PR.
+- ~~`platformio.ini`: rename deprecated `src_filter` →
+  `build_src_filter`~~ — done Dec 4, 2026.
+- Repo cleanup Dec 4, 2026: only `controller`, `controller_s3` and
+  `airbuzz_host` remain; the Wi-Fi hubs (`host_a`, `host_b`,
+  `host_single`) and their REST/WS API were removed.
+- CI: `.github/workflows/build.yml` builds all targets on every push
+  to `main` and every PR.
 - `brian-integration.md` cites `hardwareInput.ts:199-231` / `:283`;
   in `0dc27d3` the clock-vote routing is lines 98–122 and the hard-coded
   15-controller cap is line 150.

@@ -1,15 +1,13 @@
 #pragma once
 // AirBuzz — shared configuration. One place, all targets.
-// Edit here, rebuild all four envs, reflash.
+// Edit here, rebuild all envs, reflash.
 
 #include <stdint.h>
 
 // --- Radio ---------------------------------------------------------------
-// Default ESP-NOW channel. All nodes + host must be on the SAME channel
-// (ESP-NOW and Wi-Fi share one radio). Channel 6 is the default.
-// host_single may end up on the venue AP's channel instead — see
-// "Channel discovery" below. Controllers do NOT need a manual channel
-// change: they scan for the host's beacon at boot (see controller).
+// ESP-NOW channel. AirBuzzHost has no Wi-Fi and stays on this channel.
+// Controllers do NOT need a manual channel change: they scan for the
+// host's beacon at boot (see controller).
 inline constexpr uint8_t ESPNOW_CHANNEL = 6;  // default, all nodes + host
 // Bench override: build with -DAIRBUZZ_FAIRNESS_WINDOW_MS=1000 to test
 // ranking with presses made by hand in a known order.
@@ -22,25 +20,20 @@ inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // controllers can find it (see packet.h PKT_BEACON).
 inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 
-// Firmware version, reported in every HELLO and in GET /api/v1/health.
-// Bump on any behaviour change so the game system can tell a stale
-// controller binary from a current one.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.4.0";
+// Firmware version, reported in every HELLO and in AirBuzzHost's boot
+// line. Bump on any behaviour change so a stale binary is obvious.
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.4.1";
 
-// --- Heartbeat / still-alive telemetry -----------------------------------
-// Controllers send HELLO every HELLO_INTERVAL_MS. The host marks a
-// controller alive if seen within STALE_AFTER_MS, stale up to
-// OFFLINE_AFTER_MS, offline after that. A controller seen once must
-// NOT stay "alive" forever — see GET /api/v1/health.
+// --- Heartbeat -----------------------------------------------------------
+// Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost uses it to
+// assign labels; alive/stale/offline tracking is an open item.
 inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
-inline constexpr uint32_t STALE_AFTER_MS = 15000;
-inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 // --- Board selection -----------------------------------------------------
 // AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
 // Without it the build is for the C3 prototype board. Pins below are
-// per-board; everything else (packets, fairness, beacon, telemetry,
-// REST/WS API) is identical on both boards.
-// Production customer button is GPIO4 on BOTH boards (see README §9) —
+// per-board; everything else (packets, fairness, beacon, telemetry)
+// is identical on both boards.
+// Production customer button is GPIO4 on BOTH boards (see README) —
 // the onboard BOOT button below is bench-test only, on both boards.
 #ifdef AIRBUZZ_S3
 // ESP32-S3 SuperMini HW-747 (ESP32-S3FH4R2).
@@ -68,7 +61,7 @@ inline constexpr bool LED_IS_WS2812 = false;
 inline constexpr bool LED_ACTIVE_LOW = true;
 #endif
 // Production customer button (both boards): GPIO4 + GND, 2 wires
-// from the existing button contacts. See README §9.
+// from the existing button contacts. See README.
 inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 
 // Battery — STUB on both boards for now, returning
@@ -89,60 +82,9 @@ inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 // Debounce: ignore button edges closer than this after a press.
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
 
-// --- Host-A <-> Host-B UART link (production, and host_single note) ------
-// TX/RX crossed between the two host boards, common GND.
-// 921600 baud, JSON lines, <1 ms transfer.
-// C3: Host-A TX (GPIO10) -> Host-B RX (GPIO20);
-//     Host-A RX (GPIO20) -> Host-B TX (GPIO10).
-// S3: GPIO19/20 are the native-USB D-/D+ pins, so GPIO20 cannot be
-// the UART RX. S3 uses RX GPIO11 instead (TX stays GPIO10):
-//     Host-A TX (GPIO10) -> Host-B RX (GPIO11);
-//     Host-A RX (GPIO11) -> Host-B TX (GPIO10).
-#ifdef AIRBUZZ_S3
-inline constexpr uint8_t HOST_UART_TX_PIN = 10;
-inline constexpr uint8_t HOST_UART_RX_PIN = 11;
-#else
-inline constexpr uint8_t HOST_UART_TX_PIN = 10;
-inline constexpr uint8_t HOST_UART_RX_PIN = 20;
-#endif
-inline constexpr uint32_t HOST_UART_BAUD = 921600;
-
-// --- Host-B Wi-Fi / API --------------------------------------------------
-// Secrets live in lib/common/secrets.h, which is gitignored. Copy
-// secrets.example.h to secrets.h and fill in real values; never commit
-// them. Without secrets.h the placeholders below are used (STA fails ->
-// AP fallback with the default AP password, token "changeme") — fine
-// for a bench build, NOT for a real show.
-#if __has_include("secrets.h")
-#include "secrets.h"
-#endif
-#ifndef AIRBUZZ_WIFI_SSID
-#define AIRBUZZ_WIFI_SSID "YOUR_VENUE_SSID"
-#endif
-#ifndef AIRBUZZ_WIFI_PASSWORD
-#define AIRBUZZ_WIFI_PASSWORD "YOUR_VENUE_PASSWORD"
-#endif
-#ifndef AIRBUZZ_AP_PASSWORD
-#define AIRBUZZ_AP_PASSWORD "airbuzz123"
-#endif
-#ifndef AIRBUZZ_API_TOKEN
-#define AIRBUZZ_API_TOKEN "changeme"
-#endif
-inline constexpr const char *WIFI_SSID = AIRBUZZ_WIFI_SSID;
-inline constexpr const char *WIFI_PASSWORD = AIRBUZZ_WIFI_PASSWORD;
-inline constexpr const char *MDNS_NAME = "airbuzz-host";  // airbuzz-host.local
-inline constexpr const char *AP_SSID_PREFIX = "AirBuzz-"; // + last 4 of MAC
-// WPA2 needs 8-63 characters, or softAP() fails.
-inline constexpr const char *AP_PASSWORD = AIRBUZZ_AP_PASSWORD;
-// Clients send it as header: X-AirBuzz-Token: <token>
-inline constexpr const char *API_TOKEN = AIRBUZZ_API_TOKEN;
-
 // --- Game state ----------------------------------------------------------
-// COLLECTING is the 15 ms fairness window: the first valid press has
-// arrived, the host is collecting further presses, and no lock has
-// been sent yet. Controllers stay ARMED (solid LED) until the window
-// closes and the host broadcasts CMD_LOCK.
-enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2, COLLECTING = 3 };
+// Controller-side round state, driven by host commands.
+enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2 };
 
 // LED blink patterns. C3: blue LED only, same patterns, no colour.
 // S3 (WS2812, placeholder mapping — per-state colours are

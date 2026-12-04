@@ -18,5 +18,6 @@
 Thumbs.db
 
 # Secrets — never commit real Wi-Fi credentials or API tokens.
-# Real values go in lib/common/secrets.h (see secrets.example.h).
+# No firmware uses secrets.h since the Dec 4, 2026 cleanup; keep it
+# ignored in case an old local copy is still around.
 lib/common/secrets.h

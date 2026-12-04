@@ -1,24 +1,18 @@
 # AirBuzz — Concept of Operations
 
-> **Update Dec 4, 2026:** production is one Host on USB serial to
-> Brian's Pi (no Host-B, no AirBuzz REST/WS API in production — see
-> `../README.md`). The REST steps below (`/api/v1/...`) apply to the
-> `host_single` bench hub only. The production equivalents — label
-> setup via `{"airbuzz":"set_label",...}` and a pre-show health check
-> over serial — are open items (`docs/host-pico.md`).
-
 Charge, set up, play — three separate jobs. Nothing about playing a
-round involves cables, pairing, or the Host's physical location
+round involves cables, pairing, or AirBuzzHost's physical location
 beyond radio range. The fiddly work happens once, at load-in.
 
-Firmware / API / telemetry details live in `../README.md`. This doc
-is the operational flow from the technical brief (p.7) and the plan
-artifact, updated to the repo as of Dec 3, 2026 (fw 0.2.0).
+Protocol and firmware details live in `../README.md` and
+`airbuzz-host.md`. Updated Dec 4, 2026 for AirBuzzHost on USB serial
+to Brian's Pi (the original flow assumed a Wi-Fi host with a REST API;
+that design was dropped). Steps marked *(open item)* are not built yet.
 
 ## Phase 1 — Charge (before the show)
 
 - Slide switch ON (required to charge), plug in USB-C. The LED shows
-  the charging colour, then the full colour.
+  the charging state, then full.
 - Power is visible two ways: the light pipe, and a pinhole over the
   onboard power LED. A dead controller is obvious on a glance down
   the row, not discovered mid-round.
@@ -28,30 +22,27 @@ artifact, updated to the repo as of Dec 3, 2026 (fw 0.2.0).
 
 ## Phase 2 — Set up (at load-in, once)
 
-1. Power the Host (USB). It joins venue Wi-Fi or raises its own AP
-   `AirBuzz-XXXX` at 192.168.4.1. The gaming system finds it at
-   `airbuzz-host.local`, pushes config — names, colours, arm
-   defaults — and reads it back to verify (`GET /api/v1/players`).
-2. Power the controllers **after** the host (or tap RST to re-scan):
-   controllers find the host's ESP-NOW channel via its beacon
-   (every 500 ms). Host-A stays on channel 6; `host_single` follows
-   the venue AP's channel. No manual channel config on controllers.
-3. Provision players: each controller broadcasts HELLO on boot and
-   every 5 s; the host learns its MAC and lists it as unassigned.
-   Assign name, team, brightness and per-state colours per
-   `POST /api/v1/config`. Read it back with `GET /api/v1/players`.
-4. Walk-test: arm all 16, press each once, confirm the press log
-   names the right player at the right seat. Wrong seat = wrong MAC
-   mapping in config, not a firmware bug.
-5. Pre-show health check: `GET /api/v1/health` — `ready` is true
-   only when at least one controller is known and every known
-   controller is `alive` (seen within 15 s). See
-   `../README.md` for the response shape. Build a pre-show
-   checklist view from it if you want one.
+1. Plug AirBuzzHost into the venue Pi's USB (where the Buzz Pico
+   went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
+   `PICO_PORT` = AirBuzzHost's port). AirBuzzHost prints
+   `{"airbuzz":"ready",…}` at boot; Brian's server ignores it.
+2. Power the controllers **after** AirBuzzHost (or tap RST to
+   re-scan): controllers find its ESP-NOW channel (6) via its beacon
+   every 500 ms. No channel config on controllers.
+3. Controller numbers: each controller's MAC has a fixed label
+   `"1"`–`"20"` stored on AirBuzzHost. New controllers get the lowest
+   free number on their first HELLO. For a show, set them once with
+   `{"airbuzz":"set_label",…}` and print the number on each housing
+   *(setup tooling is an open item)*.
+4. Walk-test: arm via Brian's tablet, press each controller once,
+   confirm the tablet shows the right controller number. Wrong number
+   = wrong label, not a firmware bug.
+5. Pre-show health check — every controller alive *(open item; today
+   check that each controller's press shows up on the tablet)*.
 
 ### Retrofit, per controller (one time)
 
-1. Bench-test first: flashed, provisioned, press verified.
+1. Bench-test first: flashed, labelled, press verified.
 2. Open the housing, disconnect the RJ45 lead.
 3. Wire the core module to the existing button — 2 wires,
    GPIO4 + GND, through-hole / connector joints only, no
@@ -63,44 +54,38 @@ artifact, updated to the repo as of Dec 3, 2026 (fw 0.2.0).
 6. Switch ON, plug in USB-C, confirm charge LED state, then a
    final arm + press test in the closed housing.
 
-## Phase 3 — Play (per round, 2 calls)
+## Phase 3 — Play
 
-1. The gaming system POSTs `/arm` with the players in this round.
-   Controllers light in their armed colours.
-2. First valid press locks (after the 15 ms fairness window);
-   the TV renders the lock event. POST `/reset` when the moment
-   is done. That is the entire runtime loop.
-3. Minimal integration: connect WS, POST config once, POST `/arm`
-   per round, render lock events, POST `/reset`. No SDK or driver;
-   pairing is a load-in task.
+Nothing changes for the operator: Brian's tablet runs the game as it
+does with the wired Pico. Behind it:
+
+1. Brian's judge arms a window; AirBuzzHost lights the eligible
+   controllers solid (failed teams slow-blink).
+2. Presses go to the Pi as `{"controllerId":"N"}`, earliest first
+   after AirBuzzHost's 15 ms fairness window. The judge accepts the
+   first; AirBuzzHost fast-blinks the winner and darkens the rest.
+3. Presses during a locked window (clock votes) are forwarded too;
+   Brian's server routes them. `RESET` returns everyone to idle.
 
 ## Failure modes
 
 | If this happens | System behaviour | Operator action |
 | --- | --- | --- |
-| Venue Wi-Fi is unusable | Host raises `AirBuzz-XXXX` AP; play continues on it | Join the Host AP from the control laptop |
-| Wi-Fi drops mid-round | Host-A still arbitrates and stores the log; delivery resumes on reconnect | None during the round |
-| A controller is low on battery | `battery` event + LED colour (your choice of colour) | Swap in a spare; charge it later |
-| A controller dies mid-round | Round continues for the rest; absence noted at the next heartbeat; arm set unchanged | Swap in a spare module in the same housing, re-push config — no matched-set problem |
-| A controller goes stale / offline | `alive -> stale` at ~15 s without a HELLO/press, `stale -> offline` at ~30 s; `GET /api/v1/health` flips `ready` to false; `/ws` sends a `heartbeat` event on status change only | Check its USB/battery; plug it back in and it comes back `offline -> alive` |
-| Disputed finish | Press log already exists: winner, deltas, ranks, `round_id` | Read `GET /api/v1/state`; show the numbers |
-| Pi / server dies mid-round (Host-B dropped Dec 4, 2026) | Host keeps running; presses during the outage are lost (no buffering yet) | Restart Brian's server; the Host needs no action unless its USB stalled (then RST) |
+| A controller is low on battery | Nothing reported yet *(battery sense is an open item)* | Swap in a spare; charge it later |
+| A controller dies mid-round | Round continues for the rest | Swap in a spare module in the same housing; give it the same label |
+| A command to controllers is lost (radio) | AirBuzzHost sends each command 3×; controllers also re-sync forward-all mode from the 500 ms beacon | None |
+| Pi / Brian's server dies mid-round | AirBuzzHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; AirBuzzHost needs no action unless its USB stalled (then RST) |
+| AirBuzzHost USB stalls (seen on Windows after force-killing the port's owner) | No presses reach the Pi | Tap RST on AirBuzzHost *(real-Pi test pending)* |
+| Disputed finish | AirBuzzHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today, so nothing keeps them *(open item: log them on the Pi)* |
 
 ## Test-a-round (bench)
 
-From `../README.md` §7, in short: watch `ws://airbuzz-host.local/ws`,
-arm both controllers, press BOOT on controller 1 then quickly on
-controller 2, and expect a `lock` event listing both presses ranked
-by timestamp (winner rank 1, second at +7 ms in the example).
-Try the edge cases: press before ARM (ignored), hold BOOT at ARM
-(release it, then press again in the same round — the fresh press
-counts), arm only one controller via `arm_set` (the other stays
-slow-blinking, its press is ignored), two presses within 15 ms
-(both appear in the lock event, ranked by timestamp).
+See `../README.md`, "Talk to AirBuzzHost without a Pi": paste Brian's
+judge messages into a serial terminal, press controllers, and watch
+the `{"controllerId":"N"}` lines and the controller LEDs.
 
 ## Pilot
 
-Suggested next step from the brief: pilot one Host + 4 retrofitted
-controllers, wired to the real tablet and TV apps, and run close-press
-tests against the press log. The C3 bench prototype (2 controllers +
-1 `host_single`) is the step before that pilot.
+Next step: pilot AirBuzzHost + 4 retrofitted controllers on Brian's
+real Pi, tablet and TV apps, and run close-press tests against the
+`window` diagnostic lines.
