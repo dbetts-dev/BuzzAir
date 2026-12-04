@@ -1,7 +1,8 @@
 // AirBuzz controller — C3 SuperMini HW-466AB (prototype) or
 // S3 SuperMini HW-747 (production). Role: wait for ARM, timestamp
-// the BOOT-button press in the ISR, broadcast the press over
-// ESP-NOW. Nothing else decides anything here.
+// the BOOT-button press in the ISR, send the press over ESP-NOW to
+// AirBuzzHost (unicast, acknowledged, retried — see pump_tx). Nothing
+// else decides anything here.
 //
 // Button: onboard BOOT, active-low. Press AFTER boot only.
 //   C3: GPIO9. S3: GPIO0. Production customer button: GPIO4 + GND.
@@ -13,6 +14,10 @@
 //
 // All controllers flash the SAME binary. Identity is the MAC address;
 // AirBuzzHost maps MAC -> controller number ("1".."20") in its NVS.
+//
+// Test mode (PKT_TEST from AirBuzzHost): synthetic presses through the
+// same send path, flagged PRESS_FLAG_TEST, so delivery and ranking can
+// be measured without pressing buttons. See packet.h TestPacket.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -58,10 +63,60 @@ static bool led_on = false;
 static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
+static volatile uint32_t last_beacon_ms = 0;
 // Set from the host beacon (BEACON_FLAG_FORWARD_ALL): send every press
 // in any state — the host is a Buzz Pico replacement and the Pi's
 // judge decides. Commands then only drive the LED.
 static volatile bool forward_all = false;
+
+// Random per boot, sent in every press and HELLO, so the host can tell
+// a reboot (seq restarts at 1) from repeats or lost presses.
+static uint16_t boot_id = 0;
+
+// Host MAC, learned from its beacon. Presses go unicast to it so the
+// radio acknowledges them. Written in the receive callback, applied
+// (peer added) in loop.
+static uint8_t host_mac[6] = {0};
+static bool host_peer_added = false;
+static volatile uint8_t host_mac_rx[6] = {0};
+static volatile bool host_mac_changed = false;
+
+// --- Press transmit queue ---------------------------------------------
+// One press in flight at a time, oldest first. Each attempt re-stamps
+// age_us. The send callback reports whether the host acknowledged.
+struct PendingPress {
+  bool used;
+  uint32_t seq;
+  uint32_t ts_us;
+  uint16_t round_id;
+  uint8_t flags;
+  uint16_t test_round;
+  uint8_t attempts;      // sends so far
+  uint32_t next_try_us;  // backoff before the next attempt
+};
+static PendingPress pend[8];
+static volatile int8_t in_flight = -1;  // index into pend, -1 = none
+static uint32_t in_flight_ms = 0;
+static uint32_t in_flight_us = 0;
+static volatile bool send_done = false;
+static volatile bool send_ok = false;
+static uint32_t press_retries = 0;
+static uint32_t press_drops = 0;
+static uint32_t press_slow = 0;
+
+// --- Test mode ----------------------------------------------------------
+static volatile bool test_rx = false;
+static TestPacket test_pkt_rx;
+static volatile uint32_t test_rx_us = 0;
+static bool soak_active = false;
+static uint16_t soak_id = 0;
+static uint16_t soak_left = 0;
+static uint16_t soak_interval_ms = 0;
+static uint32_t soak_next_ms = 0;
+static uint16_t last_soak_id = 0xFFFF;
+static bool tie_pending = false;
+static uint32_t tie_fire_us = 0;
+static uint16_t tie_round = 0;
 
 #ifdef AIRBUZZ_S3
 // S3 WS2812 on GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT the
@@ -156,28 +211,196 @@ static void send_hello() {
   pkt.channel = espnow_channel;
   pkt.battery_mv = read_battery_mv();
   strncpy(pkt.fw_version, AIRBUZZ_FW_VERSION, sizeof(pkt.fw_version) - 1);
+  pkt.boot_id = boot_id;
+  pkt.press_retries = press_retries;
+  pkt.press_drops = press_drops;
+  pkt.press_slow = press_slow;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
 }
 
-static void send_press(uint32_t ts_us) {
+// Queue a press for sending. ts_us is the press time on this board's
+// clock (ISR, or the scheduled time of a test press).
+static void send_press(uint32_t ts_us, uint8_t flags = 0,
+                       uint16_t test_round = 0) {
+  int8_t slot = -1;
+  for (int8_t i = 0; i < 8; i++) {
+    if (!pend[i].used) { slot = i; break; }
+  }
+  const uint32_t seq = ++press_seq;
+  if (slot < 0) {
+    // Queue full (host gone, radio jammed): drop the newest. The host
+    // sees the gap in seq.
+    press_drops++;
+    if (!(flags & PRESS_FLAG_TEST)) {
+      Serial.printf("[press] seq=%lu dropped, queue full\n", (unsigned long)seq);
+    }
+    return;
+  }
+  pend[slot] = {true, seq, ts_us, current_round, flags, test_round, 0, 0};
+  if (!(flags & PRESS_FLAG_TEST)) {
+    Serial.printf("[press] seq=%lu ts_us=%lu round=%u queued\n",
+                  (unsigned long)seq, (unsigned long)ts_us, current_round);
+  }
+}
+
+// Handle the result of the press in flight, then send the oldest
+// queued press. Called every loop.
+static void pump_tx() {
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  if (in_flight >= 0) {
+    bool done = send_done;
+    bool ok = send_ok;
+    if (!done && millis() - in_flight_ms > PRESS_SEND_TIMEOUT_MS) {
+      done = true;  // no callback: treat as not acknowledged
+      ok = false;
+      Serial.printf("[press] seq=%lu no send callback, t=%lu\n",
+                    (unsigned long)pend[in_flight].seq, (unsigned long)millis());
+    }
+    if (!done) return;
+    // A slow acknowledgement means a busy channel: the radio retried
+    // on its own, and that time is NOT in age_us (fairness error).
+    if (micros() - in_flight_us > PRESS_SLOW_US) press_slow++;
+    PendingPress &p = pend[in_flight];
+    if (ok) {
+      p.used = false;
+    } else if (p.attempts >= PRESS_MAX_ATTEMPTS) {
+      p.used = false;
+      press_drops++;
+      Serial.printf("[press] seq=%lu dropped after %u attempts\n",
+                    (unsigned long)p.seq, p.attempts);
+    } else {
+      p.next_try_us = micros() + 1000 + (esp_random() % 4000);  // 1-5 ms
+    }
+    in_flight = -1;
+  }
+  // Oldest first, so presses arrive in order.
+  int8_t next = -1;
+  for (int8_t i = 0; i < 8; i++) {
+    if (pend[i].used &&
+        (next < 0 || (int32_t)(pend[i].seq - pend[next].seq) < 0)) {
+      next = i;
+    }
+  }
+  if (next < 0) return;
+  PendingPress &p = pend[next];
+  if (p.attempts > 0 && (int32_t)(micros() - p.next_try_us) < 0) return;
+
   PressPacket pkt{};
   pkt.type = PKT_PRESS;
   memcpy(pkt.mac, my_mac, 6);
-  pkt.seq = ++press_seq;
-  pkt.ts_us = ts_us;
-  pkt.round_id = current_round;
-  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  pkt.seq = p.seq;
+  pkt.ts_us = p.ts_us;
+  pkt.round_id = p.round_id;
+  pkt.boot_id = boot_id;
+  pkt.attempt = p.attempts;
+  pkt.flags = p.flags;
+  pkt.test_round = p.test_round;
+  if (p.attempts > 0) press_retries++;
+  p.attempts++;
+  send_done = false;
+  send_ok = false;
+  in_flight_ms = millis();
+  in_flight = next;
   // Stamp the age last, right before sending, so it covers all the
-  // loop / queueing delay since the ISR (see PressPacket).
-  pkt.age_us = micros() - ts_us;
-  esp_err_t err = esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt),
+  // loop / queueing / retry delay since the press (see PressPacket).
+  pkt.age_us = micros() - p.ts_us;
+  in_flight_us = micros();
+  esp_err_t err = esp_now_send(host_peer_added ? host_mac : bcast,
+                               reinterpret_cast<const uint8_t *>(&pkt),
                                sizeof(pkt));
-  char mac_str[18];
-  mac_to_str(my_mac, mac_str, sizeof(mac_str));
-  Serial.printf("[press] seq=%lu ts_us=%lu age_us=%lu round=%u err=%d mac=%s\n",
-                (unsigned long)pkt.seq, (unsigned long)ts_us,
-                (unsigned long)pkt.age_us, current_round, (int)err, mac_str);
+  if (err != ESP_OK) {
+    send_ok = false;
+    send_done = true;
+  }
+}
+
+// Apply a new host MAC from the beacon: (re)add it as a unicast peer.
+static void update_host_peer() {
+  if (!host_mac_changed) return;
+  host_mac_changed = false;
+  uint8_t mac[6];
+  for (int i = 0; i < 6; i++) mac[i] = host_mac_rx[i];
+  if (host_peer_added && mac_equal(mac, host_mac)) return;
+  if (host_peer_added) esp_now_del_peer(host_mac);
+  memcpy(host_mac, mac, 6);
+  esp_now_peer_info_t peer{};
+  memcpy(peer.peer_addr, host_mac, 6);
+  peer.channel = 0;  // follow the radio's current channel
+  peer.encrypt = false;
+  host_peer_added = (esp_now_add_peer(&peer) == ESP_OK);
+  char m[18];
+  mac_to_str(host_mac, m, sizeof(m));
+  Serial.printf("[airbuzz] host %s, presses unicast=%d\n", m,
+                (int)host_peer_added);
+}
+
+// Start / stop tests from a received PKT_TEST (copied in the callback).
+static void handle_test_packet() {
+  if (!test_rx) return;
+  TestPacket t;
+  memcpy(&t, &test_pkt_rx, sizeof(t));
+  const uint32_t rx_us = test_rx_us;
+  test_rx = false;
+
+  // Am I in the list? (SOAK: mac_count 0 = everyone.)
+  int8_t my_idx = -1;
+  for (uint8_t i = 0; i < t.mac_count && i < TEST_MAX_MACS; i++) {
+    if (mac_equal(t.macs[i], my_mac)) { my_idx = i; break; }
+  }
+  switch (t.mode) {
+    case TEST_STOP:
+      soak_active = false;
+      tie_pending = false;
+      Serial.println("[test] stop");
+      break;
+    case TEST_SOAK:
+      // Sent a few times for reliability: start once per test id.
+      if (t.test_round == last_soak_id) break;
+      if (t.mac_count > 0 && my_idx < 0) break;
+      last_soak_id = t.test_round;
+      soak_active = true;
+      soak_id = t.test_round;
+      soak_left = t.count;
+      soak_interval_ms = t.interval_ms ? t.interval_ms : 1;
+      soak_next_ms = millis() + (esp_random() % soak_interval_ms);
+      Serial.printf("[test] soak id=%u count=%u interval_ms=%u\n", soak_id,
+                    soak_left, soak_interval_ms);
+      break;
+    case TEST_TIE:
+      if (my_idx < 0) break;
+      tie_round = t.test_round;
+      tie_fire_us = rx_us + (uint32_t)my_idx * t.spacing_us;
+      tie_pending = true;
+      break;
+    default:
+      break;
+  }
+}
+
+static void run_tests() {
+  if (soak_active && soak_left > 0 &&
+      (int32_t)(millis() - soak_next_ms) >= 0) {
+    send_press(micros(), PRESS_FLAG_TEST, soak_id);
+    soak_left--;
+    led_on = !led_on;
+    led_write(led_on);
+    // Mean interval_ms, randomised 50-150 % so controllers collide.
+    soak_next_ms = millis() + soak_interval_ms / 2 +
+                   (esp_random() % (soak_interval_ms + 1));
+    if (soak_left == 0) {
+      soak_active = false;
+      Serial.printf("[test] soak id=%u done, retries=%lu drops=%lu\n",
+                    soak_id, (unsigned long)press_retries,
+                    (unsigned long)press_drops);
+    }
+  }
+  // The press time is the scheduled time, exactly; age_us covers how
+  // late the loop actually sends it.
+  if (tie_pending && (int32_t)(micros() - tie_fire_us) >= 0) {
+    tie_pending = false;
+    send_press(tie_fire_us, PRESS_FLAG_TEST, tie_round);
+  }
 }
 
 // ESP-NOW receive: host commands and beacons. Runs in the Wi-Fi
@@ -192,6 +415,14 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
       beacon_seen = true;
+      last_beacon_ms = millis();
+    }
+    // Host MAC for unicast presses.
+    bool same = true;
+    for (int i = 0; i < 6; i++) same = same && host_mac_rx[i] == info->src_addr[i];
+    if (!same || !host_peer_added) {
+      for (int i = 0; i < 6; i++) host_mac_rx[i] = info->src_addr[i];
+      host_mac_changed = true;
     }
     const uint8_t flags = len > BEACON_PACKET_V1_LEN ? b->flags : 0;
     const bool fwd = (flags & BEACON_FLAG_FORWARD_ALL) != 0;
@@ -199,6 +430,13 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       forward_all = fwd;
       Serial.printf("[beacon] forward_all=%d\n", (int)fwd);
     }
+    return;
+  }
+  if (data[0] == PKT_TEST && len >= (int)sizeof(TestPacket)) {
+    // Time first: TIE presses are scheduled from this instant.
+    test_rx_us = micros();
+    memcpy(&test_pkt_rx, data, sizeof(TestPacket));
+    test_rx = true;
     return;
   }
   if (data[0] != PKT_COMMAND) return;
@@ -268,13 +506,44 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     default:
       break;
   }
-  (void)info;
 }
 
+// Runs in the Wi-Fi task. For a unicast send, SUCCESS means the host's
+// radio acknowledged it. (Broadcasts always report SUCCESS; HELLOs are
+// broadcast too, so only take the result for the press in flight.)
 static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
-  (void)info;
-  (void)status;
+  if (in_flight < 0 || send_done) return;
+  if (host_peer_added && !mac_equal(info->des_addr, host_mac)) return;
+  send_ok = (status == ESP_NOW_SEND_SUCCESS);
+  send_done = true;
+}
+
+// Find the host: listen on each channel for its beacon (every
+// BEACON_INTERVAL_MS) for one interval + margin, so a beacon cannot
+// fall between listens. 1, 6, 11 first (the usual 2.4 GHz channels),
+// then the rest. If none is heard, stay on ESPNOW_CHANNEL; loop()
+// scans again while beacons are missing. Peers use channel 0 (= the
+// radio's current channel), so nothing needs re-adding after a move.
+static void scan_for_host() {
+  static const uint8_t scan_channels[] = {1, 6, 11, 2, 3, 4,
+                                          5, 7, 8, 9, 10, 12, 13};
+  beacon_seen = false;
+  for (uint8_t ch : scan_channels) {
+    esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+    uint32_t scan_start = millis();
+    while (millis() - scan_start < BEACON_INTERVAL_MS + 100 && !beacon_seen) {
+      delay(10);
+    }
+    if (beacon_seen) break;
+  }
+  espnow_channel = beacon_seen ? beacon_channel_seen : ESPNOW_CHANNEL;
+  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
+  if (beacon_seen) {
+    Serial.printf("[airbuzz] host beacon on ch=%u\n", espnow_channel);
+  } else {
+    Serial.printf("[airbuzz] no host beacon, staying on ch %u\n", espnow_channel);
+  }
 }
 
 void setup() {
@@ -318,10 +587,14 @@ void setup() {
   // wifioff=true calls STA.end(), which shuts Wi-Fi down again. ESP-NOW
   // then can't send, the channel scan hears nothing, and the MAC is 0.
   WiFi.disconnect();
+  // Modem sleep OFF (Arduino default is on for C3/S3): a dozing radio
+  // delays sends and misses beacons/commands. Costs some current.
+  WiFi.setSleep(false);
   // Read the MAC only after WiFi.mode(): before the STA interface is
   // started, Arduino-ESP32 3.x returns 00:00:00:00:00:00 here, and
   // every controller would then report the same all-zero identity.
   WiFi.macAddress(my_mac);
+  boot_id = (uint16_t)esp_random();
   char mac_str[18];
   mac_to_str(my_mac, mac_str, sizeof(mac_str));
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
@@ -336,45 +609,16 @@ void setup() {
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_peer_info_t peer{};
   memcpy(peer.peer_addr, bcast, 6);
-  peer.channel = ESPNOW_CHANNEL;
+  peer.channel = 0;  // follow the radio's current channel
   peer.encrypt = false;
   if (esp_now_add_peer(&peer) != ESP_OK) {
     Serial.println("[airbuzz] FATAL: broadcast peer add failed");
   }
 
-  // Channel scan: the host beacons every 500 ms on its ESP-NOW
-  // channel. Listen 300 ms per channel (1, 6, 11 first — the usual
-  // 2.4 GHz channels — then the rest). Power the host first; if no
-  // beacon is found, fall back to the default channel 6 and the
-  // host can still be found when it comes up on 6.
-  static const uint8_t scan_channels[] = {1, 6, 11, 2, 3, 4,
-                                          5, 7, 8, 9, 10, 12, 13};
-  for (uint8_t ch : scan_channels) {
-    beacon_seen = false;
-    esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
-    uint32_t scan_start = millis();
-    while (millis() - scan_start < 300) delay(10);
-    if (beacon_seen) {
-      espnow_channel = beacon_channel_seen;
-      Serial.printf("[airbuzz] host beacon on ch=%u\n", espnow_channel);
-      break;
-    }
-  }
-  if (!beacon_seen) {
-    espnow_channel = ESPNOW_CHANNEL;
-    Serial.println("[airbuzz] no host beacon — defaulting to ch 6");
-  }
-  // Always retune: the scan loop leaves the radio on the last channel
-  // it tried (13 when no beacon is found), and esp_now_send() fails
-  // with "Peer channel is not equal to the home channel" until the
-  // radio is back on the peer's channel.
-  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
-  if (espnow_channel != ESPNOW_CHANNEL) {
-    esp_now_del_peer(bcast);
-    peer.channel = espnow_channel;
-    esp_now_add_peer(&peer);
-  }
-  Serial.printf("[airbuzz] MAC=%s channel=%u\n", mac_str, espnow_channel);
+  scan_for_host();
+  Serial.printf("[airbuzz] MAC=%s channel=%u boot_id=%u\n", mac_str,
+                espnow_channel, boot_id);
+  update_host_peer();  // host heard during the scan
 
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
   send_hello();
@@ -382,7 +626,7 @@ void setup() {
 }
 
 void loop() {
-  led_update();
+  if (!soak_active) led_update();
 
   // Held-at-arm release: this must be polled every loop, NOT only
   // when a press interrupt fires. The button interrupt is FALLING
@@ -413,6 +657,26 @@ void loop() {
     } else {
       Serial.println("[press] ignored — not armed");
     }
+  }
+
+  handle_test_packet();
+  run_tests();
+  update_host_peer();
+  pump_tx();
+
+  // Host moved channel (set_channel) or went away: beacons stop. Scan
+  // again — the host may now be on another channel. Blocks up to
+  // ~8 s, but with no host no press could be delivered anyway; a press
+  // during the scan is still timestamped by the ISR and sent after.
+  // Also follow a beacon that says the host is on another channel.
+  if (beacon_seen && beacon_channel_seen != espnow_channel) {
+    espnow_channel = beacon_channel_seen;
+    esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
+  }
+  if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active) {
+    Serial.println("[airbuzz] host beacon lost, re-scanning");
+    scan_for_host();
+    last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
   }
 
   // Re-announce every HELLO_INTERVAL_MS so the host can learn /
