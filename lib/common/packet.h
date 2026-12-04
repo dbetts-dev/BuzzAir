@@ -1,7 +1,8 @@
 #pragma once
 // AirBuzz — shared ESP-NOW packet formats. One place, all targets.
 // Presses go unicast to AirBuzzHost (acknowledged, retried); everything
-// else is broadcast on the ESP-NOW channel.
+// else is broadcast on the ESP-NOW channel. Host -> controller game
+// state travels in the beacon (no separate command packets since 0.6.0).
 // Keep packets small (< 250 bytes, ESP-NOW v1 limit).
 
 #include <stdint.h>
@@ -9,15 +10,15 @@
 
 inline constexpr uint8_t PKT_PRESS = 1;
 inline constexpr uint8_t PKT_HELLO = 2;
-inline constexpr uint8_t PKT_COMMAND = 3;
+// 3 was PKT_COMMAND (fw <= 0.5.0); state is in the beacon now.
 inline constexpr uint8_t PKT_BEACON = 4;
 inline constexpr uint8_t PKT_TEST = 5;
 
-inline constexpr uint8_t CMD_ARM = 1;
-inline constexpr uint8_t CMD_RESET = 2;  // back to IDLE
-inline constexpr uint8_t CMD_LOCK = 3;   // force lock (no winner)
-inline constexpr uint8_t CMD_UNLOCK = 4; // LOCKED -> ARMED, same round;
-                                         // macs[] = controllers sitting out
+// Game state carried in the beacon (BeaconPacket.cmd).
+inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
+inline constexpr uint8_t CMD_RESET = 2;  // IDLE
+inline constexpr uint8_t CMD_LOCK = 3;   // macs[0] = winner (if any)
+inline constexpr uint8_t STATE_MAX_MACS = 20;
 
 // Controller -> Host. Unicast to the host's MAC (learned from its
 // beacon), so the radio acknowledges it and the controller retries
@@ -72,37 +73,36 @@ struct HelloPacket {
   uint32_t press_slow;     // acks slower than PRESS_SLOW_US (busy channel)
 } __attribute__((packed));
 
-// Host -> Controllers, broadcast every ~500 ms on the host's ESP-NOW
-// channel. Lets controllers find the host's channel at boot without
-// a manual config change (see controller channel scan), and gives
-// them the host's MAC for unicast presses. AirBuzzHost has no Wi-Fi.
+// Host -> Controllers, broadcast every BEACON_INTERVAL_MS on the host's
+// ESP-NOW channel, and at once (3x, 20 ms apart) whenever the game
+// state changes. It carries:
+// - the channel, so controllers find the host at boot / after a move;
+// - the host's MAC (frame source), for unicast presses;
+// - flags (BEACON_FLAG_FORWARD_ALL);
+// - the current game state. state_seq changes on every state change;
+//   a controller applies the state whenever state_seq differs from
+//   the last one it applied. So a controller that missed the change,
+//   or rebooted mid-round, corrects itself from the next beacon
+//   (<= 500 ms). The host starts state_seq at a random value, so a
+//   host reboot is also seen as a change.
+// Packet layout v3 (fw 0.6.0): state appended; controllers reject
+// shorter beacons — reflash all nodes together.
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
   uint16_t round_id;
-  uint8_t flags;  // BEACON_FLAG_*; added fw 0.4.0 (older hosts send
-                  // 4 bytes — read flags only when len > 4)
+  uint8_t flags;  // BEACON_FLAG_*
+  uint16_t state_seq;
+  uint8_t cmd;        // CMD_ARM / CMD_RESET / CMD_LOCK
+  uint8_t mac_count;  // ARM: eligible (0 = all); LOCK: winner in macs[0]
+  uint8_t macs[STATE_MAX_MACS][6];
 } __attribute__((packed));
-inline constexpr int BEACON_PACKET_V1_LEN = 4;
 
 // Host is a Buzz Pico replacement (AirBuzzHost): controllers send EVERY
 // press, in any state. The Pi's judge decides early / locked / clock
-// vote, exactly as with the wired Pico. Sent in every beacon, so a
-// controller that boots or misses a command converges within 500 ms.
+// vote, exactly as with the wired Pico. The game state only drives
+// the controller LEDs.
 inline constexpr uint8_t BEACON_FLAG_FORWARD_ALL = 0x01;
-
-// Host -> Controllers. Broadcast.
-// mac_count == 0 means "all controllers". Otherwise only the listed
-// MACs are armed for this round (individual arming, game-configured).
-// Production can expand the list; 8 is enough for the 2-controller
-// prototype and keeps the packet well under 250 bytes.
-struct CommandPacket {
-  uint8_t type;  // PKT_COMMAND
-  uint8_t cmd;   // CMD_ARM / CMD_RESET / CMD_LOCK / CMD_UNLOCK
-  uint16_t round_id;
-  uint8_t mac_count;  // 0 = all
-  uint8_t macs[8][6];
-} __attribute__((packed));
 
 // Host -> Controllers. Broadcast. Test mode: synthetic presses so the
 // radio and the ranking can be measured without anyone pressing.

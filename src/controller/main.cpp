@@ -66,8 +66,11 @@ static volatile bool beacon_seen = false;
 static volatile uint32_t last_beacon_ms = 0;
 // Set from the host beacon (BEACON_FLAG_FORWARD_ALL): send every press
 // in any state — the host is a Buzz Pico replacement and the Pi's
-// judge decides. Commands then only drive the LED.
+// judge decides. The game state then only drives the LED.
 static volatile bool forward_all = false;
+// Last game state applied from a beacon (see BeaconPacket.state_seq).
+static bool state_applied = false;
+static uint16_t applied_state_seq = 0;
 
 // Random per boot, sent in every press and HELLO, so the host can tell
 // a reboot (seq restarts at 1) from repeats or lost presses.
@@ -403,14 +406,56 @@ static void run_tests() {
   }
 }
 
-// ESP-NOW receive: host commands and beacons. Runs in the Wi-Fi
-// task, not the ISR.
+// Apply the game state from a beacon. Runs in the Wi-Fi task.
+static void apply_state(const BeaconPacket *b) {
+  current_round = b->round_id;
+  const uint8_t n = b->mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : b->mac_count;
+  switch (b->cmd) {
+    case CMD_ARM: {
+      game_state = GameState::ARMED;
+      // Individual arming: mac_count == 0 means all.
+      armed_for_this_round = (n == 0);
+      for (uint8_t i = 0; i < n; i++) {
+        if (mac_equal(b->macs[i], my_mac)) armed_for_this_round = true;
+      }
+      // Held-at-arm: if the button is already down when ARM arrives,
+      // this controller must not count that hold as a press.
+      button_was_down_at_arm = (digitalRead(BUTTON_PIN) == LOW);
+      led_pattern = armed_for_this_round ? LedPattern::SOLID
+                                         : LedPattern::SLOW_BLINK;
+      Serial.printf("[state] ARM round=%u armed=%d held_at_arm=%d\n",
+                    current_round, (int)armed_for_this_round,
+                    (int)button_was_down_at_arm);
+      break;
+    }
+    case CMD_LOCK:
+      game_state = GameState::LOCKED;
+      // Winner blinks fast, everyone else goes dark.
+      if (n > 0 && mac_equal(b->macs[0], my_mac)) {
+        led_pattern = LedPattern::FAST_BLINK;
+        Serial.println("[state] LOCK, I won");
+      } else {
+        led_pattern = LedPattern::OFF;
+        Serial.println("[state] LOCK, locked out");
+      }
+      break;
+    case CMD_RESET:
+    default:
+      game_state = GameState::IDLE;
+      armed_for_this_round = false;
+      button_was_down_at_arm = false;
+      led_pattern = LedPattern::SLOW_BLINK;
+      Serial.println("[state] IDLE");
+      break;
+  }
+}
+
+// ESP-NOW receive: host beacons (channel, MAC, game state) and test
+// packets. Runs in the Wi-Fi task, not the ISR.
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   if (len < 1) return;
-  // Host beacon: record the channel it is on. Used by the boot scan;
-  // also seen in normal operation (ignored there).
-  if (data[0] == PKT_BEACON && len >= BEACON_PACKET_V1_LEN) {
+  if (data[0] == PKT_BEACON && len >= (int)sizeof(BeaconPacket)) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
@@ -424,11 +469,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       for (int i = 0; i < 6; i++) host_mac_rx[i] = info->src_addr[i];
       host_mac_changed = true;
     }
-    const uint8_t flags = len > BEACON_PACKET_V1_LEN ? b->flags : 0;
-    const bool fwd = (flags & BEACON_FLAG_FORWARD_ALL) != 0;
+    const bool fwd = (b->flags & BEACON_FLAG_FORWARD_ALL) != 0;
     if (fwd != forward_all) {
       forward_all = fwd;
       Serial.printf("[beacon] forward_all=%d\n", (int)fwd);
+    }
+    if (!state_applied || b->state_seq != applied_state_seq) {
+      state_applied = true;
+      applied_state_seq = b->state_seq;
+      apply_state(b);
     }
     return;
   }
@@ -438,73 +487,6 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     memcpy(&test_pkt_rx, data, sizeof(TestPacket));
     test_rx = true;
     return;
-  }
-  if (data[0] != PKT_COMMAND) return;
-  if (len < (int)sizeof(CommandPacket)) return;
-  const auto *cmd = reinterpret_cast<const CommandPacket *>(data);
-
-  switch (cmd->cmd) {
-    case CMD_ARM: {
-      current_round = cmd->round_id;
-      game_state = GameState::ARMED;
-      // Individual arming: mac_count == 0 means all.
-      armed_for_this_round = (cmd->mac_count == 0);
-      if (!armed_for_this_round) {
-        for (uint8_t i = 0; i < cmd->mac_count && i < 8; i++) {
-          if (mac_equal(cmd->macs[i], my_mac)) armed_for_this_round = true;
-        }
-      }
-      // Held-at-arm: if the button is already down when ARM arrives,
-      // this controller must not count that hold as a press.
-      button_was_down_at_arm = (digitalRead(BUTTON_PIN) == LOW);
-      led_pattern = armed_for_this_round ? LedPattern::SOLID
-                                         : LedPattern::SLOW_BLINK;
-      Serial.printf("[cmd] ARM round=%u armed=%d held_at_arm=%d\n",
-                    current_round, (int)armed_for_this_round,
-                    (int)button_was_down_at_arm);
-      break;
-    }
-    case CMD_RESET:
-      current_round = cmd->round_id;
-      game_state = GameState::IDLE;
-      armed_for_this_round = false;
-      button_was_down_at_arm = false;
-      led_pattern = LedPattern::SLOW_BLINK;
-      Serial.println("[cmd] RESET -> IDLE");
-      break;
-    case CMD_LOCK:
-      game_state = GameState::LOCKED;
-      // The LOCK packet carries the winner MAC in macs[0] (if any).
-      // Winner blinks fast, everyone else goes dark.
-      if (cmd->mac_count > 0 && mac_equal(cmd->macs[0], my_mac)) {
-        led_pattern = LedPattern::FAST_BLINK;
-        Serial.println("[cmd] LOCK — I won");
-      } else {
-        led_pattern = LedPattern::OFF;
-        Serial.println("[cmd] LOCK — locked out");
-      }
-      break;
-    case CMD_UNLOCK: {
-      // Same round, new window. macs[] lists the controllers that sit
-      // out the rest of the round (earlier winners); they stay dark.
-      // The host also drops their presses, so this is LED-only.
-      game_state = GameState::ARMED;
-      bool excluded = false;
-      for (uint8_t i = 0; i < cmd->mac_count && i < 8; i++) {
-        if (mac_equal(cmd->macs[i], my_mac)) excluded = true;
-      }
-      if (excluded) armed_for_this_round = false;
-      // A button still down from the last press must not count.
-      button_was_down_at_arm = (digitalRead(BUTTON_PIN) == LOW);
-      led_pattern = excluded               ? LedPattern::OFF
-                    : armed_for_this_round ? LedPattern::SOLID
-                                           : LedPattern::SLOW_BLINK;
-      Serial.printf("[cmd] UNLOCK -> ARMED excluded=%d armed=%d\n",
-                    (int)excluded, (int)armed_for_this_round);
-      break;
-    }
-    default:
-      break;
   }
 }
 

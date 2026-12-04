@@ -1,4 +1,4 @@
-# Radio reliability — acked presses, health, test mode (fw 0.5.0)
+# Radio reliability — acked presses, beacon state, health, test mode (fw 0.5–0.6)
 
 What AirBuzz does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured (Dec 4, 2026).
@@ -14,10 +14,26 @@ without pressing buttons, and what the bench measured (Dec 4, 2026).
 4. AirBuzzHost drops repeats (same `boot_id` + `seq` — a resend after a
    lost ack) and counts gaps in `seq` as **lost presses**.
 
-Host → controller commands stay broadcast (3× repeat). They only drive
-LEDs: controllers send every press anyway and the host does the
-filtering, so a lost command cannot change who wins. Putting the game
-state in the beacon (so a missed command self-corrects) is phase 2.
+## Game state in the beacon (fw 0.6.0)
+
+There are no separate command packets any more. AirBuzzHost's beacon
+carries the current game state (IDLE / ARMED with the eligible MACs /
+LOCKED with the winner) and a `state_seq` that changes on every state
+change. On a change the beacon goes out at once and twice more 20 ms
+apart; then every 500 ms. A controller applies the state whenever
+`state_seq` differs from the last one it applied, so:
+
+- a controller that missed the change catches up on the next beacon
+  (≤ 500 ms);
+- a controller that reboots mid-round comes back in the right state
+  (bench: board 26 reset while ARMED came back on the same round from
+  the beacon alone, no new command);
+- a host reboot is seen as a change (`state_seq` starts random).
+
+The state only drives LEDs: controllers send every press and the host
+filters, so a missed state cannot change who wins. The eligible list
+holds up to 20 MACs (was 8). `status` shows each controller's `round`
+next to the host's, so a controller that is out of step is visible.
 
 ## Health and pre-show check
 
@@ -112,8 +128,11 @@ Possible improvements, not done: a faster ESP-NOW PHY rate (shorter
 frames, less waiting; less range), and using the radio's hardware
 receive timestamp on AirBuzzHost.
 
+After fw 0.6.0 (beacon ~140 bytes, boards 24 + 26 on 0.6.0, 23 + 25
+on 0.5.0 — the press format did not change): soak 3 × 2000, 0 lost;
+tie 2 ms apart 197 / 198 correct (1 wrong, from a slow ack).
+
 ## Open
 
-- Phase 2: game state in the beacon; faster beacon after a change.
 - Range / through-housing / crowded-venue tests at show distance.
 - Run the survey + soak at the real venue during load-in.

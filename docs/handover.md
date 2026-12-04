@@ -2,8 +2,8 @@
 
 Read this file cold and you can continue the work. No conversation
 history needed. The repo is the source of truth. Last refreshed
-Dec 4, 2026 (fw 0.5.0: acked presses, health, test mode, channel
-select).
+Dec 4, 2026 (fw 0.6.0: acked presses, health, test mode, channel
+select, game state in the beacon).
 
 Read next, in this order:
 
@@ -42,7 +42,9 @@ and buttons the customer already owns (RJ45 cables today), plus
 - fw 0.5.0 (Dec 4): presses are acknowledged and resent; AirBuzzHost
   tracks controller health, has a pre-show `ready` check, a channel
   survey + `set_channel`, and a test mode (soak / tie) driven by
-  `tools/airbuzz_cli.py`. Measured: 0 lost in 6000 presses; presses
+  `tools/airbuzz_cli.py`. fw 0.6.0: the game state rides in the
+  beacon, so a controller that missed a change or rebooted mid-round
+  catches up within 0.5 s. Measured: 0 lost in 6000 presses; presses
   ≥ 2 ms apart always rank correctly. **A busy Wi-Fi channel is the
   main fairness risk** — survey and pick a quiet channel at each venue.
 - Bench controllers and AirBuzzHost are ESP32-C3 SuperMini boards,
@@ -63,17 +65,20 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.5.0 | AirBuzzHost | COM13 |
-| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.5.0 | `"1"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.5.0 | `"2"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.5.0 | `"3"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.6.0 | AirBuzzHost | COM13 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` **0.5.0 — reflash** | `"1"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` **0.5.0 — reflash** | `"2"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
 
 Windows keeps each board's COM number (keyed by its MAC), whichever
 USB port or hub it is on. Labels and the channel live in AirBuzzHost's
 NVS (namespace `airbuzz`) and survive reset and reflash. **AirBuzzHost
 is on channel 1** (set Dec 4 after a survey; the home router is on 6).
-0.5.0 changed the packet format: every board must run 0.5.0 — a 0.4.x
-controller shows `offline`.
+0.5.0 changed the press/HELLO format (a 0.4.x controller shows
+`offline`); 0.6.0 changed the beacon. A 0.5.0 controller under a 0.6.0
+host still delivers presses, but its LED no longer follows the game
+(its `round` in `status` stays 0). Reflash 23 and 25 when they are on
+USB.
 
 ## Repo layout
 
@@ -152,6 +157,7 @@ BOOT is bench-test only.
 | Dec 4 | AirBuzzHost (as `host_pico`): drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
 | Dec 4 | CI; repo cleanup to 3 envs; `host_pico` → `airbuzz_host` | 0.4.1 | CI |
 | Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
+| Dec 4 | Game state in the beacon (`state_seq`, 3× burst on change), eligible list up to 20, `round` in `status` | 0.6.0 | board 26 reset mid-round recovered state; soak 6000/6000 |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in AirBuzzHost.
@@ -164,13 +170,10 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
   server, USB unplug/replug. Main risk: the force-kill USB stall.
 - 320-LED perimeter strip (the Buzz Pico drives it on GP20) — not
   implemented on AirBuzzHost; plan with Brian.
-- Game state in the beacon so a missed command self-corrects
-  (phase 2 of the radio work).
 - Range / through-housing / crowded-venue radio tests at show distance.
 - S3: first flash and the arrival checklist in `README.md`.
 - Battery: `read_battery_mv()` is a stub (-1). Measure the S3 board's
   BAT node first — do not guess a pin. Show-length runtime untested.
-- `CMD_ARM` lists at most 8 MACs; fine for LEDs, revisit for 20.
 - Dock/base for storing + charging — not designed.
 - Game button on GPIO4: `CUSTOMER_BUTTON_PIN` is defined but the
   controller only reads BOOT, so a button wired to GPIO4 does nothing
@@ -204,7 +207,7 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
 
 1. Test AirBuzzHost on a real Pi with Brian's server (list above).
 2. Agree the LED-strip plan and label setup with Brian.
-3. Radio phase 2: game state in the beacon. Then range tests.
+3. Reflash 23 and 25 to 0.6.0. Range / through-housing tests.
 4. Venue setup steps: survey → set_channel → status `ready`.
 5. S3 (10 boards in transit): run the arrival checklist, flash
    `controller_s3`, check the `BAT` pad, implement

@@ -80,7 +80,8 @@ does with the wired Pico. Behind it:
 | A controller dies mid-round | Round continues for the rest | Swap in a spare module in the same housing; give it the same label |
 | A press is not acknowledged (radio) | Controller resends up to 6×; AirBuzzHost drops repeats and counts any truly lost press (`status` → `lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
 | A controller goes quiet | AirBuzzHost prints a `health` line (stale / offline); `ready` goes false | Check power / range; swap in a spare |
-| A command to controllers is lost (radio) | AirBuzzHost sends each command 3×; controllers also re-sync forward-all mode from the 500 ms beacon | None |
+| A state change to controllers is lost (radio) | The state is in every beacon: sent 3× on a change, then every 500 ms; the controller catches up | None |
+| A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |
 | Pi / Brian's server dies mid-round | AirBuzzHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; AirBuzzHost needs no action unless its USB stalled (then RST) |
 | AirBuzzHost USB stalls (seen on Windows after force-killing the port's owner) | No presses reach the Pi | Tap RST on AirBuzzHost *(real-Pi test pending)* |
 | Disputed finish | AirBuzzHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today, so nothing keeps them *(open item: log them on the Pi)* |
