@@ -1,5 +1,12 @@
 # AirBuzz — Integration with Brian Cunningham's game system
 
+> **Update Dec 4, 2026:** the integration route is now `host_pico` —
+> the AirBuzz hub replaces the Buzz Pico on the Pi's USB and speaks
+> its serial protocol, so no new adapter (`airbuzzInput.ts`) is needed
+> on Brian's side. See `docs/host-pico.md`. The review of Brian's
+> system below is still accurate; the "what changes on whose side"
+> recommendation is superseded.
+
 Source: code review of Brian Cunningham's public repo
 `brianncunningham/game-show` (branch `master`, commit
 `0dc27d3a12ec721a9940cc6b2106794d24ff8437`, 353 commits, reviewed
