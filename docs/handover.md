@@ -28,7 +28,8 @@ Product name: **AirBuzz** (chosen Dec 2, 2026).
 - Prototype firmware works on 3x ESP32-C3 SuperMini boards on the
   bench (2 controllers + 1 `host_single`), USB-powered, no battery.
 - Production board is the ESP32-S3 SuperMini HW-747. S3 targets
-  exist in the repo but have **not yet been compiled** (see below).
+  exist in the repo and compile (Dec 4, 2026, and in CI) but have
+  not been flashed to an S3 board yet.
 - No order placed yet: no ACEIRMC 10-pack ordered, no fleet built.
 - **First real bench test done Dec 3, 2026** on Dave's Windows laptop
   (2 boards: controller + `host_single` on the home `_iot` Wi-Fi).

@@ -1,0 +1,39 @@
+# Build every PlatformIO target on each push and PR. No hardware, no
+# secrets: lib/common/secrets.h is gitignored and config.h falls back
+# to placeholder values when it is missing.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          - controller
+          - host_a
+          - host_b
+          - host_single
+          - host_pico
+          - controller_s3
+          - host_a_s3
+          - host_b_s3
+          - host_single_s3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
