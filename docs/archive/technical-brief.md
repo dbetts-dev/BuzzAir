@@ -8,11 +8,11 @@ Firmware, API, telemetry and channel-discovery details as implemented
 live in `../README.md`. Where this brief and the repo disagree, the
 repo is current — see "Conflicts with the repo" at the end.
 
-> **Update Dec 4, 2026:** the Host-A + Host-B architecture in this
-> brief is superseded. Production is one Host (env `host_pico`, no
-> Wi-Fi) on USB serial to Brian's Pi, replacing his Buzz Pico; there
-> is no Host-B and no AirBuzz REST/WS API in production. See
-> `../README.md` and `decisions.md`.
+> **Archived Dec 4, 2026.** This brief describes the original Host-A +
+> Host-B Wi-Fi design with a REST/WebSocket API, which was dropped.
+> Production is AirBuzzHost (one ESP, no Wi-Fi) on USB serial to
+> Brian's Pi, replacing his Buzz Pico. See `../../README.md` and
+> `../decisions.md`. Kept for the pitch and the reasoning.
 
 ## 1. Architecture
 

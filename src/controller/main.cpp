@@ -12,7 +12,7 @@
 //   off = locked-out (someone else won).
 //
 // All controllers flash the SAME binary. Identity is the MAC address;
-// the host / game maps MAC -> player name / colour via POST /api/v1/config.
+// AirBuzzHost maps MAC -> controller number ("1".."20") in its NVS.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -53,8 +53,8 @@ static LedPattern led_pattern = LedPattern::SLOW_BLINK;
 static uint32_t led_last_toggle_ms = 0;
 static bool led_on = false;
 // ESP-NOW channel actually in use. Default 6; at boot the controller
-// scans for the host's beacon and follows the channel it is on, so a
-// host_single on a venue AP channel (e.g. 1 or 11) still works.
+// scans for the host's beacon and follows the channel it is on, so
+// no manual channel config is needed.
 static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
@@ -67,9 +67,8 @@ static volatile bool forward_all = false;
 // S3 WS2812 on GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT the
 // usual GRB — if the winner LED shows red instead of green on your
 // board, your variant is GRB: change NEO_RGB to NEO_GRB and reflash.
-// Placeholder colour mapping (per-state colours are game-configured
-// in production — the game sends the colour per player/state via
-// POST /api/v1/config; this mapping is only so the bench test has
+// Placeholder colour mapping (per-state / team colours from the game
+// are an open item; this mapping is only so the bench test has
 // something visible): idle = blue, armed = white, winner = green,
 // locked-out = off. Brightness 80/255 keeps it visible without
 // blinding anyone or wasting battery.
@@ -417,7 +416,7 @@ void loop() {
   }
 
   // Re-announce every HELLO_INTERVAL_MS so the host can learn /
-  // re-learn MACs and track liveness (see /api/v1/health).
+  // re-learn MACs (and, later, track liveness).
   static uint32_t last_hello_ms = 0;
   if (millis() - last_hello_ms > HELLO_INTERVAL_MS) {
     last_hello_ms = millis();

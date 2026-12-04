@@ -1,11 +1,12 @@
-# host_pico — AirBuzz as a drop-in Buzz Pico (fw 0.4.0, Dec 4, 2026)
+# AirBuzzHost — drop-in Buzz Pico for Brian's Pi (fw 0.4.x, Dec 4, 2026)
 
-`host_pico` replaces Brian's Buzz Pico on the venue Pi's USB. It
+AirBuzzHost replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
 (`pico/buzz_pico/main.py` and `server/src/shared/buzzer/inputs/hardwareInput.ts`
 in `brianncunningham/game-show` @ `0dc27d3`), so **nothing changes on
-Brian's side**. Source: `src/host_pico/main.cpp`; PlatformIO env
-`host_pico`.
+Brian's side**. Source: `src/airbuzz_host/main.cpp`; PlatformIO env
+`airbuzz_host`. (Named `host_pico` until the Dec 4 cleanup; the
+capture below was taken with that build, fw 0.4.0.)
 
 ## What it does
 

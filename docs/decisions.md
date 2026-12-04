@@ -46,19 +46,19 @@ unless noted. Where a decision was later superseded, that is stated.
 
 ## One Host, serial to Brian's Pi — no Host-B (Dec 4, 2026)
 
-- Production Host is **one ESP, no Wi-Fi** (Host-A, firmware env
-  `host_pico`), plugged into Brian's venue Pi over USB in place of
+- Production host is **AirBuzzHost**: one ESP, no Wi-Fi (firmware env
+  `airbuzz_host`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
   his Buzz Pico. It speaks the Pico's JSON-lines serial protocol, so
-  nothing changes on Brian's side (`docs/host-pico.md`).
+  nothing changes on Brian's side (`docs/airbuzz-host.md`).
 - Host-B (the Wi-Fi gateway) is dropped: Brian's Pi already serves the
   tablet and TV, so a second network path adds a board and a failure
-  point for nothing. With no Wi-Fi on the Host, the shared-radio
+  point for nothing. With no Wi-Fi on AirBuzzHost, the shared-radio
   stall that motivated the split (below) cannot happen.
-- Arbitration stays on the Host: it timestamps every press on its own
+- Arbitration stays on AirBuzzHost: it timestamps every press on its own
   clock, ranks a 15 ms window, and sends presses earliest first.
   Brian's judge locks on the first line it reads, so it agrees.
-- `host_a` / `host_b` envs are kept in the repo (they still build)
-  but are superseded. `host_single` stays as a Wi-Fi bench hub.
+- The Host-A / Host-B / `host_single` code and the REST + WebSocket
+  API were removed from the repo the same day (in git history).
 
 ## Two-ESP production host vs one-ESP prototype host (superseded Dec 4, 2026)
 
@@ -92,7 +92,7 @@ Superseded by the decision above; kept for the reasoning.
   so the lock event could only ever list the winner.
 - Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
   ESP-NOW 1–3 ms, gate + timestamp + lock <1 ms). See
-  `docs/technical-brief.md` for the ladder and what is *not*
+  `docs/archive/technical-brief.md` for the ladder and what is *not*
   claimed (press-to-TV latency, which includes the gaming system's
   rendering pipeline and the TV itself).
 
@@ -103,9 +103,10 @@ Superseded by the decision above; kept for the reasoning.
   shows. There is no fixed "red means winner" in firmware. The Host
   is a boundary, not a game engine: it stores and distributes the
   gaming system's configuration.
-- Repo status: `POST /api/v1/config` currently takes `mac`, `name`,
-  `color`, `enabled`; the full per-state colour map from the brief
-  is the target model, not yet implemented in the API.
+- Repo status (Dec 4, 2026): arming and lockout come from Brian's
+  judge messages via AirBuzzHost (eligible vs `failedControllers`).
+  Per-state colours are not implemented; Brian's `BUZZ_ACCEPTED`
+  carries `teamColor`, a natural first source for the S3 RGB LED.
 
 ## Through-hole soldering only
 

@@ -1,6 +1,5 @@
 # Build every PlatformIO target on each push and PR. No hardware, no
-# secrets: lib/common/secrets.h is gitignored and config.h falls back
-# to placeholder values when it is missing.
+# secrets needed.
 name: build
 
 on:
@@ -16,14 +15,8 @@ jobs:
       matrix:
         env:
           - controller
-          - host_a
-          - host_b
-          - host_single
-          - host_pico
           - controller_s3
-          - host_a_s3
-          - host_b_s3
-          - host_single_s3
+          - airbuzz_host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

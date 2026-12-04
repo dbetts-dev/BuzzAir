@@ -58,9 +58,8 @@ struct HelloPacket {
 
 // Host -> Controllers, broadcast every ~500 ms on the host's ESP-NOW
 // channel. Lets controllers find the host's channel at boot without
-// a manual config change (see controller channel scan). The host's
-// channel is its Wi-Fi channel when it is a STA (host_single), or
-// ESPNOW_CHANNEL when it has no Wi-Fi (Host-A) or is in AP mode.
+// a manual config change (see controller channel scan). AirBuzzHost
+// has no Wi-Fi and always beacons on ESPNOW_CHANNEL.
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
@@ -70,7 +69,7 @@ struct BeaconPacket {
 } __attribute__((packed));
 inline constexpr int BEACON_PACKET_V1_LEN = 4;
 
-// Host is a Buzz Pico replacement (host_pico): controllers send EVERY
+// Host is a Buzz Pico replacement (AirBuzzHost): controllers send EVERY
 // press, in any state. The Pi's judge decides early / locked / clock
 // vote, exactly as with the wired Pico. Sent in every beacon, so a
 // controller that boots or misses a command converges within 500 ms.

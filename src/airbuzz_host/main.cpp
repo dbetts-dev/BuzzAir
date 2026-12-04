@@ -1,13 +1,13 @@
-// AirBuzz host_pico — drop-in replacement for Brian's Buzz Pico.
+// AirBuzzHost — drop-in replacement for Brian's Buzz Pico.
 // Plugs into the venue Pi over native USB (ttyACM*) and speaks the
 // Buzz Pico's USB-serial JSON-lines protocol exactly, so the Pi's
 // game server (server/src/shared/buzzer/inputs/hardwareInput.ts in
 // brianncunningham/game-show) needs no change. ESP-NOW only, no Wi-Fi.
 //
-// Up (host_pico -> Pi), same as pico/buzz_pico/main.py:
+// Up (AirBuzzHost -> Pi), same as pico/buzz_pico/main.py:
 //   {"controllerId":"N"}          one line per press, N = "1".."20"
 //   {"event":"CLOCK_EXPIRED"}     clock countdown ran out
-// Down (Pi -> host_pico): judge events {type, timestamp, payload} and
+// Down (Pi -> AirBuzzHost): judge events {type, timestamp, payload} and
 // flat LED commands {"event": ...}. Used here: WINDOW_STATE
 // (windowState, failedControllers), BUZZ_ACCEPTED (controllerId),
 // RESET, CLOCK_START / CLOCK_STOP, LED_EFFECT clock / other. Every
@@ -25,7 +25,7 @@
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
 // - The 320-LED strip is NOT driven here (open item, see
-//   docs/recommendations.md). The controllers' own LEDs mirror the
+//   docs/airbuzz-host.md). The controllers' own LEDs mirror the
 //   judge state instead (armed / winner / locked out / idle).
 //
 // Pi-side extension commands (ignored by Brian's code, for setup):
@@ -443,7 +443,7 @@ void setup() {
 
   JsonDocument doc;
   doc["airbuzz"] = "ready";
-  doc["role"] = "host_pico";
+  doc["role"] = "AirBuzzHost";
   doc["fw"] = AIRBUZZ_FW_VERSION;
   doc["channel"] = ESPNOW_CHANNEL;
   doc["window_ms"] = FAIRNESS_WINDOW_MS;
