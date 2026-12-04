@@ -38,7 +38,8 @@ game logic, it arbitrates presses and reports them.
   integrated 4054-type charger on the board. Charge via USB-C; a miniature
   slide switch in series with the red battery wire to B+ must be ON to
   charge. Power is visible via the RGB light pipe and a 2 mm hole over
-  the onboard power LED near USB-C.
+  the onboard power LED near USB-C. Roadmap: replace the switch with a
+  soft power latch (`roadmap.md`, R1).
 - Radio: ESP-NOW broadcast, private network, no Wi-Fi/internet for
   buzzers. Channel 6, set by AirBuzzHost's beacon — see `../README.md`.
 - Soldering: wires to through-holes / connectors only. No surface-mount

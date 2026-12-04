@@ -4,6 +4,7 @@
 > (or a fresh human) can take over from the repo alone, no conversation
 > history needed. Project docs: [AirBuzzHost ↔ Pi protocol](docs/airbuzz-host.md) ·
 > [recommendations](docs/recommendations.md) · [plan](docs/plan.md) ·
+> [roadmap](docs/roadmap.md) ·
 > [decisions](docs/decisions.md) ·
 > [concept of operations](docs/concept-of-operations.md) ·
 > [Brian integration](docs/brian-integration.md) ·
