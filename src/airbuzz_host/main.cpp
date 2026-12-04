@@ -32,7 +32,8 @@
 //   harmless there and readable on a laptop.
 // - The 320-LED strip is NOT driven here (open item, see
 //   docs/airbuzz-host.md). The controllers' own LEDs mirror the
-//   judge state instead (armed / winner / locked out / idle).
+//   judge state instead (armed / winner / locked out / idle), carried
+//   in the beacon so a controller that missed a change catches up.
 //
 // Pi-side extension commands (ignored by Brian's code, for setup):
 //   {"airbuzz":"labels"}                          list MAC -> label
@@ -122,6 +123,7 @@ struct CtrlStats {
   uint32_t tx_retries;
   uint32_t tx_drops;
   uint32_t tx_slow;
+  uint16_t round;  // last round the controller applied (from its HELLO)
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -275,6 +277,7 @@ static void handle_hello(const QueuedHello &h) {
   s.tx_retries = h.pkt.press_retries;
   s.tx_drops = h.pkt.press_drops;
   s.tx_slow = h.pkt.press_slow;
+  s.round = h.pkt.round_id;
 }
 
 // --- Fairness window ------------------------------------------------
@@ -729,6 +732,7 @@ static void send_status() {
   doc["fw"] = AIRBUZZ_FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
   doc["channel"] = channel;
+  doc["round"] = led_round;
   bool ready = true;
   uint8_t n = 0;
   JsonArray arr = doc["controllers"].to<JsonArray>();
@@ -761,6 +765,7 @@ static void send_status() {
     o["tx_retries"] = s.tx_retries;
     o["tx_drops"] = s.tx_drops;
     o["tx_slow"] = s.tx_slow;
+    o["round"] = s.round;
     o["hellos_lost"] = s.hellos_lost;
     o["reboots"] = s.reboots;
   }
@@ -769,35 +774,46 @@ static void send_status() {
 }
 
 // --- Controller LEDs: mirror judge state over ESP-NOW ----------------
-// Broadcasts are not acknowledged and one was lost on the bench, so
-// each command is sent CMD_REPEATS times, CMD_REPEAT_GAP_MS apart. All
-// commands are idempotent on the controller; LED-only in this mode.
-static constexpr uint8_t CMD_REPEATS = 3;
-static constexpr uint32_t CMD_REPEAT_GAP_MS = 20;
-static CommandPacket last_cmd{};
-static uint8_t cmd_repeats_left = 0;
-static uint32_t cmd_next_ms = 0;
+// The current state rides in every beacon (see BeaconPacket). On a
+// change, state_seq moves on and the beacon goes out at once, then
+// twice more 20 ms apart; after that every BEACON_INTERVAL_MS. A
+// controller that misses all three still converges on the next beacon.
+static constexpr uint8_t STATE_BURST = 3;
+static constexpr uint32_t STATE_BURST_GAP_MS = 20;
+static BeaconPacket beacon{};
+static uint8_t burst_left = 0;
+static uint32_t burst_next_ms = 0;
+static uint32_t last_beacon_ms = 0;
 
-static void broadcast_command(uint8_t cmd, const uint8_t (*macs)[6],
-                              uint8_t mac_count) {
-  CommandPacket pkt{};
-  pkt.type = PKT_COMMAND;
-  pkt.cmd = cmd;
-  pkt.round_id = led_round;
-  pkt.mac_count = mac_count > 8 ? 8 : mac_count;
-  for (uint8_t i = 0; i < pkt.mac_count; i++) memcpy(pkt.macs[i], macs[i], 6);
-  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
-  last_cmd = pkt;
-  cmd_repeats_left = CMD_REPEATS - 1;
-  cmd_next_ms = millis() + CMD_REPEAT_GAP_MS;
+static void send_beacon() {
+  beacon.type = PKT_BEACON;
+  beacon.channel = channel;
+  beacon.round_id = led_round;
+  beacon.flags = BEACON_FLAG_FORWARD_ALL;
+  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
+               sizeof(beacon));
+  last_beacon_ms = millis();
 }
 
-static void repeat_command() {
-  if (cmd_repeats_left == 0 || (int32_t)(millis() - cmd_next_ms) < 0) return;
-  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&last_cmd),
-               sizeof(last_cmd));
-  cmd_repeats_left--;
-  cmd_next_ms = millis() + CMD_REPEAT_GAP_MS;
+static void set_state(uint8_t cmd, const uint8_t (*macs)[6], uint8_t mac_count) {
+  beacon.state_seq++;
+  beacon.cmd = cmd;
+  beacon.mac_count = mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : mac_count;
+  memset(beacon.macs, 0, sizeof(beacon.macs));
+  for (uint8_t i = 0; i < beacon.mac_count; i++) memcpy(beacon.macs[i], macs[i], 6);
+  send_beacon();
+  burst_left = STATE_BURST - 1;
+  burst_next_ms = millis() + STATE_BURST_GAP_MS;
+}
+
+static void beacon_tick() {
+  if (burst_left && (int32_t)(millis() - burst_next_ms) >= 0) {
+    send_beacon();
+    burst_left--;
+    burst_next_ms = millis() + STATE_BURST_GAP_MS;
+  } else if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
+    send_beacon();
+  }
 }
 
 // ARMED: eligible controllers solid, failed ones slow-blink. The arm
@@ -805,26 +821,27 @@ static void repeat_command() {
 // press anyway, and this board drops failed ones itself.
 static void leds_armed() {
   led_round++;
-  uint8_t macs[8][6];
+  uint8_t macs[STATE_MAX_MACS][6];
   uint8_t n = 0;
   bool any_failed = false;
   for (uint8_t i = 0; i < MAX_LABELS; i++) {
     if (mac_is_zero(labels[i])) continue;
     if (failed[i]) { any_failed = true; continue; }
-    if (n < 8) memcpy(macs[n++], labels[i], 6);
+    memcpy(macs[n++], labels[i], 6);
   }
-  // No one failed (or too many to list): arm all.
-  if (!any_failed || n == 0) n = 0;
-  broadcast_command(CMD_ARM, macs, n);
+  // No one failed: arm all (mac_count 0 also covers controllers that
+  // get a label later in the round).
+  if (!any_failed) n = 0;
+  set_state(CMD_ARM, macs, n);
 }
 
 static void leds_winner(uint8_t label) {
   uint8_t mac[1][6];
   memcpy(mac[0], labels[label], 6);
-  broadcast_command(CMD_LOCK, mac, 1);
+  set_state(CMD_LOCK, mac, 1);
 }
 
-static void leds_idle() { broadcast_command(CMD_RESET, nullptr, 0); }
+static void leds_idle() { set_state(CMD_RESET, nullptr, 0); }
 
 // --- Clock countdown (the Pico reports CLOCK_EXPIRED) ----------------
 static bool clock_running = false;
@@ -1032,15 +1049,6 @@ static void handle_pi_line(const String &line) {
   }
 }
 
-static void send_beacon() {
-  BeaconPacket pkt{};
-  pkt.type = PKT_BEACON;
-  pkt.channel = channel;
-  pkt.round_id = led_round;
-  pkt.flags = BEACON_FLAG_FORWARD_ALL;
-  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
-}
-
 void setup() {
   Serial.begin(115200);
   // Never block the radio/fairness loop on USB: if the Pi is not
@@ -1053,6 +1061,9 @@ void setup() {
   channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
+  // Random start, so controllers see a host reboot as a state change.
+  beacon.state_seq = (uint16_t)esp_random();
+  beacon.cmd = CMD_RESET;
 
   WiFi.mode(WIFI_STA);
   // disconnect() only — NOT disconnect(true), which turns Wi-Fi off
@@ -1113,14 +1124,9 @@ void loop() {
     Serial.print("{\"event\":\"CLOCK_EXPIRED\"}\n");
   }
 
-  repeat_command();
   health_tick();
   test_tick();
 
-  static uint32_t last_beacon_ms = 0;
-  if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
-    last_beacon_ms = millis();
-    send_beacon();
-  }
+  beacon_tick();
   delay(1);
 }

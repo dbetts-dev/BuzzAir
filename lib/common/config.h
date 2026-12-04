@@ -18,7 +18,8 @@ inline constexpr uint8_t ESPNOW_CHANNEL = 6;
 inline constexpr uint32_t FAIRNESS_WINDOW_MS = AIRBUZZ_FAIRNESS_WINDOW_MS;
 inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // Host broadcasts a beacon this often on its ESP-NOW channel so
-// controllers can find it (see packet.h PKT_BEACON).
+// controllers can find it and follow the game state (packet.h
+// BeaconPacket).
 inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 // Controller re-scans for the host after this long without a beacon
 // (host moved channel, rebooted, or out of range).
@@ -26,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.5.0";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.0";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns

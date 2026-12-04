@@ -76,9 +76,9 @@ pick a quiet channel.
 
 | Env | Board | Role | Status |
 | --- | --- | --- | --- |
-| `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.5.0 |
+| `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.6.0 |
 | `controller_s3` | S3 SuperMini | production controller | compiles; boards in transit |
-| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.5.0 |
+| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.6.0 |
 
 CI builds all three on every PR (`.github/workflows/build.yml`).
 
@@ -142,9 +142,10 @@ marking.
   (needed for Brian's clock votes).
 - **Presses** go unicast to AirBuzzHost and are resent (up to 6
   attempts) until the radio acknowledges them.
-- **Commands to controllers** (ARM / LOCK / RESET / UNLOCK) are
-  broadcasts without acknowledgement, sent 3× 20 ms apart. They only
-  drive LEDs.
+- **Game state to controllers** (IDLE / ARMED + eligible list /
+  LOCKED + winner) rides in the beacon with a `state_seq`; on a change
+  it is sent 3× 20 ms apart, then every 500 ms. A controller that
+  missed it or rebooted catches up within 0.5 s. It only drives LEDs.
 - **Heartbeat and health.** Controllers send a HELLO every 5 s (uptime,
   channel, fw, battery, send counters). AirBuzzHost marks each one
   alive / stale (12 s) / offline (30 s) and answers
@@ -188,7 +189,7 @@ pio run -t upload -e airbuzz_host --upload-port COMy
 Open AirBuzzHost's port at 115200 (any serial terminal). At boot:
 
 ```json
-{"airbuzz":"ready","role":"AirBuzzHost","fw":"0.5.0","channel":6,"window_ms":15}
+{"airbuzz":"ready","role":"AirBuzzHost","fw":"0.6.0","channel":6,"window_ms":15}
 ```
 
 Each controller gets a label on its first HELLO or press

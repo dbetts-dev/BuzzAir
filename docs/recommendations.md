@@ -150,8 +150,8 @@ repeat each command 2–3 times.
 **Status (Dec 4, 2026):** AirBuzzHost repeats every command 3× and
 carries forward-all mode in the beacon. fw 0.5.0 made presses
 acknowledged and resent, and added health tracking and test mode
-(`radio-reliability.md`). Putting the full round state in the beacon
-is still open (radio phase 2).
+(`radio-reliability.md`). fw 0.6.0 put the full game state in the
+beacon — **done**.
 
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 

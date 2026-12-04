@@ -86,10 +86,12 @@ Superseded by the decision above; kept for the reasoning.
 - Presses go unicast to AirBuzzHost so the radio acknowledges them;
   the controller resends up to 6× and the host drops repeats by
   `boot_id` + `seq`. A lost press is now counted, not silent.
-- Commands stay broadcast (3×): they only drive LEDs; controllers send
-  every press and the host filters, so a lost command cannot change
-  the winner. Acks from 20 controllers per command were rejected as
-  too much traffic for LED state.
+- Host → controller state is broadcast, unacknowledged: it only drives
+  LEDs; controllers send every press and the host filters, so a lost
+  state cannot change the winner. Acks from 20 controllers per change
+  were rejected as too much traffic for LED state. Instead (fw 0.6.0)
+  the state rides in every beacon with a `state_seq`, so a missed
+  change self-corrects within 500 ms.
 - Bench measurement: on a channel shared with a strong home router,
   ~8 % of sends waited 6–77 ms inside the radio — time `age_us` cannot
   see, so a fairness error. On a quiet channel, 0.5 %. Hence the

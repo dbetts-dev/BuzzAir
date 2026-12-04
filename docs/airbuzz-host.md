@@ -30,8 +30,9 @@ capture below was taken with that build, fw 0.4.0.)
 - **Controller LEDs mirror the judge** (the Pico has no per-controller
   LEDs, so this is new): `WINDOW_STATE` ARMED → solid (failed
   controllers slow-blink), `BUZZ_ACCEPTED` → winner fast-blinks,
-  others dark; `RESET` / IDLE / WAITING → slow blink. Each command is
-  broadcast 3× 20 ms apart (one was lost on the bench without this).
+  others dark; `RESET` / IDLE / WAITING → slow blink. Since fw 0.6.0
+  the state rides in the beacon (3× on a change, then every 500 ms),
+  so a controller that missed it catches up (`radio-reliability.md`).
 - **Diagnostics** are JSON lines with an `"airbuzz"` key. Brian's
   parser ignores JSON that has neither `controllerId` nor `event`, so
   they are harmless on the Pi. Setup commands from the Pi side:
@@ -95,6 +96,4 @@ messages verbatim in his format. `<` = hub → Pi, `>` = Pi → hub.
 4. ESP-NOW reboot of the hub emits ROM boot text on USB; Brian's
    parser logs it as malformed and carries on (same as the Pico's
    plain-text banner).
-5. `CMD_ARM` lists at most 8 MACs: with more than 8 eligible
-   controllers in a lockout window, all are armed for the LED (the
-   hub still drops failed presses). Fine for LEDs, revisit for 20.
+5. ~~`CMD_ARM` lists at most 8 MACs~~ — fixed in fw 0.6.0 (20).
