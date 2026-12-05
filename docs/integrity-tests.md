@@ -34,9 +34,9 @@ channel (and moves it back).
 
 ```bash
 pip install pyserial
-python tools/integrity_suite.py COM13            # full, ~6 min
-python tools/integrity_suite.py COM13 --quick    # ~2 min
-python tools/integrity_suite.py COM13 --only e2e,order
+python tools/integrity_suite.py COM16            # full, ~6 min
+python tools/integrity_suite.py COM16 --quick    # ~2 min
+python tools/integrity_suite.py COM16 --only e2e,order
 ```
 
 Exit code 0 = everything passed. Writes
@@ -120,6 +120,36 @@ Reading it:
   player or the host can notice, and every controller pays it equally.
 - Below 0.5 ms the full order (2nd vs 3rd) is close to a coin toss
   (one radio frame's airtime); the winner is still right 82–98 %.
+
+### Dec 5 afternoon: new AirBuzzHost board, 4 controllers — 8 / 11
+
+[`test-reports/2026-12-05-integrity-1231.md`](test-reports/2026-12-05-integrity-1231.md).
+AirBuzzHost moved to board 14 (Seeed XIAO ESP32-C3, external
+antenna); board 24 became controller `"4"`. Same firmware, same
+bench, channel 1.
+
+| Test | Result |
+| --- | --- |
+| soak | **FAIL** — 115 of 12 000 lost (controller 1: 93, 2: 22, 3 and 4: 0) |
+| burst | **FAIL** — 43 of 4000 lost (4: 38, 2: 4, 1: 1) |
+| channel | **FAIL** — move took 16.6 s; on ch 11 one controller's 200 presses all lost |
+| e2e, lockout, order, state, clock, serial, stability | PASS — 4000 / 4000 lines, lockout exact, first press right 100 % at 2 ms, 98.5 % at 1 ms |
+
+What the counters say: every lost press is a controller `tx_drop`
+(gave up after all resends), and AirBuzzHost counted **1430 and 1265
+duplicates** from controllers 1 and 2 (board 24 as host: 1–9). So the
+presses *arrived*, but the radio acknowledgement from AirBuzzHost
+often did not get back, the controller resent, and after 6 tries gave
+up. Controller 3, nearest (−37 dBm), had 0 duplicates and 0 lost.
+Board 14 hears the controllers well (−37 to −62 dBm vs −70 to −79
+via board 24), so the weak direction is **AirBuzzHost → controller**:
+the XIAO's transmit path (antenna connector / placement / TX power)
+or an extra controller's airtime. Not yet separated — open item:
+swap the host back to board 24 with 4 controllers, and check board
+14's U.FL connection.
+
+(The 5 ms ordering row is skipped with 4 controllers: 3 × 5 ms
+exceeds the 15 ms fairness window.)
 
 ## What this does not prove (yet)
 

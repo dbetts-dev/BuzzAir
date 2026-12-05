@@ -4,14 +4,14 @@
 Sends one JSON line, prints every line AirBuzzHost sends back until
 --wait seconds pass (or a test finishes). Needs pyserial.
 
-  python tools/airbuzz_cli.py COM13 status
-  python tools/airbuzz_cli.py COM13 labels
-  python tools/airbuzz_cli.py COM13 survey          # Wi-Fi per channel
-  python tools/airbuzz_cli.py COM13 channel 11      # move AirBuzz to ch 11
-  python tools/airbuzz_cli.py COM13 soak --count 500 --interval-ms 40
-  python tools/airbuzz_cli.py COM13 tie --rounds 100 --spacing-us 1000
-  python tools/airbuzz_cli.py COM13 raw '{"airbuzz":"clear_stats"}'
-  python tools/airbuzz_cli.py COM13 listen --wait 60
+  python tools/airbuzz_cli.py COM16 status
+  python tools/airbuzz_cli.py COM16 labels
+  python tools/airbuzz_cli.py COM16 survey          # Wi-Fi per channel
+  python tools/airbuzz_cli.py COM16 channel 11      # move AirBuzz to ch 11
+  python tools/airbuzz_cli.py COM16 soak --count 500 --interval-ms 40
+  python tools/airbuzz_cli.py COM16 tie --rounds 100 --spacing-us 1000
+  python tools/airbuzz_cli.py COM16 raw '{"airbuzz":"clear_stats"}'
+  python tools/airbuzz_cli.py COM16 listen --wait 60
 
 The port is opened without toggling DTR/RTS, so AirBuzzHost is not
 reset. Lines that are not JSON (controller logs, boot ROM) are shown

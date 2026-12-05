@@ -1,0 +1,564 @@
+{
+ "started": "2026-12-05T12:31:48.579691",
+ "elapsed_s": 355.4202431999729,
+ "quick": false,
+ "meta": {
+  "host_fw": "0.6.1",
+  "channel": 1,
+  "host_uptime_s": 34,
+  "controllers": [
+   {
+    "id": "1",
+    "mac": "48:F6:EE:16:9F:4C",
+    "fw": "0.6.0",
+    "rssi": -48,
+    "channel": 1
+   },
+   {
+    "id": "2",
+    "mac": "30:ED:A0:5B:6B:78",
+    "fw": "0.6.0",
+    "rssi": -63,
+    "channel": 1
+   },
+   {
+    "id": "3",
+    "mac": "48:F6:EE:16:98:9C",
+    "fw": "0.6.0",
+    "rssi": -38,
+    "channel": 1
+   },
+   {
+    "id": "4",
+    "mac": "48:F6:EE:16:A0:88",
+    "fw": "0.6.1",
+    "rssi": -56,
+    "channel": 1
+   }
+  ],
+  "final_status": {
+   "airbuzz": "status",
+   "fw": "0.6.1",
+   "uptime_s": 389,
+   "channel": 1,
+   "round": 8,
+   "controllers": [
+    {
+     "id": "1",
+     "mac": "48:F6:EE:16:9F:4C",
+     "health": "alive",
+     "last_seen_ms": 763,
+     "rssi": -49,
+     "fw": "0.6.0",
+     "uptime_s": 8323,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6226,
+     "dups": 1430,
+     "lost": 94,
+     "retried": 0,
+     "tx_retries": 9,
+     "tx_drops": 94,
+     "tx_slow": 786,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0
+    },
+    {
+     "id": "2",
+     "mac": "30:ED:A0:5B:6B:78",
+     "health": "alive",
+     "last_seen_ms": 764,
+     "rssi": -57,
+     "fw": "0.6.0",
+     "uptime_s": 65425,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6294,
+     "dups": 1265,
+     "lost": 26,
+     "retried": 0,
+     "tx_retries": 1,
+     "tx_drops": 26,
+     "tx_slow": 855,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0
+    },
+    {
+     "id": "3",
+     "mac": "48:F6:EE:16:98:9C",
+     "health": "alive",
+     "last_seen_ms": 762,
+     "rssi": -37,
+     "fw": "0.6.0",
+     "uptime_s": 65451,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6320,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 129,
+     "round": 8,
+     "hellos_lost": 1,
+     "reboots": 0
+    },
+    {
+     "id": "4",
+     "mac": "48:F6:EE:16:A0:88",
+     "health": "alive",
+     "last_seen_ms": 4387,
+     "rssi": -60,
+     "fw": "0.6.1",
+     "uptime_s": 577,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6082,
+     "dups": 24,
+     "lost": 38,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 38,
+     "tx_slow": 462,
+     "round": 8,
+     "hellos_lost": 5,
+     "reboots": 0
+    }
+   ],
+   "ready": true
+  }
+ },
+ "results": [
+  {
+   "test": "preflight",
+   "pass": true,
+   "criteria": "ready, >= 2 controllers alive, all on the host's channel, host fw >= 0.6.1",
+   "stats": {
+    "alive": 4,
+    "labelled": 4,
+    "channel": 1,
+    "ready": true
+   },
+   "notes": ""
+  },
+  {
+   "test": "serial",
+   "pass": true,
+   "criteria": "12 bad lines + 10 port re-opens: no reset, replies every time",
+   "stats": {
+    "bad_lines": 12,
+    "reopens": 10,
+    "replies": 10,
+    "uptime_before_s": 34,
+    "uptime_after_s": 38,
+    "usb_round_trip_ms": {
+     "n": 50,
+     "min": 2.3513000342063606,
+     "p50": 2.7419999823905528,
+     "p95": 2.888625019113533,
+     "p99": 3.0570180021459232,
+     "max": 3.195099998265505,
+     "mean": 2.725304001942277
+    }
+   },
+   "notes": ""
+  },
+  {
+   "test": "soak",
+   "pass": false,
+   "criteria": "0 of 12000 presses lost",
+   "stats": {
+    "controllers": 4,
+    "per_controller": 3000,
+    "interval_ms": 10,
+    "sent": 12000,
+    "received": 11885,
+    "lost": 115,
+    "loss_upper95": 0.011490197153974731,
+    "retried": 0,
+    "max_attempt": 0,
+    "age_max_us": 281127,
+    "rssi_min": -77,
+    "raw": [
+     {
+      "id": "1",
+      "sent": 3000,
+      "received": 2907,
+      "lost": 93,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 7383,
+      "age_max_us": 281127,
+      "rssi_avg": -50,
+      "rssi_min": -58
+     },
+     {
+      "id": "2",
+      "sent": 3000,
+      "received": 2978,
+      "lost": 22,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 4134,
+      "age_max_us": 200008,
+      "rssi_avg": -54,
+      "rssi_min": -66
+     },
+     {
+      "id": "3",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 34,
+      "age_max_us": 9006,
+      "rssi_avg": -37,
+      "rssi_min": -41
+     },
+     {
+      "id": "4",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 214,
+      "age_max_us": 52009,
+      "rssi_avg": -62,
+      "rssi_min": -77
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "burst",
+   "pass": false,
+   "criteria": "0 of 4000 presses lost (every controller ~2 ms apart, all at once)",
+   "stats": {
+    "controllers": 4,
+    "per_controller": 1000,
+    "interval_ms": 2,
+    "sent": 4000,
+    "received": 3957,
+    "lost": 43,
+    "loss_upper95": 0.014448027351989684,
+    "retried": 0,
+    "max_attempt": 0,
+    "age_max_us": 63006,
+    "rssi_min": -68,
+    "raw": [
+     {
+      "id": "1",
+      "sent": 1000,
+      "received": 999,
+      "lost": 1,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 2166,
+      "age_max_us": 32028,
+      "rssi_avg": -49,
+      "rssi_min": -52
+     },
+     {
+      "id": "2",
+      "sent": 1000,
+      "received": 996,
+      "lost": 4,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 5133,
+      "age_max_us": 37023,
+      "rssi_avg": -55,
+      "rssi_min": -60
+     },
+     {
+      "id": "3",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 523,
+      "age_max_us": 10017,
+      "rssi_avg": -37,
+      "rssi_min": -41
+     },
+     {
+      "id": "4",
+      "sent": 1000,
+      "received": 962,
+      "lost": 38,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 13340,
+      "age_max_us": 63006,
+      "rssi_avg": -65,
+      "rssi_min": -68
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "e2e",
+   "pass": true,
+   "criteria": "every one of 4000 presses -> exactly one controllerId line, no strays",
+   "stats": {
+    "sent": 4000,
+    "controllerId_lines": 4000,
+    "per_controller": {
+     "1": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "2": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "3": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "4": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     }
+    },
+    "unexpected_ids": [],
+    "windows": 2074,
+    "multi_press_windows": 1383,
+    "latency_first_ms": {
+     "n": 2074,
+     "min": 14.575,
+     "p50": 15.373,
+     "p95": 16.542749999999998,
+     "p99": 17.747889999999998,
+     "max": 21.602,
+     "mean": 15.4778143683703
+    },
+    "latency_all_ms": {
+     "n": 4000,
+     "min": 0.08,
+     "p50": 14.909500000000001,
+     "p95": 15.858,
+     "p99": 17.418250000000004,
+     "max": 21.602,
+     "mean": 11.63993225
+    },
+    "missing_upper95": 0.00075
+   },
+   "notes": ""
+  },
+  {
+   "test": "lockout",
+   "pass": true,
+   "criteria": "locked 1: 0 lines, all 300 dropped; others all through; after RESET locked controller passes again",
+   "stats": {
+    "locked_id": "1",
+    "sent": {
+     "1": 300,
+     "2": 300,
+     "3": 300,
+     "4": 300
+    },
+    "lines": {
+     "2": 300,
+     "4": 300,
+     "3": 300
+    },
+    "dropped_failed": {
+     "1": 300
+    },
+    "locked_lines_after_reset": 20
+   },
+   "notes": ""
+  },
+  {
+   "test": "order",
+   "pass": true,
+   "criteria": "first press reported first in >= 99 % of rounds at >= 2 ms spacing",
+   "stats": {
+    "controllers": 4,
+    "rows": [
+     {
+      "spacing_us": 2000,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 200,
+      "first_rate": 1.0,
+      "first_ci95": [
+       0.9811539940816792,
+       1.0
+      ],
+      "order_correct": 199,
+      "order_rate": 0.995,
+      "order_ci95": [
+       0.9722256001302287,
+       0.9991168540106339
+      ],
+      "host_correct": 199,
+      "err_avg_us": 120,
+      "err_max_us": 3062,
+      "pico_first_rate": 0.46225,
+      "pico_order_rate": 0.13055
+     },
+     {
+      "spacing_us": 1000,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 197,
+      "first_rate": 0.985,
+      "first_ci95": [
+       0.9568335194437212,
+       0.9948858548155077
+      ],
+      "order_correct": 189,
+      "order_rate": 0.945,
+      "order_ci95": [
+       0.9042120755340645,
+       0.96901497919863
+      ],
+      "host_correct": 189,
+      "err_avg_us": 322,
+      "err_max_us": 4970,
+      "pico_first_rate": 0.35465,
+      "pico_order_rate": 0.0844
+     },
+     {
+      "spacing_us": 500,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 191,
+      "first_rate": 0.955,
+      "first_ci95": [
+       0.9167024063390321,
+       0.9761477282752958
+      ],
+      "order_correct": 87,
+      "order_rate": 0.435,
+      "order_ci95": [
+       0.368156071588974,
+       0.5042939091804078
+      ],
+      "host_correct": 87,
+      "err_avg_us": 1041,
+      "err_max_us": 11375,
+      "pico_first_rate": 0.3022,
+      "pico_order_rate": 0.06495
+     },
+     {
+      "spacing_us": 250,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 164,
+      "first_rate": 0.82,
+      "first_ci95": [
+       0.7608840628376158,
+       0.8670544933746589
+      ],
+      "order_correct": 27,
+      "order_rate": 0.135,
+      "order_ci95": [
+       0.09446507976920289,
+       0.18929250455117141
+      ],
+      "host_correct": 27,
+      "err_avg_us": 1493,
+      "err_max_us": 13337,
+      "pico_first_rate": 0.27445,
+      "pico_order_rate": 0.05285
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "state",
+   "pass": true,
+   "criteria": "every controller reports the host's round within 15 s (HELLO is every 5 s, so this bounds reporting, not the < 0.5 s beacon catch-up)",
+   "stats": {
+    "trials": 5,
+    "seconds": [
+     3.139619900030084,
+     4.174378100025933,
+     3.658236899995245,
+     4.174720500013791,
+     4.173646599985659
+    ],
+    "max_s": 4.174720500013791
+   },
+   "notes": ""
+  },
+  {
+   "test": "clock",
+   "pass": true,
+   "criteria": "10x CLOCK_START 2000 ms -> CLOCK_EXPIRED within +/- 20 ms (laptop-measured, incl. USB)",
+   "stats": {
+    "trials": 10,
+    "error_ms": {
+     "n": 10,
+     "min": 1.4118999824859202,
+     "p50": 2.476199995726347,
+     "p95": 3.026090012281202,
+     "p99": 3.0886580067453906,
+     "max": 3.104300005361438,
+     "mean": 2.337519999127835
+    },
+    "raw_ms": [
+     1.4118999824859202,
+     2.5121000362560153,
+     3.104300005361438,
+     1.884699973743409,
+     2.930500020738691,
+     2.0404999959282577,
+     2.526500029489398,
+     1.9754000240936875,
+     2.4402999551966786,
+     2.548999967984855
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "channel",
+   "pass": false,
+   "criteria": "ch 1 -> 11 -> 1: every controller back within 20 s (seen via HELLO, every 5 s), 0 lost on the new channel",
+   "stats": {
+    "from": 1,
+    "to": 11,
+    "move_s": 16.575459900021087,
+    "back_s": 11.920005300024059,
+    "soak_on_new_channel": {
+     "sent": 800,
+     "lost": 200
+    }
+   },
+   "notes": ""
+  },
+  {
+   "test": "stability",
+   "pass": true,
+   "criteria": "no AirBuzzHost or controller reboot during the run",
+   "stats": {
+    "host_uptime_s": 389,
+    "controller_reboots": 0,
+    "lost_total": 158,
+    "dups_total": 2719
+   },
+   "notes": ""
+  }
+ ]
+}

@@ -72,8 +72,8 @@ the 15 ms window can rank a press behind a later one.
 So at every venue: **survey, then pick the quietest channel.**
 
 ```
-python tools/airbuzz_cli.py COM13 survey       # APs per channel + recommendation
-python tools/airbuzz_cli.py COM13 channel 1    # stored on AirBuzzHost (NVS)
+python tools/airbuzz_cli.py COM16 survey       # APs per channel + recommendation
+python tools/airbuzz_cli.py COM16 channel 1    # stored on AirBuzzHost (NVS)
 ```
 
 The survey takes the radio off-air ~3 s — setup only. Controllers
@@ -107,9 +107,9 @@ read can be checked; `tools/integrity_suite.py` uses this
 (`integrity-tests.md`).
 
 ```
-python tools/airbuzz_cli.py COM13 soak --count 2000 --interval-ms 10
-python tools/airbuzz_cli.py COM13 tie --rounds 200 --spacing-us 1000
-python tools/airbuzz_cli.py COM13 stop
+python tools/airbuzz_cli.py COM16 soak --count 2000 --interval-ms 10
+python tools/airbuzz_cli.py COM16 tie --rounds 200 --spacing-us 1000
+python tools/airbuzz_cli.py COM16 stop
 ```
 
 ## Bench results, Dec 4, 2026 (fw 0.5.0, 3× C3, channel 1)
