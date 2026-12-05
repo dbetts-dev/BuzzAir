@@ -41,7 +41,10 @@ capture below was taken with that build, fw 0.4.0.)
 - **fw 0.5.0:** acknowledged presses, health (`status`, `health`
   lines), channel `survey` / `set_channel`, and test mode — see
   `radio-reliability.md`. During a test no `controllerId` lines are
-  sent.
+  sent — unless the test has `"e2e": true` (fw 0.6.1, bench only),
+  when the synthetic presses go through the real path for
+  `tools/integrity_suite.py`. The `window` diagnostic carries
+  `lat_us` (press → line written) per press.
 
 **Not done:** the 320-LED strip (GP20 on the Pico). Decide with Brian
 — see `docs/recommendations.md` rec. 1.

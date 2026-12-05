@@ -1,0 +1,138 @@
+# Integrity tests — AirBuzz as a replacement for the wired Buzz Pico
+
+The question: can AirBuzz (radio controllers + AirBuzzHost) replace
+Brian's wired Buzz Pico without the game ever getting a wrong or
+missing answer? `tools/integrity_suite.py` answers it with numbers,
+on the bench, without anyone pressing a button. Latest results:
+[`test-reports/`](test-reports/) (one Markdown report per run, raw
+JSON in `tests/results/`).
+
+## What "as good as wired" means
+
+The wired Buzz Pico (`pico/buzz_pico/main.py` in
+`brianncunningham/game-show` @ `0dc27d3`) is the baseline. What it
+does, read from its code:
+
+| | Wired Buzz Pico | AirBuzz |
+| --- | --- | --- |
+| Lost presses | none (a wire) — **AirBuzz must show 0** | radio: acknowledged + resent, counted if lost |
+| How a press is seen | polls all 20 buttons once per loop; `sleep_ms(10)` + LED work, so **≥ 10 ms per loop** | button interrupt, timestamped in µs |
+| Order of near-simultaneous presses | buttons down in the same poll are sent in **GPIO number order**, not press order | ranked by press time inside a 15 ms window |
+| Held button | resends every 50 ms while held (level-triggered, 50 ms debounce) | one press per button edge (20 ms debounce) |
+| Locked-out press / `BUZZ_REJECTED` | red strip flash with blocking sleeps: **~280 ms with no buttons read** | press dropped, nothing blocks |
+| Press → line to the Pi | 0–10 ms (+ loop work) | ~15–17 ms (the fairness window), measured below |
+
+So the bar is: **no lost or extra presses, correct lockout, correct
+clock, ordering at least as good as wired, and latency people cannot
+notice.**
+
+## Running it
+
+AirBuzzHost fw ≥ 0.6.1 on USB, every labelled controller powered and
+`alive`. Bench only: the suite floods the Pi path and moves the radio
+channel (and moves it back).
+
+```bash
+pip install pyserial
+python tools/integrity_suite.py COM13            # full, ~6 min
+python tools/integrity_suite.py COM13 --quick    # ~2 min
+python tools/integrity_suite.py COM13 --only e2e,order
+```
+
+Exit code 0 = everything passed. Writes
+`tests/results/integrity-<timestamp>.json` and
+`docs/test-reports/<date>-integrity[-quick].md`.
+
+How the laptop stands in for the Pi: it sends Brian's judge messages
+(`WINDOW_STATE`, `RESET`, `CLOCK_START`) verbatim and reads the
+`{"controllerId":"N"}` lines exactly as Brian's `hardwareInput.ts`
+would. For "e2e" tests AirBuzzHost (fw 0.6.1) lets the controllers'
+synthetic test presses through the **real** path — lockout check,
+fairness window, `controllerId` output — and adds `lat_us` (press →
+line written) to its `window` diagnostic. Real button presses are
+still not forwarded during a test.
+
+## The tests
+
+| Test | What it does | Pass |
+| --- | --- | --- |
+| `preflight` | `status`: who is alive, channel, fw | `ready`, ≥ 2 controllers alive, all on the host's channel |
+| `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no AirBuzzHost reset, a reply every time |
+| `soak` | every controller sends 3000 presses (10 ms mean, randomised so they collide) | **0 lost** |
+| `burst` | every controller sends 1000 presses ~2 ms apart, all at once | **0 lost** |
+| `e2e` | judge ARMED, every controller sends 1000 presses through the real path; count the `controllerId` lines | **every press → exactly one line**, no strays |
+| `lockout` | ARMED with controller 1 in `failedControllers`, 300 presses each, then `RESET` and 20 more | locked: 0 lines, every press dropped; others: all through; after RESET: all through |
+| `order` | 200 tie rounds at 5, 2, 1, 0.5, 0.25 ms spacing: AirBuzzHost broadcasts a shuffled order, controller *k* fires *k* × spacing later | at ≥ 2 ms, the Pi's **first line is the first press in ≥ 99 %** of rounds |
+| `state` | judge ARMED; poll `status` until every controller reports the new round | all within 15 s (HELLO every 5 s bounds the *reporting*; the beacon applies it in < 0.5 s) |
+| `clock` | 10× `CLOCK_START 2000` → `CLOCK_EXPIRED`, timed on the laptop | within ± 20 ms |
+| `channel` | move to another channel, wait for every controller, 200-press soak there, move back | each move ≤ 20 s, 0 lost |
+| `stability` | after everything | no AirBuzzHost or controller reboot |
+
+Statistics in the report: loss rates come with a **95 % upper
+bound** (rule of three when nothing was lost: 0 in *n* → < 3/*n*);
+ordering rates with a **95 % Wilson interval**; latency as
+min / p50 / p95 / p99 / max.
+
+### The wired column in `order`
+
+The suite also computes what the wired Pico would score on the same
+rounds, from a model of its loop (not a measurement — there is no
+Pico on this bench): buttons are read once every 10 ms at a random
+phase; presses read in the same poll go out in GPIO order; GPIOs are
+assigned at random. 10 ms is the best case — the real loop also
+pushes 320 LEDs and runs effects, so it is slower and the wired
+numbers would be lower.
+
+## Results
+
+Latest full run: [`test-reports/2026-12-05-integrity.md`](test-reports/2026-12-05-integrity.md)
+(3 C3 controllers, AirBuzzHost on channel 1, bench distance).
+
+**11 / 11 passed** (Dec 5, 2026, 5.8 min).
+
+| | AirBuzz, measured | Wired Buzz Pico |
+| --- | --- | --- |
+| Presses lost, radio | **0 of 12 000** (soak 9000 + burst 3000); 95 % upper bound 0.025 % | 0 (wire) |
+| Presses → `controllerId` lines, end to end | **3000 of 3000**, no extras | — |
+| Lockout | 300 / 300 locked presses dropped, 600 / 600 others through, all through again after `RESET` | drops locked presses, then ~280 ms blind (red flash) |
+| First line = first press, 5 ms apart | **100 %** (CI 98–100 %) | 74 % (model) |
+| … 2 ms apart | **100 %** (CI 98–100 %) | 50 % (model) |
+| … 1 ms apart | **99 %** (CI 96–100 %) | 42 % (model) |
+| … 0.5 ms apart | 98.5 % | 38 % (model) |
+| … 0.25 ms apart | 82.5 % | 36 % (model) |
+| Press → line written | p50 15.4 ms, p99 17.6 ms, max 20.2 ms | 0–10 ms + loop work |
+| `CLOCK_EXPIRED` vs 2000 ms | +1.8 to +2.9 ms (incl. USB) | — |
+| Channel move → every controller back | 9.3 s / 7.7 s (HELLO-limited), 0 lost after | — |
+| Bad serial input, 10 port re-opens | no reset, 10 / 10 replies, USB round trip 2.7 ms | — |
+| Reboots during the run | 0 | — |
+
+Reading it:
+
+- **Nothing was lost or invented.** 12 000 radio presses and 3000
+  end-to-end lines, all accounted for — the wired baseline.
+- **AirBuzz orders close presses far better than the wire.** The
+  Pico reads buttons once per ≥ 10 ms loop and sends whatever is down
+  in GPIO order, so below ~10 ms the lowest-numbered button wins about
+  as often as the first one. AirBuzz timestamps each press and gets
+  the winner right 99–100 % of the time down to 1 ms.
+- **The price is ~15 ms of latency** — the fairness window, by
+  design, and constant (p50 → p99 is 2 ms). It is far below what a
+  player or the host can notice, and every controller pays it equally.
+- Below 0.5 ms the full order (2nd vs 3rd) is close to a coin toss
+  (one radio frame's airtime); the winner is still right 82–98 %.
+
+## What this does not prove (yet)
+
+- **The button itself.** Test presses are made in firmware, so the
+  button interrupt and debounce are not exercised. They were checked
+  by hand (Dec 3–4); a jig (one switch wired to every controller, or
+  an MCU driving their pins) would close this.
+- **Range, housings, a crowded room.** Bench distance, one room, a
+  home router nearby. Run `soak` and `order` again at show distance,
+  in the housings, and at the venue during load-in.
+- **20 controllers.** 3 on the bench. The radio load per press does
+  not grow with the fleet, but collisions do — rerun with the S3
+  fleet.
+- **A real Pi.** The laptop plays the Pi; USB behaviour on Linux and
+  Brian's server reading the lines is still the open real-Pi test.
+- **Wired numbers are modelled**, not measured on a Pico.
