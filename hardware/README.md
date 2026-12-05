@@ -6,7 +6,7 @@ top-level `README.md`; this folder holds the source documents.
 
 | Folder | What |
 | --- | --- |
-| `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench prototype (boards 23–26) |
+| `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers (boards 23–26) |
 | `esp32-s3-supermini-hw747/` | ESP32-S3 SuperMini HW-747 — production controller board |
 | `common/` | Parts not tied to one board: LiPo, slide switch, light pipe, buttons, RJ45, housings |
 

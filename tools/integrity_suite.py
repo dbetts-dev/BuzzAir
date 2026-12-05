@@ -6,12 +6,13 @@ No button presses needed: controllers fire synthetic presses (test
 mode), and with "e2e" those presses go through the same lockout,
 fairness window and {"controllerId":"N"} output the Pi reads.
 
-  python tools/integrity_suite.py COM13               # full run (~6 min)
-  python tools/integrity_suite.py COM13 --quick       # smaller counts (~2 min)
-  python tools/integrity_suite.py COM13 --only soak,order
+  python tools/integrity_suite.py COM16               # full run (~6 min)
+  python tools/integrity_suite.py COM16 --quick       # smaller counts (~2 min)
+  python tools/integrity_suite.py COM16 --only soak,order
 
 Writes tests/results/<timestamp>.json and a Markdown report
-(docs/test-reports/<date>-integrity.md by default). Needs pyserial,
+(docs/test-reports/<date>-integrity.md by default; a later run
+the same day adds -HHMM). Needs pyserial,
 AirBuzzHost fw >= 0.6.1 and every labelled controller alive. Bench
 only: it moves the radio channel and floods the Pi path.
 
@@ -731,6 +732,8 @@ def main():
                    "meta": s.meta, "results": s.results}, f, indent=1)
     rpath = a.report or os.path.join(ROOT, "docs", "test-reports",
                                      f"{started:%Y-%m-%d}-integrity{'-quick' if a.quick else ''}.md")
+    if not a.report and os.path.exists(rpath):  # second run that day: keep the first
+        rpath = rpath[:-3] + f"-{started:%H%M}.md"
     os.makedirs(os.path.dirname(rpath), exist_ok=True)
     with open(rpath, "w", encoding="utf-8") as f:
         f.write(report_md(s, started, elapsed))

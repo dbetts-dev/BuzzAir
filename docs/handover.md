@@ -2,8 +2,9 @@
 
 Read this file cold and you can continue the work. No conversation
 history needed. The repo is the source of truth. Last refreshed
-Dec 5, 2026 (fw 0.6.0 on all boards: acked presses, health, test
-mode, channel select, game state in the beacon).
+Dec 5, 2026 (fw 0.6.x on all boards: acked presses, health, test
+mode, channel select, game state in the beacon; AirBuzzHost moved
+to board 14, a Seeed XIAO ESP32-C3 with external antenna).
 
 Read next, in this order:
 
@@ -50,8 +51,10 @@ and buttons the customer already owns (RJ45 cables today), plus
   ≥ 2 ms apart ranked correctly in all but 1 of ~400 rounds. **A busy
   Wi-Fi channel is the main fairness risk** — survey and pick a quiet
   channel at each venue.
-- Bench controllers and AirBuzzHost are ESP32-C3 SuperMini boards,
-  USB-powered, no battery.
+- Bench controllers are ESP32-C3 SuperMini boards, USB-powered, no
+  battery. AirBuzzHost is a Seeed XIAO ESP32-C3 with an external
+  (U.FL) antenna since Dec 5; same `airbuzz_host` build — the host
+  uses no GPIOs, only USB and the radio.
 - Production controller is the ESP32-S3 SuperMini. `controller_s3`
   compiles but has **never been flashed**. **1× DWEII 10-pack ordered
   Dec 4, 2026** ($35.99), in transit — details and listing photos in
@@ -68,10 +71,19 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.6.1 | AirBuzzHost | COM13 |
+| 14 (XIAO C3, ext. antenna) | `AC:27:6E:FA:B4:9C` | `airbuzz_host` 0.6.1 | AirBuzzHost | COM16 |
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"1"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"2"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.6.1 | `"4"` | COM13 |
+
+Board 24 was AirBuzzHost until Dec 5. Moving the host to a new board
+starts with empty NVS: it comes up on channel 6 and labels
+controllers in the order it hears them. Re-apply with `clear_labels`,
+`set_label` per MAC and `set_channel` (send `set_channel` on its own
+line after the others settle). Board 14 stayed in the ROM bootloader
+after `pio run -t upload` (RTS reset); `esptool --before no-reset
+--after watchdog-reset chip-id` or a replug starts it.
 
 Windows keeps each board's COM number (keyed by its MAC), whichever
 USB port or hub it is on. Labels and the channel live in AirBuzzHost's
@@ -80,8 +92,9 @@ is on channel 1** (set Dec 4 after a survey; the home router is on 6).
 0.5.0 changed the press/HELLO format (a 0.4.x controller shows
 `offline`); 0.6.0 changed the beacon. A 0.5.0 controller under a 0.6.0
 host still delivers presses, but its LED no longer follows the game
-(its `round` in `status` stays 0). All four boards are on 0.6.0;
-AirBuzzHost on 0.6.1 (test hooks only, no packet change).
+(its `round` in `status` stays 0). Controllers 1–3 are on 0.6.0,
+controller 4 and AirBuzzHost on 0.6.1 (test hooks only, no packet
+change).
 
 ## Repo layout
 
@@ -166,6 +179,7 @@ BOOT is bench-test only.
 | Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
 | Dec 4 | Game state in the beacon (`state_seq`, 3× burst on change), eligible list up to 20, `round` in `status` | 0.6.0 | board 26 reset mid-round recovered state; soak 6000/6000 |
 | Dec 5 | Integrity suite (`tools/integrity_suite.py`); AirBuzzHost e2e test hooks + `lat_us` | 0.6.1 (host) | full run, `docs/test-reports/2026-12-05-integrity.md` |
+| Dec 5 | AirBuzzHost moved to board 14 (XIAO C3, ext. antenna); board 24 → controller `"4"` | 0.6.1 | **8 / 11**: 158 lost, acks from host not reaching controllers 1/2 — open, see `docs/integrity-tests.md` |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in AirBuzzHost.

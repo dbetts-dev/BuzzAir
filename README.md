@@ -82,14 +82,15 @@ own retries add errors, so pick a quiet channel.
 | --- | --- | --- | --- |
 | `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.6.0 |
 | `controller_s3` | S3 SuperMini | production controller | compiles; boards in transit |
-| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.6.1 |
+| `airbuzz_host` | Seeed XIAO ESP32-C3 (ext. antenna) | AirBuzzHost | bench, fw 0.6.1 |
 
 CI builds all three on every PR (`.github/workflows/build.yml`).
 
 ## Hardware
 
-Bench prototype: 4× ESP32-C3 SuperMini HW-466AB (boards 23–26 —
-MACs and roles in `docs/handover.md`). Production controller:
+Bench prototype: 4× ESP32-C3 SuperMini HW-466AB as controllers
+(boards 23–26) and a Seeed XIAO ESP32-C3 with external antenna as
+AirBuzzHost (board 14) — MACs and roles in `docs/handover.md`. Production controller:
 ESP32-S3 SuperMini (DWEII 10-pack ordered Dec 4, 2026). Datasheets,
 pin facts and photos live in [`hardware/`](hardware/README.md).
 
@@ -232,18 +233,18 @@ Health, channel and tests — easiest with `tools/airbuzz_cli.py`
 board):
 
 ```bash
-python tools/airbuzz_cli.py COM13 status        # health + "ready"
-python tools/airbuzz_cli.py COM13 survey        # Wi-Fi per channel
-python tools/airbuzz_cli.py COM13 channel 1
-python tools/airbuzz_cli.py COM13 soak --count 2000 --interval-ms 10
-python tools/airbuzz_cli.py COM13 tie --rounds 200 --spacing-us 1000
+python tools/airbuzz_cli.py COM16 status        # health + "ready"
+python tools/airbuzz_cli.py COM16 survey        # Wi-Fi per channel
+python tools/airbuzz_cli.py COM16 channel 1
+python tools/airbuzz_cli.py COM16 soak --count 2000 --interval-ms 10
+python tools/airbuzz_cli.py COM16 tie --rounds 200 --spacing-us 1000
 ```
 
 While a test runs, AirBuzzHost sends nothing to the Pi.
 
 **Integrity suite** — proves AirBuzz against the wired Buzz Pico
 (delivery, end-to-end lines, lockout, ordering, clock, channel move)
-and writes a report: `python tools/integrity_suite.py COM13`. See
+and writes a report: `python tools/integrity_suite.py COM16`. See
 [docs/integrity-tests.md](docs/integrity-tests.md).
 
 ### On Brian's Pi
