@@ -22,11 +22,14 @@ The game system owns game logic. AirBuzzHost never decides game logic
 ## Architecture
 
 ```
-[Controller 1] --ESP-NOW ch 6--\
-[Controller 2] --ESP-NOW ch 6---> [AirBuzzHost] --USB serial--> [Brian's Pi] <--> tablet / TV app
-[Controller N] --ESP-NOW ch 6--/   one ESP,       JSON lines     game-show server
-                                   no Wi-Fi                      (unchanged)
+[Controller 1] --ESP-NOW--\
+[Controller 2] --ESP-NOW---> [AirBuzzHost] --USB serial--> [Brian's Pi] <--> tablet / TV app
+[Controller N] --ESP-NOW--/   one ESP,       JSON lines     game-show server
+                              no Wi-Fi                      (unchanged)
 ```
+
+ESP-NOW channel: chosen per venue with a survey (default 6; the
+bench runs on 1).
 
 AirBuzzHost (firmware env **`airbuzz_host`**) plugs into the venue Pi's
 USB in place of Brian's Buzz Pico and speaks the Pico's serial
@@ -68,9 +71,9 @@ every press in the window is sent to the Pi earliest first. Brian's
 judge accepts the first line it reads, so it agrees with AirBuzzHost's
 ranking. Each press is one button edge (debounced 20 ms), so holding
 a button down never sends repeats. Measured (test mode, Dec 4):
-presses ≥ 2 ms apart always rank correctly, ~1 ms apart ~99 %; on a
-channel shared with busy Wi-Fi the radio's own retries add errors, so
-pick a quiet channel.
+presses ≥ 2 ms apart ranked correctly in all but 1 of ~400 rounds,
+~1 ms apart ~99 %; on a channel shared with busy Wi-Fi the radio's
+own retries add errors, so pick a quiet channel.
 
 ### Firmware targets
 
@@ -248,7 +251,8 @@ enumerates as). Not yet tested on a real Pi.
 1. Flash and test on the bench first.
 2. Button: 2 wires, existing button contacts → GPIO4 + GND.
 3. Battery: red wire → slide switch → B+ pad, black → B-. Switch ON to
-   charge via USB-C.
+   charge via USB-C. (Roadmap R1 replaces the switch with a soft power
+   latch — `docs/roadmap.md`.)
 4. Light pipe over the RGB LED (S3, GPIO48).
 5. Through-hole soldering only (wires to holes). No SMD components
    soldered to a PCB.

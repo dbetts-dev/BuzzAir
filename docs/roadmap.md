@@ -113,7 +113,8 @@ charger output goes?). B-1 depends on this.
     the operator to trigger it).
 - USB/dock present: stay on (charging), LED shows charge state.
 - Fast reconnect: cache the ESP-NOW channel so a powered-on controller
-  rejoins in well under a second instead of the ~4 s scan.
+  rejoins in well under a second instead of scanning channels
+  (~0.6 s per channel, up to ~8 s).
 - The press that powers a controller on is not counted as a buzz.
 - Behind a `config.h` flag per env, so C3 bench builds and switch-
   equipped units keep working.
