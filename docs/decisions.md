@@ -10,7 +10,9 @@ unless noted. Where a decision was later superseded, that is stated.
   (TP4054, B+/B- pads) and an onboard RGB LED (WS2812, GPIO48) — the
   two things the controller needs that no other cheap SuperMini has.
 - ACEIRMC 10-pack, $35.98/10 on Walmart = $3.60/board; 20 boards
-  (16 controllers + 2 host ESPs + 2 spares) from 2 packs.
+  (16 controllers + 2 host ESPs + 2 spares) from 2 packs. Update
+  Dec 4: a DWEII 10-pack (same board, $35.99) was ordered instead;
+  AirBuzzHost is one C3, so 20 S3s = 16 controllers + 4 spares.
 - S3 is the thirstiest ESP32 (RX ~88–91 mA vs C3 ~84–87 mA, modem-sleep
   27.6 mA vs 16 mA, light-sleep 240 µA vs 130 µA). Current draw /
   lifetime was explicitly made secondary to cost (Dave, Dec 2).
@@ -97,8 +99,9 @@ Superseded by the decision above; kept for the reasoning.
   see, so a fairness error. On a quiet channel, 0.5 %. Hence the
   channel survey + `set_channel` at every venue, instead of a fixed
   channel 6.
-- Resolution measured with test mode: ≥ 2 ms apart always correct,
-  ~1 ms ~99 %, < 0.5 ms close to random (one frame's airtime).
+- Resolution measured with test mode: ≥ 2 ms apart correct in all
+  but 1 of ~400 rounds, ~1 ms ~99 %, < 0.5 ms close to random (one
+  frame's airtime).
   Accepted for people; faster PHY rate is the lever if ever needed.
 
 ## 15 ms fairness window
@@ -110,6 +113,11 @@ Superseded by the decision above; kept for the reasoning.
   the window closes. This was a Dec 3 bug fix: the original code
   locked on the first press and then rejected every later press,
   so the lock event could only ever list the winner.
+- Repo status (Dec 4, 2026): the per-round setting and the
+  `COLLECTING` / lock logic belonged to the removed Wi-Fi hubs. On
+  AirBuzzHost the window is a build-time 15 ms
+  (`AIRBUZZ_FAIRNESS_WINDOW_MS`); it orders the presses it sends to
+  the Pi, and Brian's judge locks on the first.
 - Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
   ESP-NOW 1–3 ms, gate + timestamp + lock <1 ms). See
   `docs/archive/technical-brief.md` for the ladder and what is *not*

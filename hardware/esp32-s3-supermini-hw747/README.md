@@ -23,9 +23,9 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 
 - Chip marking `ESP32-S3 FH4R2`.
 - Back silkscreen `Super Mini / ESP32-S3` — **no `HW-747` marking
-  visible** in the photo. The `HW-747 V0.0.2` check in the arrival
-  checklist may not apply; record what the real board says and rename
-  this folder if it is a different variant.
+  visible** in the photo. Record what the real board says (arrival
+  checklist, top-level `README.md`) and rename this folder if it is a
+  different variant.
 - B+ / B- pads on the back by the USB-C connector.
 - Small SOT-23 part marked `LTH7` near the RESET button — the usual
   marking for a 4054-type single-cell LiPo charger, consistent with
@@ -51,7 +51,6 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | BOOT button | GPIO0 — press after boot only |
 | LED | WS2812 RGB, GPIO48 (if red/green are swapped, it is GRB not RGB) |
 | Customer button | GPIO4 + GND |
-| Host UART RX (split hub) | GPIO11 (GPIO19/20 are native USB) |
 | Battery | B+/B- pads, TP4054 LiPo charger on board |
 | Battery sense | **unknown** — no reliable schematic; measure the BAT node, do not guess a pin |
 | Antenna | ceramic chip antenna |

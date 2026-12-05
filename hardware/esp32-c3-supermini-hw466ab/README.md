@@ -1,8 +1,8 @@
 # ESP32-C3 SuperMini HW-466AB (bench prototype)
 
-Role: bench prototype for controllers and the hub. Boards 23, 24, 25
-(MACs in `docs/handover.md`), from a 4-pack, 1 spare. USB-powered,
-no battery.
+Role: bench prototype for controllers and AirBuzzHost. Boards 23–26
+(MACs in `docs/handover.md`), the whole 4-pack: 3 controllers + 1
+AirBuzzHost. USB-powered, no battery.
 
 ## Known facts (verified on our boards unless noted)
 
@@ -14,7 +14,6 @@ no battery.
 | BOOT button | GPIO9, active-low, strapping pin — press after boot only |
 | LED | blue, GPIO8, active-low (no RGB) |
 | Customer button | GPIO4 + GND |
-| Host UART RX (split hub) | GPIO20 |
 | Power | USB-C 5 V only; no battery pads, no charger |
 | Antenna | ceramic chip antenna |
 

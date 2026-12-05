@@ -1,4 +1,4 @@
-# AirBuzzHost — drop-in Buzz Pico for Brian's Pi (fw 0.4.x, Dec 4, 2026)
+# AirBuzzHost — drop-in Buzz Pico for Brian's Pi (fw 0.4–0.6, Dec 2026)
 
 AirBuzzHost replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
@@ -19,8 +19,8 @@ capture below was taken with that build, fw 0.4.0.)
   it reads, so it agrees with AirBuzz's ranking.
 - **Every press is forwarded**, in any judge state (early buzzes,
   presses while LOCKED = clock votes). The hub sets
-  `BEACON_FLAG_FORWARD_ALL` in its 500 ms beacon; fw 0.4.0 controllers
-  then send every press. A controller that reboots picks this up from
+  `BEACON_FLAG_FORWARD_ALL` in its 500 ms beacon; controllers
+  (fw 0.4.0 and later) then send every press. A controller that reboots picks this up from
   the next beacon.
 - **Lockout:** presses from `failedControllers` (latest `WINDOW_STATE`)
   are dropped, like the Pico. `RESET` clears the list.
@@ -93,7 +93,7 @@ messages verbatim in his format. `<` = hub → Pi, `>` = Pi → hub.
 2. The 320-LED strip plan, with Brian.
 3. Label setup UX: today labels are first-come. For a show, set them
    with `set_label` and print the number on each housing.
-4. ESP-NOW reboot of the hub emits ROM boot text on USB; Brian's
+4. A reboot of the hub emits ROM boot text on USB; Brian's
    parser logs it as malformed and carries on (same as the Pico's
    plain-text banner).
 5. ~~`CMD_ARM` lists at most 8 MACs~~ — fixed in fw 0.6.0 (20).

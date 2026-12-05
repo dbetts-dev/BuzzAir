@@ -147,11 +147,11 @@ that reboots mid-round also comes back IDLE. Put the current state
 500 ms beacon and have controllers converge on it; optionally also
 repeat each command 2–3 times.
 
-**Status (Dec 4, 2026):** AirBuzzHost repeats every command 3× and
-carries forward-all mode in the beacon. fw 0.5.0 made presses
-acknowledged and resent, and added health tracking and test mode
-(`radio-reliability.md`). fw 0.6.0 put the full game state in the
-beacon — **done**.
+**Status: done.** fw 0.4.0 repeated every command 3× and carried
+forward-all mode in the beacon. fw 0.5.0 made presses acknowledged
+and resent, and added health tracking and test mode. fw 0.6.0
+replaced the command packets with the full game state in the beacon
+(`radio-reliability.md`).
 
 ### 4. Fix the fairness ranking — it compares unsynchronised clocks (critical)
 

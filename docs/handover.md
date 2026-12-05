@@ -2,8 +2,8 @@
 
 Read this file cold and you can continue the work. No conversation
 history needed. The repo is the source of truth. Last refreshed
-Dec 4, 2026 (fw 0.6.0: acked presses, health, test mode, channel
-select, game state in the beacon).
+Dec 5, 2026 (fw 0.6.0 on all boards: acked presses, health, test
+mode, channel select, game state in the beacon).
 
 Read next, in this order:
 
@@ -32,7 +32,7 @@ and buttons the customer already owns (RJ45 cables today), plus
   logic — it timestamps, ranks and reports presses.
 - Pitch: "Keep your buzzers. Cut the cable." / "Prove the winner."
 
-## Current state (Dec 4, 2026)
+## Current state (Dec 5, 2026)
 
 - **AirBuzzHost** (env `airbuzz_host`, one ESP, no Wi-Fi) plugs into
   Brian's venue Pi over USB in place of his Buzz Pico and speaks the
@@ -45,8 +45,9 @@ and buttons the customer already owns (RJ45 cables today), plus
   `tools/airbuzz_cli.py`. fw 0.6.0: the game state rides in the
   beacon, so a controller that missed a change or rebooted mid-round
   catches up within 0.5 s. Measured: 0 lost in 6000 presses; presses
-  ≥ 2 ms apart always rank correctly. **A busy Wi-Fi channel is the
-  main fairness risk** — survey and pick a quiet channel at each venue.
+  ≥ 2 ms apart ranked correctly in all but 1 of ~400 rounds. **A busy
+  Wi-Fi channel is the main fairness risk** — survey and pick a quiet
+  channel at each venue.
 - Bench controllers and AirBuzzHost are ESP32-C3 SuperMini boards,
   USB-powered, no battery.
 - Production controller is the ESP32-S3 SuperMini. `controller_s3`
@@ -66,8 +67,8 @@ and buttons the customer already owns (RJ45 cables today), plus
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
 | 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.6.0 | AirBuzzHost | COM13 |
-| 25 | `48:F6:EE:16:9F:4C` | `controller` **0.5.0 — reflash** | `"1"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` **0.5.0 — reflash** | `"2"` | COM12 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"1"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"2"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
 
 Windows keeps each board's COM number (keyed by its MAC), whichever
@@ -77,8 +78,7 @@ is on channel 1** (set Dec 4 after a survey; the home router is on 6).
 0.5.0 changed the press/HELLO format (a 0.4.x controller shows
 `offline`); 0.6.0 changed the beacon. A 0.5.0 controller under a 0.6.0
 host still delivers presses, but its LED no longer follows the game
-(its `round` in `status` stays 0). Reflash 23 and 25 when they are on
-USB.
+(its `round` in `status` stays 0). All four boards are on 0.6.0.
 
 ## Repo layout
 
@@ -125,8 +125,8 @@ BOOT is bench-test only.
 ## Toolchain, build, flash, monitor
 
 - PlatformIO, espressif32 platform, Arduino core 4.0. Dave's machine:
-  Windows 11, VS Code + PlatformIO IDE; `pio` is under
-  `~/.platformio/penv/Scripts/`.
+  Windows 11, VS Code + PlatformIO IDE; `pio` is on `PATH` (Python
+  install's `Scripts/`, not `~/.platformio/penv`).
 - Build: `pio run -e <env>`. No secrets file is needed.
 - Flash: `pio run -t upload -e <env> --upload-port COMn`. Same binary
   for every controller — identity is the MAC.
@@ -207,8 +207,9 @@ Details and captures: `docs/recommendations.md`, `docs/airbuzz-host.md`.
 
 1. Test AirBuzzHost on a real Pi with Brian's server (list above).
 2. Agree the LED-strip plan and label setup with Brian.
-3. Reflash 23 and 25 to 0.6.0. Range / through-housing tests.
-4. Venue setup steps: survey → set_channel → status `ready`.
+3. Range / through-housing tests.
+4. Try the venue setup steps (survey → set_channel → status
+   `ready`, `concept-of-operations.md` phase 2) at a real venue.
 5. S3 (10 boards in transit): run the arrival checklist, flash
    `controller_s3`, check the `BAT` pad, implement
    `read_battery_mv()`, runtime test.

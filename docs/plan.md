@@ -40,8 +40,11 @@ game logic, it arbitrates presses and reports them.
   charge. Power is visible via the RGB light pipe and a 2 mm hole over
   the onboard power LED near USB-C. Roadmap: replace the switch with a
   soft power latch (`roadmap.md`, R1).
-- Radio: ESP-NOW broadcast, private network, no Wi-Fi/internet for
-  buzzers. Channel 6, set by AirBuzzHost's beacon — see `../README.md`.
+- Radio: ESP-NOW, private network, no Wi-Fi/internet for buzzers.
+  Presses go unicast and are acknowledged and resent; game state rides
+  in AirBuzzHost's beacon. Channel chosen per venue with a survey
+  (default 6); controllers follow the beacon — see `../README.md` and
+  `radio-reliability.md`.
 - Soldering: wires to through-holes / connectors only. No surface-mount
   components soldered to a PCB.
 
@@ -81,8 +84,9 @@ game logic, it arbitrates presses and reports them.
   mirrors it onto the controller LEDs.
 - Edge cases: early presses go to Brian's judge, which applies its own
   early-buzz rule; one press per button edge, so a held button never
-  repeats; contact bounce debounced (20 ms); a controller dropping out mid-round doesn't stop the round
-  for the rest (health tracking on AirBuzzHost is an open item).
+  repeats; contact bounce debounced (20 ms); a controller dropping out
+  mid-round doesn't stop the round for the rest, and AirBuzzHost
+  reports it stale / offline (fw 0.5.0).
 
 ## Configuration model
 
@@ -94,8 +98,8 @@ item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
 
 ## Prototype (on hand, Dec 2026)
 
-3 of Dave's 4 ESP32-C3 SuperMini HW-466AB boards (ESP32-C3FH4, USB-C,
-BOOT/RST, Amazon X004CWS5ZP), 1 spare. USB-powered, no battery.
-2 controllers + 1 AirBuzzHost, BOOT GPIO9, blue LED GPIO8 blink
+All 4 of Dave's ESP32-C3 SuperMini HW-466AB boards (ESP32-C3FH4,
+USB-C, BOOT/RST, Amazon X004CWS5ZP). USB-powered, no battery.
+3 controllers + 1 AirBuzzHost, BOOT GPIO9, blue LED GPIO8 blink
 patterns (no RGB on C3). Same packets as the S3 production controller
 — a board change, not a rewrite.
