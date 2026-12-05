@@ -5,6 +5,7 @@
 > history needed. Project docs: [AirBuzzHost ↔ Pi protocol](docs/airbuzz-host.md) ·
 > [recommendations](docs/recommendations.md) · [plan](docs/plan.md) ·
 > [roadmap](docs/roadmap.md) · [radio reliability](docs/radio-reliability.md) ·
+> [integrity tests](docs/integrity-tests.md) ·
 > [decisions](docs/decisions.md) ·
 > [concept of operations](docs/concept-of-operations.md) ·
 > [Brian integration](docs/brian-integration.md) ·
@@ -81,7 +82,7 @@ own retries add errors, so pick a quiet channel.
 | --- | --- | --- | --- |
 | `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.6.0 |
 | `controller_s3` | S3 SuperMini | production controller | compiles; boards in transit |
-| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.6.0 |
+| `airbuzz_host` | C3 SuperMini HW-466AB | AirBuzzHost | bench, fw 0.6.1 |
 
 CI builds all three on every PR (`.github/workflows/build.yml`).
 
@@ -239,6 +240,11 @@ python tools/airbuzz_cli.py COM13 tie --rounds 200 --spacing-us 1000
 ```
 
 While a test runs, AirBuzzHost sends nothing to the Pi.
+
+**Integrity suite** — proves AirBuzz against the wired Buzz Pico
+(delivery, end-to-end lines, lockout, ordering, clock, channel move)
+and writes a report: `python tools/integrity_suite.py COM13`. See
+[docs/integrity-tests.md](docs/integrity-tests.md).
 
 ### On Brian's Pi
 

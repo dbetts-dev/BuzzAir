@@ -101,6 +101,11 @@ to the Pi (no `controllerId` lines). Only alive controllers take part.
   `spacing_us`. "incomplete" = a controller missed the (unacked)
   start frame — a test artefact, not a lost press.
 
+With `"e2e": true` (fw 0.6.1) the synthetic presses also go through
+the real lockout / window / `controllerId` path, so what the Pi would
+read can be checked; `tools/integrity_suite.py` uses this
+(`integrity-tests.md`).
+
 ```
 python tools/airbuzz_cli.py COM13 soak --count 2000 --interval-ms 10
 python tools/airbuzz_cli.py COM13 tie --rounds 200 --spacing-us 1000

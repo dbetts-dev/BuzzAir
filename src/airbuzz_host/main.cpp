@@ -52,6 +52,12 @@
 //   {"airbuzz":"test","mode":"stop"}
 // While a test runs, NO controllerId lines are sent (the Pi sees
 // nothing); results come as {"airbuzz":"test_result",...}.
+// Add "e2e":true to soak or tie and the synthetic presses ALSO go
+// through the real path (lockout, fairness window, controllerId
+// lines), so the laptop can check what the Pi would see; tie rounds
+// then print {"airbuzz":"tie_fire","round":N,"order":["2","1",...]}
+// first. Real button presses are still not forwarded during a test.
+// Bench only (tools/integrity_suite.py) — never on show day.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -314,6 +320,7 @@ static void add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us) {
 }
 
 static void close_window() {
+  const uint32_t now_us = micros();
   // Presses first, earliest first: this is what the Pi's judge reads.
   for (uint8_t i = 0; i < win_count; i++) {
     Serial.printf("{\"controllerId\":\"%u\"}\n", win[i].label + 1);
@@ -327,6 +334,8 @@ static void close_window() {
     o["id"] = String(win[i].label + 1);
     o["delta_us"] = (int32_t)(win[i].press_us - win[0].press_us);
     o["age_us"] = win[i].age_us;
+    // Press (host clock) -> line written: radio + window + queueing.
+    o["lat_us"] = now_us - win[i].press_us;
   }
   send_line(doc);
   win_count = 0;
@@ -337,6 +346,7 @@ static void close_window() {
 static const uint8_t bcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static uint8_t test_mode = TEST_STOP;
 static uint16_t test_id = 0;
+static bool test_e2e = false;  // test presses also go to the Pi path
 
 // SOAK: per-label counts for the running test id.
 struct SoakStats {
@@ -481,6 +491,8 @@ static void test_start(JsonDocument &in) {
   ack["test_id"] = test_id;
   ack["mode"] = mode;
   ack["controllers"] = n_alive;
+  test_e2e = in["e2e"] | false;
+  ack["e2e"] = test_e2e;
 
   if (strcmp(mode, "soak") == 0) {
     soak_count = in["count"] | 500;
@@ -641,6 +653,14 @@ static void test_tick() {
     tie_waiting = true;
     // All presses plus retries (6 attempts, a few ms each).
     tie_deadline_ms = millis() + (tie_n * tie_spacing_us) / 1000 + 200;
+    if (test_e2e) {
+      JsonDocument doc;
+      doc["airbuzz"] = "tie_fire";
+      doc["round"] = tie_round;
+      JsonArray ord = doc["order"].to<JsonArray>();
+      for (uint8_t i = 0; i < tie_n; i++) ord.add(String(tie_order[i] + 1));
+      send_line(doc);
+    }
     esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
   }
 }
@@ -677,9 +697,10 @@ static void handle_press(const QueuedPress &q) {
   if (q.flags & PRESS_FLAG_TEST) {
     soak_press((uint8_t)label, q);
     tie_press((uint8_t)label, q);
-    return;
+    if (!test_e2e || test_mode == TEST_STOP) return;
+  } else if (test_mode != TEST_STOP) {
+    return;  // real presses are not forwarded during tests
   }
-  if (test_mode != TEST_STOP) return;  // the Pi gets nothing during tests
 
   if (failed[label]) {
     // Same as the Pico: a locked-out controller's press is not sent.

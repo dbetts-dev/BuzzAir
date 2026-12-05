@@ -11,6 +11,8 @@ Read next, in this order:
    capture, bench results, open items.
 2. `docs/radio-reliability.md` — how presses are delivered, health,
    channel survey, test mode, measured results.
+   `docs/integrity-tests.md` — the suite that proves AirBuzz against
+   the wired Buzz Pico, and its latest results.
 3. `docs/recommendations.md` — Dec 3–4 bench findings and the
    prioritised work list.
 4. `README.md` — architecture, targets, hardware, getting started.
@@ -66,7 +68,7 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.6.0 | AirBuzzHost | COM13 |
+| 24 | `48:F6:EE:16:A0:88` | `airbuzz_host` 0.6.1 | AirBuzzHost | COM13 |
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"1"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"2"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
@@ -78,7 +80,8 @@ is on channel 1** (set Dec 4 after a survey; the home router is on 6).
 0.5.0 changed the press/HELLO format (a 0.4.x controller shows
 `offline`); 0.6.0 changed the beacon. A 0.5.0 controller under a 0.6.0
 host still delivers presses, but its LED no longer follows the game
-(its `round` in `status` stays 0). All four boards are on 0.6.0.
+(its `round` in `status` stays 0). All four boards are on 0.6.0;
+AirBuzzHost on 0.6.1 (test hooks only, no packet change).
 
 ## Repo layout
 
@@ -91,6 +94,8 @@ airbuzz/
     airbuzz-host.md           # AirBuzzHost <-> Pi protocol, capture, results
     recommendations.md        # bench results + prioritised next work
     radio-reliability.md      # delivery, health, channel, test mode, results
+    integrity-tests.md        # the integrity suite vs the wired Pico
+    test-reports/             # one generated report per suite run
     roadmap.md                # decided-direction items (R1: no power switch)
     brian-integration.md      # review of Brian's system (Dec 3)
     plan.md                   # product plan (Rev 2, updated)
@@ -107,6 +112,8 @@ airbuzz/
   src/controller/main.cpp     # buzzer core
   src/airbuzz_host/main.cpp   # AirBuzzHost (USB serial to Brian's Pi)
   tools/airbuzz_cli.py        # laptop CLI: status, survey, channel, soak, tie
+  tools/integrity_suite.py    # integrity suite (report + JSON)
+  tests/results/              # raw JSON from suite runs
 ```
 
 ## Targets
@@ -158,6 +165,7 @@ BOOT is bench-test only.
 | Dec 4 | CI; repo cleanup to 3 envs; `host_pico` → `airbuzz_host` | 0.4.1 | CI |
 | Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
 | Dec 4 | Game state in the beacon (`state_seq`, 3× burst on change), eligible list up to 20, `round` in `status` | 0.6.0 | board 26 reset mid-round recovered state; soak 6000/6000 |
+| Dec 5 | Integrity suite (`tools/integrity_suite.py`); AirBuzzHost e2e test hooks + `lat_us` | 0.6.1 (host) | full run, `docs/test-reports/2026-12-05-integrity.md` |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in AirBuzzHost.
