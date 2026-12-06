@@ -45,7 +45,7 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | | |
 | --- | --- |
 | Chip | ESP32-S3FH4R2, dual-core 240 MHz, 4 MB flash + 2 MB PSRAM |
-| PlatformIO board | `esp32-s3-devkitc-1`, flash 4 MB, PSRAM opi 2 MB |
+| PlatformIO board | `esp32-s3-devkitc-1`, flash 4 MB, PSRAM quad (`qio_qspi`) 2 MB |
 | Silkscreen (expected) | `Super Mini / ESP32-S3 / HW-747 V0.0.2` |
 | USB | USB-C, native USB |
 | BOOT button | GPIO0 — press after boot only |

@@ -76,12 +76,22 @@ and buttons the customer already owns (RJ45 cables today), plus
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"1"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"2"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.6.1 | `"4"` | COM13 |
-| S3 #1 (DWEII S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.6.2 | `"5"` | COM17 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.6.2 | `"4"` | COM13 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.6.2 | `"5"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.6.2 | `"6"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.6.2 | `"14"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.6.2 | `"13"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.6.2 | `"12"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.6.2 | `"11"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.6.2 | `"8"` | COM21 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.6.2 | `"7"` | COM20 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.6.2 | `"10"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.6.2 | `"9"` | COM22 |
 
 Board numbers are the owner's physical labels (inventory:
-`BOARD_INVENTORY.md` in `dbettinger/ha_config`, #1–26 so far; the S3
-SuperMinis are not numbered there yet). AirBuzzHost history: board 24
+`BOARD_INVENTORY.md` in `dbettinger/ha_config`, #1–26 so far; the DWEII S3
+SuperMinis are #30–39, not in the inventory yet). Host labels follow
+the order AirBuzzHost first heard each board, not the board number. AirBuzzHost history: board 24
 until Dec 5, board 14 (XIAO C3, whip antenna) Dec 5 — its acks often
 did not reach the controllers, see `docs/integrity-tests.md` — board
 13 since Dec 6. Board 14 is unplugged. Moving the host to a new board
@@ -92,7 +102,11 @@ line after the others settle). After `pio run -t upload`, esptool's
 default RTS reset left board 14 and the S3 in the ROM bootloader;
 `platformio.ini` now sets `board_upload.after_reset = watchdog-reset`,
 which starts the app. By hand: `esptool --before no-reset --after
-watchdog-reset chip-id`.
+watchdog-reset chip-id`. Flashing with esptool directly (e.g. to
+follow boards by MAC while their COM port moves) needs `--flash-mode
+dio`, as PlatformIO writes it: a `qio` image header leaves the S3 in a
+watchdog boot loop (`ets_loader.c 79`). New S3s ship with firmware
+that boot-loops, so they drop off USB every 2–3 s until flashed.
 
 Windows keeps each board's COM number (keyed by its MAC), whichever
 USB port or hub it is on. Labels and the channel live in AirBuzzHost's
@@ -191,6 +205,7 @@ BOOT is bench-test only.
 | Dec 5 | AirBuzzHost moved to board 14 (XIAO C3, ext. antenna); board 24 → controller `"4"` | 0.6.1 | **8 / 11**: 158 lost, acks from host not reaching controllers 1/2 — open, see `docs/integrity-tests.md` |
 | Dec 5 | S3 SuperMini boots (4 MB flash, quad PSRAM), MAC from eFuse, WS2812 is GRB, watchdog reset after flashing | 0.6.2 | S3 = controller `"5"`: LED colors and BOOT button checked |
 | Dec 6 | AirBuzzHost moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (host) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 — open |
+| Dec 6 | S3 SuperMinis #31–39 flashed as controllers `"6"`–`"14"`; board 24 → 0.6.2 | 0.6.2 | 12 live controllers: soak 300 / 300 each, 0 resends; armed white and BOOT checked on all, winner green on #31 |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in AirBuzzHost.
