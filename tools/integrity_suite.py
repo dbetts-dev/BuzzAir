@@ -6,9 +6,9 @@ No button presses needed: controllers fire synthetic presses (test
 mode), and with "e2e" those presses go through the same lockout,
 fairness window and {"controllerId":"N"} output the Pi reads.
 
-  python tools/integrity_suite.py COM16               # full run (~6 min)
-  python tools/integrity_suite.py COM16 --quick       # smaller counts (~2 min)
-  python tools/integrity_suite.py COM16 --only soak,order
+  python tools/integrity_suite.py COM18               # full run (~6 min)
+  python tools/integrity_suite.py COM18 --quick       # smaller counts (~2 min)
+  python tools/integrity_suite.py COM18 --only soak,order
 
 Writes tests/results/<timestamp>.json and a Markdown report
 (docs/test-reports/<date>-integrity.md by default; a later run

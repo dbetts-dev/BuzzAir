@@ -34,9 +34,9 @@ channel (and moves it back).
 
 ```bash
 pip install pyserial
-python tools/integrity_suite.py COM16            # full, ~6 min
-python tools/integrity_suite.py COM16 --quick    # ~2 min
-python tools/integrity_suite.py COM16 --only e2e,order
+python tools/integrity_suite.py COM18            # full, ~6 min
+python tools/integrity_suite.py COM18 --quick    # ~2 min
+python tools/integrity_suite.py COM18 --only e2e,order
 ```
 
 Exit code 0 = everything passed. Writes
@@ -150,6 +150,35 @@ swap the host back to board 24 with 4 controllers, and check board
 
 (The 5 ms ordering row is skipped with 4 controllers: 3 × 5 ms
 exceeds the 15 ms fairness window.)
+
+### Dec 6: board 13 (XIAO C3, A-01 antenna), 5 controllers — 10 / 11
+
+[`test-reports/2026-12-06-integrity.md`](test-reports/2026-12-06-integrity.md).
+Same XIAO ESP32-C3 model as board 14, with an A-01 antenna; the first
+S3 SuperMini joined as controller `"5"`.
+
+| | Board 24 (stock) | Board 14 (whip) | Board 13 (A-01) |
+| --- | --- | --- | --- |
+| Controllers | 3 | 4 | 5 |
+| Signal at the host | −70 to −79 dBm | −37 to −62 dBm | −39 to −52 dBm |
+| Soak lost | 0 / 9000 | 115 / 12 000 | **0 / 15 000** |
+| Duplicates from controller 1 | 9 | 1430 | **0** |
+| Channel move, lost after | 0 / 600 | 200 / 800 | **0 / 1000** (7.3 s) |
+| Burst lost | 0 / 3000 | 43 / 4000 | **1302 / 5000** |
+
+Board 13's acks reach the controllers, so board 14's problem was that
+unit (or its antenna fitting), not the XIAO. e2e 5000 / 5000, lockout
+exact, first press right 100 % at 1 ms and in every complete round at
+2 ms, latency p50 15.5 ms.
+
+**Burst is open.** Controllers 2, 4 and 5 lost 589, 497 and 216 of
+1000 (1 and 3: none); duplicates were low (0–4) except controller 2,
+and worst press→send delay reached ~200 ms, so presses backed up on
+the controllers rather than acks going missing. Not a plain channel
+capacity limit: a check with each controller at 4 ms (1250 / s total,
+less than the 1500 / s that passed with 3 controllers) still lost
+1270. Next: per-controller logs during burst (queue-full vs. 6 failed
+attempts), and burst with the C3s alone vs. with the S3.
 
 ## What this does not prove (yet)
 
