@@ -49,7 +49,7 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | Silkscreen (expected) | `Super Mini / ESP32-S3 / HW-747 V0.0.2` |
 | USB | USB-C, native USB |
 | BOOT button | GPIO0 — press after boot only |
-| LED | WS2812 RGB, GPIO48 (if red/green are swapped, it is GRB not RGB) |
+| LED | WS2812 RGB, GPIO48, GRB pixel order (checked Dec 5, 2026 on a DWEII board) |
 | Customer button | GPIO4 + GND |
 | Battery | B+/B- pads, TP4054 LiPo charger on board |
 | Battery sense | **unknown** — no reliable schematic; measure the BAT node, do not guess a pin |

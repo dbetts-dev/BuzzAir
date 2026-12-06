@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.1";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.2";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
@@ -64,11 +64,8 @@ inline constexpr uint32_t PRESS_SLOW_US = 5000;
 // a boot strapping pin; holding it at power-on enters download mode.
 // Timestamp the press in the ISR (see controller).
 inline constexpr uint8_t BUTTON_PIN = 0;
-// WS2812 RGB LED = GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT
-// the usual GRB (CircuitPython board page for the generic S3
-// SuperMini) — see controller/main.cpp. If the winner LED shows red
-// instead of green on your board, your variant is GRB: change
-// NEO_RGB to NEO_GRB there and reflash.
+// WS2812 RGB LED = GPIO48, GRB pixel order (checked on the DWEII
+// boards, Dec 5, 2026) — see controller/main.cpp.
 inline constexpr uint8_t LED_PIN = 48;
 inline constexpr bool LED_IS_WS2812 = true;
 inline constexpr bool LED_ACTIVE_LOW = false;  // N/A for WS2812

@@ -129,9 +129,9 @@ marking.
 3. B+/B- pads are present by the USB-C connector. Check what the
    `BAT` pad at the USB end connects to.
 4. Flash `controller_s3`; the boot log should say `S3 SuperMini` and
-   the RGB should slow-blink blue. If the winner shows red instead of
-   green, the LED is GRB: change `NEO_RGB` to `NEO_GRB` in
-   `src/controller/main.cpp`.
+   the RGB should slow-blink blue. The LED is GRB (`NEO_GRB` in
+   `src/controller/main.cpp`, checked on the DWEII boards); if a
+   winner shows red instead of green, the order differs.
 5. If they are actually C3s (no pads, no RGB), flash `controller`
    — they work, but are not production boards.
 
