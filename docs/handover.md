@@ -76,14 +76,17 @@ and buttons the customer already owns (RJ45 cables today), plus
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"2"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"3"` | COM15 |
 | 24 | `48:F6:EE:16:A0:88` | `controller` 0.6.1 | `"4"` | COM13 |
+| S3 #1 (DWEII S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.6.2 | `"5"` | COM17 |
 
 Board 24 was AirBuzzHost until Dec 5. Moving the host to a new board
 starts with empty NVS: it comes up on channel 6 and labels
 controllers in the order it hears them. Re-apply with `clear_labels`,
 `set_label` per MAC and `set_channel` (send `set_channel` on its own
-line after the others settle). Board 14 stayed in the ROM bootloader
-after `pio run -t upload` (RTS reset); `esptool --before no-reset
---after watchdog-reset chip-id` or a replug starts it.
+line after the others settle). After `pio run -t upload`, esptool's
+default RTS reset left board 14 and the S3 in the ROM bootloader;
+`platformio.ini` now sets `board_upload.after_reset = watchdog-reset`,
+which starts the app. By hand: `esptool --before no-reset --after
+watchdog-reset chip-id`.
 
 Windows keeps each board's COM number (keyed by its MAC), whichever
 USB port or hub it is on. Labels and the channel live in AirBuzzHost's

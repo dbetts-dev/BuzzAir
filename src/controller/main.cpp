@@ -22,6 +22,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
+#include <esp_mac.h>
 #include <esp_wifi.h>
 
 #ifdef AIRBUZZ_S3
@@ -122,15 +123,15 @@ static uint32_t tie_fire_us = 0;
 static uint16_t tie_round = 0;
 
 #ifdef AIRBUZZ_S3
-// S3 WS2812 on GPIO48. HW-747 V0.0.2 uses RGB pixel order, NOT the
-// usual GRB — if the winner LED shows red instead of green on your
-// board, your variant is GRB: change NEO_RGB to NEO_GRB and reflash.
+// S3 WS2812 on GPIO48, GRB pixel order (the usual WS2812 order):
+// checked byte by byte on a DWEII S3 SuperMini, Dec 5, 2026 (byte 1
+// lit green, byte 2 red, byte 3 blue).
 // Placeholder colour mapping (per-state / team colours from the game
 // are an open item; this mapping is only so the bench test has
 // something visible): idle = blue, armed = white, winner = green,
 // locked-out = off. Brightness 80/255 keeps it visible without
 // blinding anyone or wasting battery.
-static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_RGB + NEO_KHZ800);
+static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 
 static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b) {
   rgb_led.setPixelColor(0, rgb_led.Color(r, g, b));
@@ -572,10 +573,10 @@ void setup() {
   // Modem sleep OFF (Arduino default is on for C3/S3): a dozing radio
   // delays sends and misses beacons/commands. Costs some current.
   WiFi.setSleep(false);
-  // Read the MAC only after WiFi.mode(): before the STA interface is
-  // started, Arduino-ESP32 3.x returns 00:00:00:00:00:00 here, and
-  // every controller would then report the same all-zero identity.
-  WiFi.macAddress(my_mac);
+  // Read the station MAC from eFuse, not WiFi.macAddress(): that one
+  // returns 00:00:00:00:00:00 until the STA interface is up (still
+  // the case here on the S3), and AirBuzzHost keys labels by MAC.
+  esp_read_mac(my_mac, ESP_MAC_WIFI_STA);
   boot_id = (uint16_t)esp_random();
   char mac_str[18];
   mac_to_str(my_mac, mac_str, sizeof(mac_str));
