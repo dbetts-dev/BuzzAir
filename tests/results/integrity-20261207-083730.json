@@ -1,0 +1,562 @@
+{
+ "started": "2026-12-07T08:37:30.711030",
+ "elapsed_s": 62.40500540001085,
+ "quick": false,
+ "meta": {
+  "host_fw": "0.7.0",
+  "channel": 1,
+  "press_rate": 12,
+  "host_uptime_s": 182,
+  "controllers": [
+   {
+    "id": "1",
+    "mac": "90:DA:72:73:64:B8",
+    "fw": "0.7.0",
+    "rssi": -38,
+    "channel": 1
+   },
+   {
+    "id": "2",
+    "mac": "D4:05:92:49:8F:34",
+    "fw": "0.7.0",
+    "rssi": -29,
+    "channel": 1
+   },
+   {
+    "id": "3",
+    "mac": "90:DA:72:73:5C:E4",
+    "fw": "0.7.0",
+    "rssi": -39,
+    "channel": 1
+   },
+   {
+    "id": "4",
+    "mac": "90:DA:72:73:5D:F4",
+    "fw": "0.7.0",
+    "rssi": -45,
+    "channel": 1
+   },
+   {
+    "id": "5",
+    "mac": "90:DA:72:73:6B:A8",
+    "fw": "0.7.0",
+    "rssi": -44,
+    "channel": 1
+   },
+   {
+    "id": "6",
+    "mac": "90:DA:72:73:4C:9C",
+    "fw": "0.7.0",
+    "rssi": -42,
+    "channel": 1
+   },
+   {
+    "id": "7",
+    "mac": "90:DA:72:74:0D:30",
+    "fw": "0.7.0",
+    "rssi": -45,
+    "channel": 1
+   },
+   {
+    "id": "8",
+    "mac": "D4:05:92:49:8D:68",
+    "fw": "0.6.2",
+    "rssi": -37,
+    "channel": 1
+   },
+   {
+    "id": "9",
+    "mac": "90:DA:72:74:13:F0",
+    "fw": "0.7.0",
+    "rssi": -46,
+    "channel": 1
+   },
+   {
+    "id": "10",
+    "mac": "90:DA:72:73:A1:20",
+    "fw": "0.7.0",
+    "rssi": -36,
+    "channel": 1
+   },
+   {
+    "id": "11",
+    "mac": "48:F6:EE:16:9F:4C",
+    "fw": "0.7.0",
+    "rssi": -33,
+    "channel": 1
+   },
+   {
+    "id": "12",
+    "mac": "30:ED:A0:5B:6B:78",
+    "fw": "0.7.0",
+    "rssi": -40,
+    "channel": 1
+   },
+   {
+    "id": "13",
+    "mac": "48:F6:EE:16:98:9C",
+    "fw": "0.7.0",
+    "rssi": -32,
+    "channel": 1
+   },
+   {
+    "id": "14",
+    "mac": "48:F6:EE:16:A0:88",
+    "fw": "0.7.0",
+    "rssi": -37,
+    "channel": 1
+   }
+  ],
+  "final_status": {
+   "airbuzz": "status",
+   "fw": "0.7.0",
+   "uptime_s": 243,
+   "channel": 1,
+   "press_rate": 12,
+   "round": 3,
+   "rx_drops": 0,
+   "hello_drops": 0,
+   "controllers": [
+    {
+     "id": "1",
+     "mac": "90:DA:72:73:64:B8",
+     "health": "alive",
+     "last_seen_ms": 1283,
+     "rssi": -36,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 524,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 12,
+     "tx_drops": 528,
+     "tx_slow": 860,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "2",
+     "mac": "D4:05:92:49:8F:34",
+     "health": "alive",
+     "last_seen_ms": 885,
+     "rssi": -31,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 505,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 474,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "3",
+     "mac": "90:DA:72:73:5C:E4",
+     "health": "alive",
+     "last_seen_ms": 1134,
+     "rssi": -37,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 1948,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 244,
+     "tx_drops": 1877,
+     "tx_slow": 2089,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "4",
+     "mac": "90:DA:72:73:5D:F4",
+     "health": "alive",
+     "last_seen_ms": 2063,
+     "rssi": -43,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 469,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 136,
+     "tx_drops": 1343,
+     "tx_slow": 748,
+     "round": 3,
+     "hellos_lost": 3,
+     "reboots": 0
+    },
+    {
+     "id": "5",
+     "mac": "90:DA:72:73:6B:A8",
+     "health": "alive",
+     "last_seen_ms": 377,
+     "rssi": -44,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 1978,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 110,
+     "tx_drops": 1792,
+     "tx_slow": 1765,
+     "round": 3,
+     "hellos_lost": 5,
+     "reboots": 0
+    },
+    {
+     "id": "6",
+     "mac": "90:DA:72:73:4C:9C",
+     "health": "alive",
+     "last_seen_ms": 1902,
+     "rssi": -41,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 1993,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 264,
+     "tx_drops": 2101,
+     "tx_slow": 2223,
+     "round": 3,
+     "hellos_lost": 2,
+     "reboots": 0
+    },
+    {
+     "id": "7",
+     "mac": "90:DA:72:74:0D:30",
+     "health": "alive",
+     "last_seen_ms": 1492,
+     "rssi": -47,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 1538,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 153,
+     "tx_drops": 1418,
+     "tx_slow": 759,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "8",
+     "mac": "D4:05:92:49:8D:68",
+     "health": "alive",
+     "last_seen_ms": 975,
+     "rssi": -36,
+     "press_mbps": 1,
+     "fw": "0.6.2",
+     "uptime_s": 59078,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 271,
+     "tx_drops": 2544,
+     "tx_slow": 6281,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "9",
+     "mac": "90:DA:72:74:13:F0",
+     "health": "alive",
+     "last_seen_ms": 1122,
+     "rssi": -48,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 487,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 207,
+     "tx_drops": 1490,
+     "tx_slow": 710,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "10",
+     "mac": "90:DA:72:73:A1:20",
+     "health": "alive",
+     "last_seen_ms": 2191,
+     "rssi": -36,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 2022,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 88,
+     "tx_drops": 1376,
+     "tx_slow": 2162,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "11",
+     "mac": "48:F6:EE:16:9F:4C",
+     "health": "alive",
+     "last_seen_ms": 1323,
+     "rssi": -35,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 563,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 274,
+     "tx_slow": 540,
+     "round": 3,
+     "hellos_lost": 1,
+     "reboots": 0
+    },
+    {
+     "id": "12",
+     "mac": "30:ED:A0:5B:6B:78",
+     "health": "alive",
+     "last_seen_ms": 1350,
+     "rssi": -39,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 606,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 53,
+     "tx_drops": 924,
+     "tx_slow": 765,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    },
+    {
+     "id": "13",
+     "mac": "48:F6:EE:16:98:9C",
+     "health": "alive",
+     "last_seen_ms": 380,
+     "rssi": -35,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 546,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 1,
+     "tx_drops": 292,
+     "tx_slow": 710,
+     "round": 3,
+     "hellos_lost": 4,
+     "reboots": 0
+    },
+    {
+     "id": "14",
+     "mac": "48:F6:EE:16:A0:88",
+     "health": "alive",
+     "last_seen_ms": 1352,
+     "rssi": -35,
+     "press_mbps": 12,
+     "fw": "0.7.0",
+     "uptime_s": 583,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 1000,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 15,
+     "tx_drops": 543,
+     "tx_slow": 832,
+     "round": 3,
+     "hellos_lost": 0,
+     "reboots": 0
+    }
+   ],
+   "ready": true
+  }
+ },
+ "results": [
+  {
+   "test": "preflight",
+   "pass": true,
+   "criteria": "ready, >= 2 controllers alive, all on the host's channel, host fw >= 0.6.1",
+   "stats": {
+    "alive": 14,
+    "labelled": 14,
+    "channel": 1,
+    "ready": true
+   },
+   "notes": ""
+  },
+  {
+   "test": "e2e",
+   "pass": true,
+   "criteria": "every one of 14000 presses -> exactly one controllerId line, no strays",
+   "stats": {
+    "sent": 14000,
+    "controllerId_lines": 14000,
+    "per_controller": {
+     "1": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "2": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "3": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "4": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "5": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "6": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "7": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "8": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "9": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "10": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "11": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "12": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "13": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "14": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     }
+    },
+    "unexpected_ids": [],
+    "windows": 2898,
+    "multi_press_windows": 2853,
+    "latency_first_ms": {
+     "n": 2898,
+     "min": 14.404,
+     "p50": 16.222,
+     "p95": 19.7709,
+     "p99": 20.78609,
+     "max": 26.73,
+     "mean": 16.822579365079363
+    },
+    "latency_all_ms": {
+     "n": 14000,
+     "min": 0.101,
+     "p50": 10.562999999999999,
+     "p95": 18.386,
+     "p99": 19.87301,
+     "max": 26.73,
+     "mean": 10.23461442857143
+    },
+    "missing_upper95": 0.00021428571428571427
+   },
+   "notes": ""
+  },
+  {
+   "test": "stability",
+   "pass": true,
+   "criteria": "no AirBuzzHost or controller reboot during the run",
+   "stats": {
+    "host_uptime_s": 243,
+    "controller_reboots": 0,
+    "lost_total": 0,
+    "dups_total": 0
+   },
+   "notes": ""
+  }
+ ]
+}

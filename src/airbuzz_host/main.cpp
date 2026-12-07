@@ -42,10 +42,17 @@
 //   {"airbuzz":"clear_labels"}
 //   {"airbuzz":"status"}        health + delivery stats; "ready" = all
 //                               labelled controllers alive; "rx_drops" =
-//                               presses lost to a full receive queue
+//                               presses lost to a full receive queue;
+//                               "serial_short" = lines cut short on USB
+//                               (lost to the Pi), "diag_skipped" =
+//                               "window" lines skipped to keep room
 //   {"airbuzz":"clear_stats"}
 //   {"airbuzz":"survey"}        list nearby Wi-Fi per channel and
 //                               recommend a quiet one (radio off-air ~3 s)
+//   {"airbuzz":"set_rate","mbps":12}  press PHY rate (1, 2, 11, 6, 9,
+//                               12, 18, 24, 36, 48, 54), stored in NVS,
+//                               sent in the beacon; 0.7.0+ controllers
+//                               use it (older ones stay at 1 Mbps)
 //   {"airbuzz":"set_channel","channel":11}   stored in NVS; controllers
 //                               find the new channel within a few seconds
 //   {"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}
@@ -78,6 +85,8 @@ static constexpr uint8_t MAX_LABELS = 20;  // Pico has GP0..GP19 -> "1".."20"
 // labels[i] is the MAC for controllerId i+1; all-zero = free.
 static uint8_t labels[MAX_LABELS][6];
 static Preferences prefs;
+// Press PHY rate in Mbps announced in the beacon (NVS "rate").
+static uint8_t press_rate = PRESS_RATE_DEFAULT_MBPS;
 // ESP-NOW channel in use (NVS "channel", default ESPNOW_CHANNEL).
 static uint8_t channel = ESPNOW_CHANNEL;
 
@@ -90,9 +99,35 @@ static void save_labels() {
   prefs.putBytes("labels", labels, sizeof(labels));
 }
 
-static void send_line(JsonDocument &doc) {
-  serializeJson(doc, Serial);
-  Serial.print('\n');
+// --- USB serial out ----------------------------------------------------
+// Writes never wait (setTxTimeoutMs(0) in setup): a Pi that is not
+// reading must not stall the radio loop. So a line that does not fit
+// the TX buffer is cut short, and the Pi loses it. Dec 7: 1 of 42 000
+// controllerId lines went that way with the default 256-byte buffer,
+// behind a long "window" diagnostic. Now: an 8 KB buffer (status with
+// 20 controllers is ~6 KB), whole lines
+// only, diagnostics skipped when space is short, and both counted.
+static constexpr size_t SERIAL_TX_BUF = 8192;
+// Room kept free for game lines when deciding to print a diagnostic.
+static constexpr size_t SERIAL_DIAG_RESERVE = 512;
+static uint32_t serial_short = 0;    // lines cut short (lost to the Pi)
+static uint32_t diag_skipped = 0;    // diagnostic lines not printed
+
+static void serial_put(const char *p, size_t n) {
+  if (Serial.write(reinterpret_cast<const uint8_t *>(p), n) != n) serial_short++;
+}
+
+// diag = a line only for the laptop ({"airbuzz":...} the Pi ignores):
+// skipped if it would eat into the room game lines need.
+static void send_line(JsonDocument &doc, bool diag = false) {
+  String out;
+  serializeJson(doc, out);
+  out += '\n';
+  if (diag && (size_t)Serial.availableForWrite() < out.length() + SERIAL_DIAG_RESERVE) {
+    diag_skipped++;
+    return;
+  }
+  serial_put(out.c_str(), out.length());
 }
 
 static void log_label(uint8_t idx, const char *why) {
@@ -133,6 +168,7 @@ struct CtrlStats {
   uint32_t tx_drops;
   uint32_t tx_slow;
   uint16_t round;  // last round the controller applied (from its HELLO)
+  uint8_t rx_rate;  // wifi_phy_rate_t code of the last press received
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -193,6 +229,7 @@ struct QueuedPress {
   uint8_t flags;
   uint16_t test_round;
   int8_t rssi;
+  uint8_t rate;  // wifi_phy_rate_t code the press arrived at
 };
 struct QueuedHello {
   HelloPacket pkt;
@@ -248,6 +285,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     q.flags = p->flags;
     q.test_round = p->test_round;
     q.rssi = rssi;
+    q.rate = info && info->rx_ctrl ? info->rx_ctrl->rate : 0xFF;
     q_head = next;
     queued = true;
   } else {
@@ -342,7 +380,9 @@ static void close_window() {
   const uint32_t now_us = micros();
   // Presses first, earliest first: this is what the Pi's judge reads.
   for (uint8_t i = 0; i < win_count; i++) {
-    Serial.printf("{\"controllerId\":\"%u\"}\n", win[i].label + 1);
+    char line[32];
+    int n = snprintf(line, sizeof(line), "{\"controllerId\":\"%u\"}\n", win[i].label + 1);
+    serial_put(line, (size_t)n);
   }
   // Then the diagnostic (ignored by the Pi).
   JsonDocument doc;
@@ -356,7 +396,7 @@ static void close_window() {
     // Press (host clock) -> line written: radio + window + queueing.
     o["lat_us"] = now_us - win[i].press_us;
   }
-  send_line(doc);
+  send_line(doc, true);
   win_count = 0;
   win_open = false;
 }
@@ -383,6 +423,11 @@ static uint16_t soak_count = 0;
 static uint32_t soak_ends_ms = 0;
 static uint8_t soak_repeats_left = 0;
 static uint32_t soak_next_repeat_ms = 0;
+// After the first repeats, keep re-sending the start every 100 ms for
+// up to 2 s to any controller that has not sent a test press yet: on a
+// busy channel the broadcast start can be missed (Dec 7: one of 14 sat
+// a whole soak out, which read as 400 lost presses).
+static uint32_t soak_started_ms = 0;
 static TestPacket soak_pkt;
 
 // TIE: rounds of scheduled presses in a shuffled, known order.
@@ -536,6 +581,7 @@ static void test_start(JsonDocument &in) {
                  sizeof(soak_pkt));
     soak_repeats_left = 2;  // controllers start once per test id
     soak_next_repeat_ms = millis() + 20;
+    soak_started_ms = millis();
     // Mean interval, at most 1.5x per press, plus time for retries.
     soak_ends_ms = millis() + (uint32_t)soak_count * interval * 3 / 2 + 3000;
     test_mode = TEST_SOAK;
@@ -645,6 +691,17 @@ static void test_tick() {
                    sizeof(soak_pkt));
       soak_repeats_left--;
       soak_next_repeat_ms = millis() + 20;
+    } else if (!soak_repeats_left && millis() - soak_started_ms < 2000 &&
+               (int32_t)(millis() - soak_next_repeat_ms) >= 0) {
+      bool missing = false;
+      for (uint8_t i = 0; i < MAX_LABELS; i++) {
+        if (soak_in[i] && soak[i].received == 0) missing = true;
+      }
+      if (missing) {
+        esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&soak_pkt),
+                     sizeof(soak_pkt));
+      }
+      soak_next_repeat_ms = millis() + 100;
     }
     // Done early when everyone has delivered everything.
     bool all = true;
@@ -723,6 +780,7 @@ static void handle_press(const QueuedPress &q) {
   if (q.seq > s.last_seq + 1) s.lost += q.seq - s.last_seq - 1;
   s.last_seq = q.seq;
   s.presses++;
+  s.rx_rate = q.rate;
   if (q.attempt > 0) s.retried++;
 
   if (q.flags & PRESS_FLAG_TEST) {
@@ -778,15 +836,37 @@ static void health_tick() {
   }
 }
 
+// wifi_phy_rate_t code (11b/g) -> Mbps for status; 0 = unknown / 11n.
+static float rate_code_mbps(uint8_t code) {
+  switch (code) {
+    case WIFI_PHY_RATE_1M_L: return 1;
+    case WIFI_PHY_RATE_2M_L: case WIFI_PHY_RATE_2M_S: return 2;
+    case WIFI_PHY_RATE_5M_L: case WIFI_PHY_RATE_5M_S: return 5.5;
+    case WIFI_PHY_RATE_11M_L: case WIFI_PHY_RATE_11M_S: return 11;
+    case WIFI_PHY_RATE_6M: return 6;
+    case WIFI_PHY_RATE_9M: return 9;
+    case WIFI_PHY_RATE_12M: return 12;
+    case WIFI_PHY_RATE_18M: return 18;
+    case WIFI_PHY_RATE_24M: return 24;
+    case WIFI_PHY_RATE_36M: return 36;
+    case WIFI_PHY_RATE_48M: return 48;
+    case WIFI_PHY_RATE_54M: return 54;
+  }
+  return 0;
+}
+
 static void send_status() {
   JsonDocument doc;
   doc["airbuzz"] = "status";
   doc["fw"] = AIRBUZZ_FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
   doc["channel"] = channel;
+  doc["press_rate"] = press_rate;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
+  doc["serial_short"] = serial_short;
+  doc["diag_skipped"] = diag_skipped;
   bool ready = true;
   uint8_t n = 0;
   JsonArray arr = doc["controllers"].to<JsonArray>();
@@ -804,6 +884,7 @@ static void send_status() {
     if (!s.seen) continue;
     o["last_seen_ms"] = millis() - s.last_seen_ms;
     o["rssi"] = s.rssi;
+    o["press_mbps"] = rate_code_mbps(s.rx_rate);
     o["fw"] = s.fw;
     o["uptime_s"] = s.uptime_ms / 1000;
     o["channel"] = s.channel;
@@ -844,6 +925,7 @@ static void send_beacon() {
   beacon.channel = channel;
   beacon.round_id = led_round;
   beacon.flags = BEACON_FLAG_FORWARD_ALL;
+  beacon.press_rate = press_rate;
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
                sizeof(beacon));
   last_beacon_ms = millis();
@@ -954,6 +1036,16 @@ static void survey_channels() {
   send_line(doc);
 }
 
+static void set_rate(uint8_t mbps) {
+  press_rate = mbps;
+  prefs.putUChar("rate", mbps);
+  send_beacon();  // controllers switch on this beacon
+  JsonDocument doc;
+  doc["airbuzz"] = "rate";
+  doc["press_rate"] = press_rate;
+  send_line(doc);
+}
+
 static void set_channel(uint8_t ch) {
   channel = ch;
   prefs.putUChar("channel", ch);
@@ -1033,6 +1125,7 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     portENTER_CRITICAL(&q_mux);
     rx_drops = hello_drops = 0;
     portEXIT_CRITICAL(&q_mux);
+    serial_short = diag_skipped = 0;
     JsonDocument doc;
     doc["airbuzz"] = "stats_cleared";
     send_line(doc);
@@ -1048,6 +1141,15 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
       return;
     }
     set_channel((uint8_t)ch);
+  } else if (strcmp(cmd, "set_rate") == 0) {
+    int mbps = in["mbps"] | -1;
+    wifi_phy_mode_t m;
+    wifi_phy_rate_t r;
+    if (mbps < 1 || mbps > 54 || !espnow_rate((uint8_t)mbps, m, r)) {
+      test_error("set_rate needs mbps 1, 2, 11, 6, 9, 12, 18, 24, 36, 48 or 54");
+      return;
+    }
+    set_rate((uint8_t)mbps);
   }
 }
 
@@ -1107,6 +1209,7 @@ static void handle_pi_line(const String &line) {
 }
 
 void setup() {
+  Serial.setTxBufferSize(SERIAL_TX_BUF);  // must come before begin()
   Serial.begin(115200);
   // Never block the radio/fairness loop on USB: if the Pi is not
   // reading (or not plugged in), drop output instead of stalling.
@@ -1116,6 +1219,7 @@ void setup() {
   memset(labels, 0, sizeof(labels));
   prefs.getBytes("labels", labels, sizeof(labels));
   channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
+  press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a host reboot as a state change.
@@ -1179,7 +1283,8 @@ void loop() {
 
   if (clock_running && (int32_t)(millis() - clock_ends_ms) >= 0) {
     clock_running = false;
-    Serial.print("{\"event\":\"CLOCK_EXPIRED\"}\n");
+    static const char expired[] = "{\"event\":\"CLOCK_EXPIRED\"}\n";
+    serial_put(expired, sizeof(expired) - 1);
   }
 
   health_tick();

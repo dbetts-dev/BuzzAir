@@ -225,6 +225,66 @@ suite. The soak / burst pass criteria assume more capacity than 14
 senders have at this rate; rerun them per rate rather than read them
 as regressions.
 
+### Dec 7, later: 0.7.1 — 11 / 11 with 14 controllers
+
+Reports: [`2026-12-07-integrity-0900.md`](test-reports/2026-12-07-integrity-0900.md)
+and [`2026-12-07-integrity-0903.md`](test-reports/2026-12-07-integrity-0903.md).
+All controllers on 0.7.1 except #37 (0.6.2, no USB data on its cable).
+
+**Faster press rate.** The host announces a press PHY rate in the
+beacon (`{"airbuzz":"set_rate","mbps":12}`, NVS, default 12); 0.7.x
+controllers send presses at it and drop to 1 Mbps from the 3rd attempt.
+Loss vs. rate and load, 14 controllers × 400 presses (13 on 0.7.0):
+
+| Press rate | 1400 / s | 2800 / s |
+| --- | --- | --- |
+| 1 Mbps (before) | 37 % | 66 % |
+| 6 Mbps | 0 | 25 % |
+| 12 / 18 / 24 Mbps | 0 | 0 |
+
+2800 / s is the most the soak can ask for (5 ms per controller
+minimum) — ~14× a 20-player show. 12 is the slowest clean rate, so it
+keeps the most range margin. **Range at show distance is untested** —
+do that before trusting 12 Mbps at a venue.
+
+**Three more robustness fixes, each found by these runs:**
+
+- **USB output.** With faster delivery, 1 of 42 000 `controllerId`
+  lines was cut short on USB: writes never wait (so a Pi that stops
+  reading cannot stall the radio), and the 256-byte TX buffer was full
+  behind a long `window` diagnostic. Now an 8 KB buffer, whole lines,
+  diagnostics skipped when room is short; `serial_short` and
+  `diag_skipped` in `status` (both 0 since).
+- **HELLO loss.** The `90:DA:72…` S3s packed on the USB hub lost
+  15–28 % of their broadcast HELLOs (at 1 and 12 Mbps alike; the
+  `D4:05:92…` S3s and the C3s lost none), so the host kept marking
+  healthy controllers stale. Presses were unaffected — unicast frames
+  are retried by the radio. HELLOs now go unicast to the host once it
+  is known: 0 lost of 390.
+- **Missed soak start.** On a busy channel a controller could miss the
+  broadcast start and sit a soak out (read as 400 lost). The host now
+  re-sends the start every 100 ms for 2 s to any controller that has
+  not sent a test press.
+
+**Results (12 Mbps):** soak 0 / 42 000, burst 0 / 14 000 (no resends,
+nothing dropped on the controllers), e2e 14 000 / 14 000, lockout,
+serial, state, clock, channel (0 lost on 11) all pass. Order, no
+incomplete rounds now:
+
+| Spacing | Controllers | First right, 12 Mbps | First right, 1 Mbps |
+| --- | --- | --- | --- |
+| 5 ms | 3 | 199 / 200 | 199 / 199 |
+| 2 ms | 8 | 198 / 200 | 198 / 200 |
+| 1 ms | 14 | 198 / 200 | 196 / 200 |
+| 0.5 ms | 14 | 195 / 200 | 168 / 200 |
+| 0.25 ms | 14 | 170 / 200 | 125 / 199 |
+
+Average timing error 0.2–0.5 ms at 12 Mbps vs 1.2–5.6 ms at 1 Mbps
+(≤ 1 ms spacing). **Open:** the rare miss at 2–5 ms comes from single
+timing errors of 4–10 ms at either rate — most likely the radio's own
+retries, which `age_us` cannot see (`tx_slow`). Worth a look; the
+pass bar (≥ 99 % at ≥ 2 ms) holds.
+
 ## What this does not prove (yet)
 
 - **The button itself.** Test presses are made in firmware, so the

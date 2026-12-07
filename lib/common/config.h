@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.3";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.7.1";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
@@ -44,6 +44,17 @@ inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 // short random backoff between them. Then it is dropped and counted
 // (HelloPacket.press_drops); the host sees the gap in seq.
 inline constexpr uint8_t PRESS_MAX_ATTEMPTS = 6;
+// From this attempt on, a press is sent at 1 Mbps whatever the host's
+// press_rate: a controller at the edge of range still gets through.
+inline constexpr uint8_t PRESS_FALLBACK_ATTEMPT = 2;
+// Presses waiting to be sent per controller. 8 overflowed on a busy
+// channel (Dec 7, 14 controllers); 32 rides out ~300 ms of backlog.
+inline constexpr uint8_t PRESS_QUEUE_LEN = 32;
+// Default press PHY rate (Mbps) for a host with nothing in NVS. Dec 7,
+// 14 controllers: 1 Mbps lost 37 % at 1400 presses / s; 12, 18 and 24
+// lost 0 up to 2800 / s, 6 lost 25 % there. 12 is the slowest clean
+// one, so the most range margin. Range at show distance not tested yet.
+inline constexpr uint8_t PRESS_RATE_DEFAULT_MBPS = 12;
 inline constexpr uint32_t PRESS_SEND_TIMEOUT_MS = 50;  // no send callback
 // An acknowledgement slower than this is counted as a slow send
 // (HelloPacket.press_slow). The radio's own retries on a busy channel

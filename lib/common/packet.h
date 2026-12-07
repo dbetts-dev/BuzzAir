@@ -5,8 +5,10 @@
 // state travels in the beacon (no separate command packets since 0.6.0).
 // Keep packets small (< 250 bytes, ESP-NOW v1 limit).
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <esp_wifi_types.h>
 
 inline constexpr uint8_t PKT_PRESS = 1;
 inline constexpr uint8_t PKT_HELLO = 2;
@@ -87,6 +89,9 @@ struct HelloPacket {
 //   host reboot is also seen as a change.
 // Packet layout v3 (fw 0.6.0): state appended; controllers reject
 // shorter beacons — reflash all nodes together.
+// v4 (fw 0.7.0): press_rate appended. Older controllers accept the
+// longer beacon and ignore it; 0.7.0 controllers accept a v3 beacon
+// (no press_rate = 1 Mbps).
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
@@ -96,7 +101,34 @@ struct BeaconPacket {
   uint8_t cmd;        // CMD_ARM / CMD_RESET / CMD_LOCK
   uint8_t mac_count;  // ARM: eligible (0 = all); LOCK: winner in macs[0]
   uint8_t macs[STATE_MAX_MACS][6];
+  uint8_t press_rate;  // Mbps for unicast presses (0 = 1); see espnow_rate
 } __attribute__((packed));
+inline constexpr int BEACON_V3_LEN = (int)offsetof(BeaconPacket, press_rate);
+
+// ESP-NOW PHY rate for presses. The default (1 Mbps, 802.11b) has the
+// longest range but ~1 ms of airtime per press; with 14 controllers
+// the channel saturated at ~700 presses / s (Dec 7). OFDM rates cut
+// the airtime several times at some cost in range. Beacons and HELLOs
+// stay at 1 Mbps, so every controller keeps hearing the host.
+// Returns false for an unsupported value.
+inline bool espnow_rate(uint8_t mbps, wifi_phy_mode_t &mode, wifi_phy_rate_t &rate) {
+  mode = WIFI_PHY_MODE_11G;
+  switch (mbps) {
+    case 0:
+    case 1:  mode = WIFI_PHY_MODE_11B; rate = WIFI_PHY_RATE_1M_L; return true;
+    case 2:  mode = WIFI_PHY_MODE_11B; rate = WIFI_PHY_RATE_2M_S; return true;
+    case 11: mode = WIFI_PHY_MODE_11B; rate = WIFI_PHY_RATE_11M_S; return true;
+    case 6:  rate = WIFI_PHY_RATE_6M; return true;
+    case 9:  rate = WIFI_PHY_RATE_9M; return true;
+    case 12: rate = WIFI_PHY_RATE_12M; return true;
+    case 18: rate = WIFI_PHY_RATE_18M; return true;
+    case 24: rate = WIFI_PHY_RATE_24M; return true;
+    case 36: rate = WIFI_PHY_RATE_36M; return true;
+    case 48: rate = WIFI_PHY_RATE_48M; return true;
+    case 54: rate = WIFI_PHY_RATE_54M; return true;
+  }
+  return false;
+}
 
 // Host is a Buzz Pico replacement (AirBuzzHost): controllers send EVERY
 // press, in any state. The Pi's judge decides early / locked / clock
