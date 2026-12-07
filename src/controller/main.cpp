@@ -112,6 +112,10 @@ static volatile bool send_done = false;
 static volatile bool hello_cb_pending = false;
 static uint32_t hello_sent_ms = 0;
 static volatile bool send_ok = false;
+// Filled by the send callback, for the "[slow]" log (see pump_tx).
+static volatile uint32_t send_cb_us = 0;
+static volatile uint8_t send_cb_rate = 0;
+static uint32_t in_flight_age_us = 0;
 static uint32_t press_retries = 0;
 static uint32_t press_drops = 0;
 static uint32_t press_slow = 0;
@@ -299,6 +303,17 @@ static void pump_tx() {
     // on its own, and that time is NOT in age_us (fairness error).
     if (micros() - in_flight_us > PRESS_SLOW_US) press_slow++;
     PendingPress &p = pend[in_flight];
+    // Send -> acknowledgement time. Over PRESS_LOG_SLOW_US means the
+    // radio waited for the air or retried on its own, time that age_us
+    // does not include. Log it, with the tie round, to match against
+    // the host's {"airbuzz":"tie_round","result":"wrong"} lines.
+    uint32_t ack_us = send_done ? send_cb_us - in_flight_us : micros() - in_flight_us;
+    if (ack_us > PRESS_LOG_SLOW_US || !ok) {
+      Serial.printf("[slow] seq=%lu test_round=%u attempt=%u age_us=%lu ack_us=%lu ok=%d rate=%u\n",
+                    (unsigned long)p.seq, p.test_round, p.attempts,
+                    (unsigned long)in_flight_age_us, (unsigned long)ack_us, (int)ok,
+                    send_cb_rate);
+    }
     if (ok) {
       p.used = false;
     } else if (p.attempts >= PRESS_MAX_ATTEMPTS) {
@@ -349,6 +364,7 @@ static void pump_tx() {
   // Stamp the age last, right before sending, so it covers all the
   // loop / queueing / retry delay since the press (see PressPacket).
   pkt.age_us = micros() - p.ts_us;
+  in_flight_age_us = pkt.age_us;
   in_flight_us = micros();
   esp_err_t err = esp_now_send(host_peer_added ? host_mac : bcast,
                                reinterpret_cast<const uint8_t *>(&pkt),
@@ -545,6 +561,8 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
   }
   if (in_flight < 0 || send_done) return;
   if (host_peer_added && !mac_equal(info->des_addr, host_mac)) return;
+  send_cb_us = micros();
+  send_cb_rate = (uint8_t)info->rate;
   send_ok = (status == ESP_NOW_SEND_SUCCESS);
   send_done = true;
 }

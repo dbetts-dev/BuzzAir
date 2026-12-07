@@ -680,6 +680,17 @@ static void tie_evaluate() {
       exp.add(String(tie_order[i] + 1));
       got.add(String(tie_got[i].label + 1));
     }
+    // Measured gap between each expected pair (spacing_us = on time;
+    // negative = the later one ranked first). Says which press was late.
+    JsonArray gaps = doc["gap_us"].to<JsonArray>();
+    for (uint8_t k = 1; k < tie_n; k++) {
+      uint32_t a = 0, b = 0;
+      for (uint8_t i = 0; i < tie_got_n; i++) {
+        if (tie_got[i].label == tie_order[k - 1]) a = tie_got[i].press_us;
+        if (tie_got[i].label == tie_order[k]) b = tie_got[i].press_us;
+      }
+      gaps.add((int32_t)(b - a));
+    }
     send_line(doc);
   }
 }
