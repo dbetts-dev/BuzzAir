@@ -1,22 +1,22 @@
 # Radio reliability — acked presses, beacon state, health, test mode (fw 0.5–0.6)
 
-What AirBuzz does so no press is silently lost, how to measure it
+What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured (Dec 4, 2026).
 
 ## How a press is delivered
 
 1. The controller timestamps the press in the button ISR and queues it.
-2. It sends it **unicast** to AirBuzzHost (the host's MAC comes from
+2. It sends it **unicast** to BuzzAirHost (the host's MAC comes from
    its beacon). The radio acknowledges unicast frames; broadcasts get
    no acknowledgement and no retries.
 3. No acknowledgement → resend after 1–5 ms, up to 6 attempts. Each
    attempt re-stamps `age_us`, so a resent press keeps its place.
-4. AirBuzzHost drops repeats (same `boot_id` + `seq` — a resend after a
+4. BuzzAirHost drops repeats (same `boot_id` + `seq` — a resend after a
    lost ack) and counts gaps in `seq` as **lost presses**.
 
 ## Game state in the beacon (fw 0.6.0)
 
-There are no separate command packets any more. AirBuzzHost's beacon
+There are no separate command packets any more. BuzzAirHost's beacon
 carries the current game state (IDLE / ARMED with the eligible MACs /
 LOCKED with the winner) and a `state_seq` that changes on every state
 change. On a change the beacon goes out at once and twice more 20 ms
@@ -57,7 +57,7 @@ it is `stale`, after 30 s `offline`; each change prints
 ## Channel choice matters most
 
 The bench sits next to a home router with two networks on channel 6
-(the old fixed AirBuzz channel). Sends there often waited 6–77 ms for
+(the old fixed BuzzAir channel). Sends there often waited 6–77 ms for
 the radio to get through. That wait happens inside the radio, after
 `age_us` is stamped, so it is a **fairness error**, and anything over
 the 15 ms window can rank a press behind a later one.
@@ -73,7 +73,7 @@ So at every venue: **survey, then pick the quietest channel.**
 
 ```
 python tools/airbuzz_cli.py COM18 survey       # APs per channel + recommendation
-python tools/airbuzz_cli.py COM18 channel 1    # stored on AirBuzzHost (NVS)
+python tools/airbuzz_cli.py COM18 channel 1    # stored on BuzzAirHost (NVS)
 ```
 
 The survey takes the radio off-air ~3 s — setup only. Controllers
@@ -87,14 +87,14 @@ sends and misses beacons.
 
 ## Test mode
 
-Started from the laptop; while a test runs AirBuzzHost sends **nothing**
+Started from the laptop; while a test runs BuzzAirHost sends **nothing**
 to the Pi (no `controllerId` lines). Only alive controllers take part.
 
 - **Soak** — every controller sends `count` synthetic presses,
   `interval_ms` apart on average (randomised, so controllers collide).
   Result per controller: received, lost, retried, press→send delay,
   RSSI.
-- **Tie** — each round, AirBuzzHost broadcasts one frame listing the
+- **Tie** — each round, BuzzAirHost broadcasts one frame listing the
   controllers in a shuffled order; controller *k* fires a press
   *k* × `spacing_us` after hearing it. The host ranks them exactly as
   in a game and checks the order. `err_*_us` is measured gap vs
@@ -131,7 +131,7 @@ slow acks from the radio retrying on a busy channel.
 
 Possible improvements, not done: a faster ESP-NOW PHY rate (shorter
 frames, less waiting; less range), and using the radio's hardware
-receive timestamp on AirBuzzHost.
+receive timestamp on BuzzAirHost.
 
 After fw 0.6.0 (beacon ~140 bytes, boards 24 + 26 on 0.6.0, 23 + 25
 on 0.5.0 — the press format did not change): soak 3 × 2000, 0 lost;

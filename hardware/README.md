@@ -1,7 +1,7 @@
 # Hardware reference
 
 Specs, datasheets, schematics, mechanical drawings and photos for the
-boards and parts AirBuzz uses. Firmware-facing pin facts live in the
+boards and parts BuzzAir uses. Firmware-facing pin facts live in the
 top-level `README.md`; this folder holds the source documents.
 
 | Folder | What |

@@ -1,4 +1,4 @@
-# AirBuzz — Roadmap
+# BuzzAir — Roadmap
 
 Planned work that is decided in direction but not scheduled. Each
 item has phases with exit criteria, so it can be picked up cold.
@@ -108,7 +108,7 @@ charger output goes?). B-1 depends on this.
     gap in a show);
   - low battery (from `read_battery_mv()`), before the LiPo
     protection cuts out;
-  - **`POWER_OFF` broadcast from AirBuzzHost** at the end of a show
+  - **`POWER_OFF` broadcast from BuzzAirHost** at the end of a show
     (new packet type → reflash all boards together; needs a way for
     the operator to trigger it).
 - USB/dock present: stay on (charging), LED shows charge state.

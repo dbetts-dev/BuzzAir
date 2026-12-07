@@ -1,14 +1,14 @@
-# AirBuzz — Recommendations after the first bench test (Dec 3, 2026)
+# BuzzAir — Recommendations after the first bench test (Dec 3, 2026)
 
 > Dated bench record. The Dec 3 tests ran on the old Wi-Fi hubs
 > (`host_a`, `host_single`), since removed; their fairness and UNLOCK
-> logic carried into AirBuzzHost. REST calls below refer to that removed
+> logic carried into BuzzAirHost. REST calls below refer to that removed
 > API. Current state: `handover.md`.
 
 First real-hardware session: 2x ESP32-C3 SuperMini (board 23 =
 controller `30:ED:A0:5B:6B:78`, board 24 = controller
 `48:F6:EE:16:A0:88`, later `host_a`, then `host_single`, then
-AirBuzzHost), Arduino
+BuzzAirHost), Arduino
 core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 (controller `48:F6:EE:16:9F:4C`) was added later for the fairness test.
 
@@ -47,7 +47,7 @@ core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 ### 1. Integration with Brian: stay on his current API — the Buzz Pico serial protocol
 
 **Status (Dec 4, 2026): first cut built and bench-tested as
-`host_pico` (fw 0.4.0), now AirBuzzHost — see `docs/airbuzz-host.md`.** Everything below
+`host_pico` (fw 0.4.0), now BuzzAirHost — see `docs/buzzair-host.md`.** Everything below
 except the LED strip is implemented; a real-Pi test is next.
 
 Yes, stay with Brian's current API. For the chosen "Pico-only
@@ -73,22 +73,22 @@ What Host-A must do to be a drop-in Buzz Pico:
   never fatal.
 - **IDs:** MAC → `"1"`–`"20"` is a **fixed physical label**, exactly
   like GP0→"1" … GP19→"20" on the Pico (`BUTTON_MAP`). Brian maps IDs
-  to teams per show from the roster; AirBuzz does not need a per-show
+  to teams per show from the roster; BuzzAir does not need a per-show
   map. Store the label map in Host-A NVS; print the label on the
   housing.
 
-Consequences for AirBuzz firmware (real work, not just a new env):
+Consequences for BuzzAir firmware (real work, not just a new env):
 
 - **Forward every press, always.** The Pico sends a press whenever a
   button goes down; Brian's judge decides early-buzz / penalty / lock,
-  and clock votes are *loser presses during LOCKED*. Today AirBuzz
+  and clock votes are *loser presses during LOCKED*. Today BuzzAir
   controllers drop presses unless armed — a "Brian mode" must send
-  every press and Host-A must forward all of them. AirBuzz's own
+  every press and Host-A must forward all of them. BuzzAir's own
   ARM/LOCK commands become LED-state mirroring of Brian's
   `WINDOW_STATE`, not gating.
 - **Keep the fairness edge:** when presses arrive within 15 ms,
   Host-A emits them in `ts_us` order (winner first). Brian's judge
-  locks on first arrival, so it agrees with AirBuzz's ranking. Cost:
+  locks on first arrival, so it agrees with BuzzAir's ranking. Cost:
   ≤15 ms extra latency on the winner.
 - **Lockout:** like the Pico, drop presses from `failedControllers`
   locally and flash that controller red.
@@ -110,7 +110,7 @@ Consequences for AirBuzz firmware (real work, not just a new env):
      `ttyACM1`) — needs a second input instance on Brian's server.
   **Decide with Brian before building Host-A's USB side.** Wired Pico
   buttons also give a free fallback in options 2–3.
-- This supersedes the v1 "AirBuzz Host as WS input adapter"
+- This supersedes the v1 "BuzzAir Host as WS input adapter"
   recommendation in `brian-integration.md` for the Pico-only
   architecture; that doc's "no `JUDGE_URL` swap" advice still holds.
 
@@ -135,7 +135,7 @@ solid → 25 press not sent (`press_count` unchanged), 23 wins. Then
 23 (fw 0.3.0) wins → UNLOCK → 23 press reaches host and is ignored →
 25 wins.
 
-If AirBuzz goes on Brian's judge (rec. 1), steal rules are his and
+If BuzzAir goes on Brian's judge (rec. 1), steal rules are his and
 this path is standalone-only.
 
 ### 3. Make host→controller commands robust

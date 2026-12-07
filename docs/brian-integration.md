@@ -1,9 +1,9 @@
-# AirBuzz — Integration with Brian Cunningham's game system
+# BuzzAir — Integration with Brian Cunningham's game system
 
-> **Update Dec 4, 2026:** the integration route is now AirBuzzHost —
+> **Update Dec 4, 2026:** the integration route is now BuzzAirHost —
 > it replaces the Buzz Pico on the Pi's USB and speaks
 > its serial protocol, so no new adapter (`airbuzzInput.ts`) is needed
-> on Brian's side. See `docs/airbuzz-host.md`. The review of Brian's
+> on Brian's side. See `docs/buzzair-host.md`. The review of Brian's
 > system below is still accurate; the "what changes on whose side"
 > recommendation is superseded.
 
@@ -13,7 +13,7 @@ Source: code review of Brian Cunningham's public repo
 Dec 3, 2026). Only what was in that review is included here — no
 invented details about Brian's code. Brian is the game-system
 creator / customer: his system is the sophisticated client/server
-software on tablet + TV web app that AirBuzz must plug into.
+software on tablet + TV web app that BuzzAir must plug into.
 
 ## What Brian's system is
 
@@ -42,7 +42,7 @@ private live show, not a commercial product.
   Pico ("LED Pico", `pico/led_pico/main.py`) drives 20 wand LEDs,
   and the Buzz Pico itself drives a separate 320-LED WS2812
   perimeter strip on GP20. That strip is a distinct show element
-  AirBuzz does not replace.
+  BuzzAir does not replace.
 - **Round, end-to-end (Name That Tune):** host tablet picks a song →
   frontend calls `POST /api/buzzer/open-window` then `/arm-window`
   (`src/features/buzzer/buzzerApi.ts`; window IDs look like
@@ -61,13 +61,13 @@ private live show, not a commercial product.
   set), a server-side "PiSniffer" WebSocket dispatches
   `BUZZ_ACCEPTED` into their game logic (`server/src/index.ts`).
 
-## Strengths relevant to AirBuzz
+## Strengths relevant to BuzzAir
 
 - The judge is cleanly separated from game rules
   (`docs/buzzer-architecture.md`; `server/src/shared/buzzer/judgeController.ts`):
   the judge owns only window state and first-press-wins; the app
   owns eligibility, teams, scoring. That is exactly the seam
-  AirBuzz needs.
+  BuzzAir needs.
 - There is already a judge-remoting seam: `JUDGE_URL` env makes the
   VPS proxy `/api/buzzer` and `/ws/buzzer` to a remote judge over
   HTTP/WS, with a 5 s ping / 10 s pong zombie-connection killer and
@@ -90,7 +90,7 @@ private live show, not a commercial product.
 - WS `/ws/buzzer` emitting the v2 events above; `BUZZ_ACCEPTED`
   payload is exactly `{windowId, controllerId, elapsedMs}`.
   Extra fields (rank, `delta_ms`) would be ignored by today's
-  frontend, which reads only `controllerId` — so AirBuzz can
+  frontend, which reads only `controllerId` — so BuzzAir can
   attach ranking data without breaking Brian.
 - **Player IDs are small strings `"1"`–`"20"`, not MACs.** They are
   assigned sequentially across teams in roster order by
@@ -110,27 +110,27 @@ private live show, not a commercial product.
   Survey Says, `ttoto-*` for TTOTO — the PiSniffer routes on those
   prefixes).
 
-## Recommended integration (v1): AirBuzz Host as ordered input adapter
+## Recommended integration (v1): BuzzAir Host as ordered input adapter
 
 Brian's judge stays authoritative. New file
 `server/src/shared/buzzer/inputs/airbuzzInput.ts` (same pattern as
 `hardwareInput.ts` / `simulationInput.ts`), enabled by env like
-`HARDWARE_INPUT=1`, that receives presses from the AirBuzz Host
+`HARDWARE_INPUT=1`, that receives presses from the BuzzAir Host
 (WS or HTTP) and calls `judgeController.receiveBuzz(controllerId)` —
 **after** running the same clock-vote routing
 `hardwareInput.ts:199-231` does, and translating MAC→controllerId
-via a per-show map. AirBuzz Host does its 15 ms collection and
+via a per-show map. BuzzAir Host does its 15 ms collection and
 delivers presses in ranked order (winner first); Brian's judge
-locking on the first arrival then agrees with AirBuzz's ranking.
-AirBuzz Host also subscribes to Brian's `/ws/buzzer` `WINDOW_STATE`
+locking on the first arrival then agrees with BuzzAir's ranking.
+BuzzAir Host also subscribes to Brian's `/ws/buzzer` `WINDOW_STATE`
 events to drive controller LEDs (armed→blue, winner→green, etc.).
 
 **Do not do the apparently-clean alternative for v1** (point
-`JUDGE_URL` at the AirBuzz Host so it *becomes* the judge): it
+`JUDGE_URL` at the BuzzAir Host so it *becomes* the judge): it
 breaks the NTT clock feature, because clock-vote routing lives only
 in `hardwareInput.ts` (presses during the guessing phase from
 non-guessing teams are diverted to `gameShowStore.clockVote`
-*before* reaching the judge). If presses go straight to an AirBuzz
+*before* reaching the judge). If presses go straight to an BuzzAir
 judge, clock votes arrive as buzzes against a LOCKED window and are
 rejected — the clock never fires. It also orphans the 320-LED
 strip, which is driven by the Buzz Pico from judge events forwarded
@@ -139,13 +139,13 @@ routing out of the hardware adapter and someone takes over the strip.
 
 **What changes on whose side:**
 
-- *Dave's side:* AirBuzz Host needs a press-delivery channel to
+- *Dave's side:* BuzzAir Host needs a press-delivery channel to
   Brian's server (WS recommended, with reconnect), a per-show
   MAC→controllerId map (ideally ingested from Brian's
   `controllerAssignments`, not hand-typed), LED-colour commands
   driven from `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` /
   `TEAM_FAILED`, and it must forward **all** presses, not just the
-  winner (clock votes are loser presses). No change to AirBuzz's
+  winner (clock votes are loser presses). No change to BuzzAir's
   ESP-NOW / fairness core.
 - *Brian's side:* one new input adapter file (~100 lines, mirroring
   `hardwareInput.ts`), an env flag, and the per-show controller map
@@ -195,7 +195,7 @@ routing out of the hardware adapter and someone takes over the strip.
    (GP0–GP19) and `game-state.json` shows controllers up to `"17"`,
    but the failed-controllers computation hardcodes 15
    (`hardwareInput.ts:283`). Controllers 16–20 can never be marked
-   failed/red. AirBuzz's 16-controller fleet fits, but a
+   failed/red. BuzzAir's 16-controller fleet fits, but a
    20-controller show would hit this.
 7. **LED Pico wiring/protocol mismatch — confirm with Brian, likely
    legacy.** `pico/led_pico/main.py` says it receives judge events
@@ -210,7 +210,7 @@ routing out of the hardware adapter and someone takes over the strip.
 9. **No tests, no CI.** No test script or test files were seen;
    `package.json` scripts are dev/build only.
 
-## Fairness gap vs AirBuzz (the selling point)
+## Fairness gap vs BuzzAir (the selling point)
 
 Brian's fairness is "first packet to arrive at the server wins",
 full stop. `receiveBuzz` locks on the first ARMED press and
@@ -243,7 +243,7 @@ there is no auth, and the judge doesn't survive a restart. For a
 private party where Brian is standing next to the tablet with a
 manual-buzzer fallback (`buzzerMode: 'manual'` exists precisely
 for this), that's acceptable. For a paying audience where a wrong
-winner is a dispute, it isn't — and that is exactly where AirBuzz's
+winner is a dispute, it isn't — and that is exactly where BuzzAir's
 ranked 15 ms window is the upgrade worth selling.
 
 **Top 3 for Brian to fix first:** (1) reconnect + response checking
@@ -256,24 +256,24 @@ restarts and fix Spotify refresh.
 it:** (1) controller-ID mapping — who owns the MAC→`"1"`–`"20"`
 map, and is it rebuilt from the roster every show? Also confirm
 max controller count (Pico does 20, failed-list caps at 15).
-(2) Clock votes + LED strip — confirm AirBuzz must forward *all*
+(2) Clock votes + LED strip — confirm BuzzAir must forward *all*
 presses, and who drives the 320-LED perimeter strip if the Buzz
 Pico goes away, plus which `led-effect`s are actually used in a
 show vs diagnostics. (3) Integration shape + reachability — agree
-the v1 shape (AirBuzz Host as ordered input adapter, Brian's judge
+the v1 shape (BuzzAir Host as ordered input adapter, Brian's judge
 stays authoritative — *not* a `JUDGE_URL` judge swap), and confirm
-the AirBuzz Host will be reachable from Brian's VPS over
+the BuzzAir Host will be reachable from Brian's VPS over
 Tailscale/LAN with a stable address.
 
 ## Integration checklist
 
-- [ ] New `server/src/shared/buzzer/inputs/airbuzzInput.ts`: WS client to AirBuzz Host, reconnect with backoff, calls `judgeController.receiveBuzz()` + clock-vote routing from `hardwareInput.ts:199-231`
+- [ ] New `server/src/shared/buzzer/inputs/airbuzzInput.ts`: WS client to BuzzAir Host, reconnect with backoff, calls `judgeController.receiveBuzz()` + clock-vote routing from `hardwareInput.ts:199-231`
 - [ ] Per-show MAC→controllerId `"1"`–`"20"` map, sourced from Brian's `controllerAssignments` (rebuild per roster); verify against `ss-faceoff` / `ttoto-*` window handling
-- [ ] AirBuzz Host delivers **all** presses in ranked order after its 15 ms window (winner first); losers must still arrive (clock votes, `BUZZ_RECEIVED` log)
-- [ ] AirBuzz Host subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colours from `hardwareInput.ts:42-52`
+- [ ] BuzzAir Host delivers **all** presses in ranked order after its 15 ms window (winner first); losers must still arrive (clock votes, `BUZZ_RECEIVED` log)
+- [ ] BuzzAir Host subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colours from `hardwareInput.ts:42-52`
 - [ ] `BUZZ_ACCEPTED` emitted with `{windowId, controllerId, elapsedMs}` plus optional `rank` / `delta_ms` (backwards-compatible — Brian reads only `controllerId`)
 - [ ] Window IDs treated as opaque strings and echoed verbatim (`song-…-steal-{n}`, `ss-*`, `ttoto-*`)
 - [ ] Decide LED-effect inventory (`led-test` / `led-effect` / `led-pixel`) — most are strip effects, not wand effects
 - [ ] Decide who drives the 320-LED perimeter strip if the Buzz Pico is retired; resolve the LED Pico UART/GP20 mismatch with Brian
-- [ ] Bench test the failure modes, not just the happy path: kill the AirBuzz Host link mid-round, kill the tablet WS, early-buzz in an initial window, two presses <15 ms apart, clock vote during guessing phase
-- [ ] Confirm network path: AirBuzz Host reachable from Brian's VPS (Tailscale), port/firewall, and what happens on `JUDGE_URL`-style proxy 502s
+- [ ] Bench test the failure modes, not just the happy path: kill the BuzzAir Host link mid-round, kill the tablet WS, early-buzz in an initial window, two presses <15 ms apart, clock vote during guessing phase
+- [ ] Confirm network path: BuzzAir Host reachable from Brian's VPS (Tailscale), port/firewall, and what happens on `JUDGE_URL`-style proxy 502s

@@ -1,4 +1,4 @@
-# AirBuzz — Technical Brief (Markdown)
+# BuzzAir — Technical Brief (Markdown)
 
 This is the 10-page technical brief (`game-show-controller-slick-sheet`,
 Dec 2, 2026) in Markdown form. Lead: **"Keep your buzzers. Cut the
@@ -10,7 +10,7 @@ repo is current — see "Conflicts with the repo" at the end.
 
 > **Archived Dec 4, 2026.** This brief describes the original Host-A +
 > Host-B Wi-Fi design with a REST/WebSocket API, which was dropped.
-> Production is AirBuzzHost (one ESP, no Wi-Fi) on USB serial to
+> Production is BuzzAirHost (one ESP, no Wi-Fi) on USB serial to
 > Brian's Pi, replacing his Buzz Pico. See `../../README.md` and
 > `../decisions.md`. Kept for the pitch and the reasoning.
 

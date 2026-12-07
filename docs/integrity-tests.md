@@ -1,6 +1,6 @@
-# Integrity tests — AirBuzz as a replacement for the wired Buzz Pico
+# Integrity tests — BuzzAir as a replacement for the wired Buzz Pico
 
-The question: can AirBuzz (radio controllers + AirBuzzHost) replace
+The question: can BuzzAir (radio controllers + BuzzAirHost) replace
 Brian's wired Buzz Pico without the game ever getting a wrong or
 missing answer? `tools/integrity_suite.py` answers it with numbers,
 on the bench, without anyone pressing a button. Latest results:
@@ -13,9 +13,9 @@ The wired Buzz Pico (`pico/buzz_pico/main.py` in
 `brianncunningham/game-show` @ `0dc27d3`) is the baseline. What it
 does, read from its code:
 
-| | Wired Buzz Pico | AirBuzz |
+| | Wired Buzz Pico | BuzzAir |
 | --- | --- | --- |
-| Lost presses | none (a wire) — **AirBuzz must show 0** | radio: acknowledged + resent, counted if lost |
+| Lost presses | none (a wire) — **BuzzAir must show 0** | radio: acknowledged + resent, counted if lost |
 | How a press is seen | polls all 20 buttons once per loop; `sleep_ms(10)` + LED work, so **≥ 10 ms per loop** | button interrupt, timestamped in µs |
 | Order of near-simultaneous presses | buttons down in the same poll are sent in **GPIO number order**, not press order | ranked by press time inside a 15 ms window |
 | Held button | resends every 50 ms while held (level-triggered, 50 ms debounce) | one press per button edge (20 ms debounce) |
@@ -28,7 +28,7 @@ notice.**
 
 ## Running it
 
-AirBuzzHost fw ≥ 0.6.1 on USB, every labelled controller powered and
+BuzzAirHost fw ≥ 0.6.1 on USB, every labelled controller powered and
 `alive`. Bench only: the suite floods the Pi path and moves the radio
 channel (and moves it back).
 
@@ -46,7 +46,7 @@ Exit code 0 = everything passed. Writes
 How the laptop stands in for the Pi: it sends Brian's judge messages
 (`WINDOW_STATE`, `RESET`, `CLOCK_START`) verbatim and reads the
 `{"controllerId":"N"}` lines exactly as Brian's `hardwareInput.ts`
-would. For "e2e" tests AirBuzzHost (fw 0.6.1) lets the controllers'
+would. For "e2e" tests BuzzAirHost (fw 0.6.1) lets the controllers'
 synthetic test presses through the **real** path — lockout check,
 fairness window, `controllerId` output — and adds `lat_us` (press →
 line written) to its `window` diagnostic. Real button presses are
@@ -57,16 +57,16 @@ still not forwarded during a test.
 | Test | What it does | Pass |
 | --- | --- | --- |
 | `preflight` | `status`: who is alive, channel, fw | `ready`, ≥ 2 controllers alive, all on the host's channel |
-| `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no AirBuzzHost reset, a reply every time |
+| `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no BuzzAirHost reset, a reply every time |
 | `soak` | every controller sends 3000 presses (10 ms mean, randomised so they collide) | **0 lost** |
 | `burst` | every controller sends 1000 presses ~2 ms apart, all at once | **0 lost** |
 | `e2e` | judge ARMED, every controller sends 1000 presses through the real path; count the `controllerId` lines | **every press → exactly one line**, no strays |
 | `lockout` | ARMED with controller 1 in `failedControllers`, 300 presses each, then `RESET` and 20 more | locked: 0 lines, every press dropped; others: all through; after RESET: all through |
-| `order` | 200 tie rounds at 5, 2, 1, 0.5, 0.25 ms spacing: AirBuzzHost broadcasts a shuffled order, controller *k* fires *k* × spacing later | at ≥ 2 ms, the Pi's **first line is the first press in ≥ 99 %** of rounds |
+| `order` | 200 tie rounds at 5, 2, 1, 0.5, 0.25 ms spacing: BuzzAirHost broadcasts a shuffled order, controller *k* fires *k* × spacing later | at ≥ 2 ms, the Pi's **first line is the first press in ≥ 99 %** of rounds |
 | `state` | judge ARMED; poll `status` until every controller reports the new round | all within 15 s (HELLO every 5 s bounds the *reporting*; the beacon applies it in < 0.5 s) |
 | `clock` | 10× `CLOCK_START 2000` → `CLOCK_EXPIRED`, timed on the laptop | within ± 20 ms |
 | `channel` | move to another channel, wait for every controller, 200-press soak there, move back | each move ≤ 20 s, 0 lost |
-| `stability` | after everything | no AirBuzzHost or controller reboot |
+| `stability` | after everything | no BuzzAirHost or controller reboot |
 
 Statistics in the report: loss rates come with a **95 % upper
 bound** (rule of three when nothing was lost: 0 in *n* → < 3/*n*);
@@ -86,11 +86,11 @@ numbers would be lower.
 ## Results
 
 Latest full run: [`test-reports/2026-12-05-integrity.md`](test-reports/2026-12-05-integrity.md)
-(3 C3 controllers, AirBuzzHost on channel 1, bench distance).
+(3 C3 controllers, BuzzAirHost on channel 1, bench distance).
 
 **11 / 11 passed** (Dec 5, 2026, 5.8 min).
 
-| | AirBuzz, measured | Wired Buzz Pico |
+| | BuzzAir, measured | Wired Buzz Pico |
 | --- | --- | --- |
 | Presses lost, radio | **0 of 12 000** (soak 9000 + burst 3000); 95 % upper bound 0.025 % | 0 (wire) |
 | Presses → `controllerId` lines, end to end | **3000 of 3000**, no extras | — |
@@ -110,10 +110,10 @@ Reading it:
 
 - **Nothing was lost or invented.** 12 000 radio presses and 3000
   end-to-end lines, all accounted for — the wired baseline.
-- **AirBuzz orders close presses far better than the wire.** The
+- **BuzzAir orders close presses far better than the wire.** The
   Pico reads buttons once per ≥ 10 ms loop and sends whatever is down
   in GPIO order, so below ~10 ms the lowest-numbered button wins about
-  as often as the first one. AirBuzz timestamps each press and gets
+  as often as the first one. BuzzAir timestamps each press and gets
   the winner right 99–100 % of the time down to 1 ms.
 - **The price is ~15 ms of latency** — the fairness window, by
   design, and constant (p50 → p99 is 2 ms). It is far below what a
@@ -121,10 +121,10 @@ Reading it:
 - Below 0.5 ms the full order (2nd vs 3rd) is close to a coin toss
   (one radio frame's airtime); the winner is still right 82–98 %.
 
-### Dec 5 afternoon: new AirBuzzHost board, 4 controllers — 8 / 11
+### Dec 5 afternoon: new BuzzAirHost board, 4 controllers — 8 / 11
 
 [`test-reports/2026-12-05-integrity-1231.md`](test-reports/2026-12-05-integrity-1231.md).
-AirBuzzHost moved to board 14 (Seeed XIAO ESP32-C3, external
+BuzzAirHost moved to board 14 (Seeed XIAO ESP32-C3, external
 antenna); board 24 became controller `"4"`. Same firmware, same
 bench, channel 1.
 
@@ -136,13 +136,13 @@ bench, channel 1.
 | e2e, lockout, order, state, clock, serial, stability | PASS — 4000 / 4000 lines, lockout exact, first press right 100 % at 2 ms, 98.5 % at 1 ms |
 
 What the counters say: every lost press is a controller `tx_drop`
-(gave up after all resends), and AirBuzzHost counted **1430 and 1265
+(gave up after all resends), and BuzzAirHost counted **1430 and 1265
 duplicates** from controllers 1 and 2 (board 24 as host: 1–9). So the
-presses *arrived*, but the radio acknowledgement from AirBuzzHost
+presses *arrived*, but the radio acknowledgement from BuzzAirHost
 often did not get back, the controller resent, and after 6 tries gave
 up. Controller 3, nearest (−37 dBm), had 0 duplicates and 0 lost.
 Board 14 hears the controllers well (−37 to −62 dBm vs −70 to −79
-via board 24), so the weak direction is **AirBuzzHost → controller**:
+via board 24), so the weak direction is **BuzzAirHost → controller**:
 the XIAO's transmit path (antenna connector / placement / TX power)
 or an extra controller's airtime. Not yet separated — open item:
 swap the host back to board 24 with 4 controllers, and check board

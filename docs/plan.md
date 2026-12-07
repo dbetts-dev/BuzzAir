@@ -1,18 +1,18 @@
-# AirBuzz — Controller Plan (Rev 2)
+# BuzzAir — Controller Plan (Rev 2)
 
 Source: the Game Show Controller Plan web artifact (`game-show-controller-plan`,
 Rev 2, Dec 2, 2026) and the 10-page technical brief
-(`archive/technical-brief.md`), updated Dec 4, 2026 for AirBuzzHost (one
+(`archive/technical-brief.md`), updated Dec 4, 2026 for BuzzAirHost (one
 ESP on USB serial to Brian's Pi; the original two-host Wi-Fi design is
 dropped). Where this file and the repo code disagree, the repo is current.
 Firmware, protocol and telemetry details live in `../README.md` and
-`airbuzz-host.md`.
+`buzzair-host.md`.
 
 ## The product
 
-AirBuzz is a drop-in wireless/battery core module for hand-controller
+BuzzAir is a drop-in wireless/battery core module for hand-controller
 housings and buttons the customer already owns (RJ45 cables today), plus
-AirBuzzHost, which arbitrates presses and hands them to the game system
+BuzzAirHost, which arbitrates presses and hands them to the game system
 over USB serial.
 
 - **You keep:** housings, buttons, player feel, the gaming system's
@@ -22,7 +22,7 @@ over USB serial.
   arbitrated, auditable record of who pressed first.
 
 Audience: the game-system creator — heavily technical, more software than
-hardware. The gaming system is the configurator; AirBuzzHost never decides
+hardware. The gaming system is the configurator; BuzzAirHost never decides
 game logic, it arbitrates presses and reports them.
 
 ## Controller core module (Rev 2)
@@ -42,7 +42,7 @@ game logic, it arbitrates presses and reports them.
   soft power latch (`roadmap.md`, R1).
 - Radio: ESP-NOW, private network, no Wi-Fi/internet for buzzers.
   Presses go unicast and are acknowledged and resent; game state rides
-  in AirBuzzHost's beacon. Channel chosen per venue with a survey
+  in BuzzAirHost's beacon. Channel chosen per venue with a survey
   (default 6); controllers follow the beacon — see `../README.md` and
   `radio-reliability.md`.
 - Soldering: wires to through-holes / connectors only. No surface-mount
@@ -53,12 +53,12 @@ game logic, it arbitrates presses and reports them.
 - 16 controllers, ~$16 each, ~$255 fleet (module + battery + switch +
   light pipe; housings and buttons are the customer's and are not
   included). 20 S3 boards cover 16 controllers + 4 spares, from 2x
-  10-packs. AirBuzzHost is a C3 (bench boards on hand).
+  10-packs. BuzzAirHost is a C3 (bench boards on hand).
 - Always-armed draw on S3 is ~90 mA, so 500 mAh is ~4.7 h; polling
   ~22 mA is ~19 h. Charge at 100 mA is ~5 h, at 300 mA ~1.7 h plus
   CV taper. Current draw / lifetime is secondary to cost, per Dave.
 
-## AirBuzzHost
+## BuzzAirHost
 
 - One ESP32-C3, **no Wi-Fi**, USB-powered by Brian's venue Pi and
   connected to it over USB serial in place of his Buzz Pico. Speaks the
@@ -67,25 +67,25 @@ game logic, it arbitrates presses and reports them.
 - ESP-NOW only, so the radio never stalls on Wi-Fi activity — the
   15 ms fairness window holds.
 - No local buttons or status LEDs other than power; BOOT/RST hidden.
-- Protocol and bench results: `airbuzz-host.md`.
+- Protocol and bench results: `buzzair-host.md`.
 
 ## Arbitration
 
 - Gate: Brian's judge decides early / locked / clock-vote presses;
-  AirBuzzHost forwards every press and drops only those from
+  BuzzAirHost forwards every press and drops only those from
   controllers the judge lists as failed (lockout).
 - Timestamp: press timestamped in the button ISR (`micros()`).
-  AirBuzzHost re-stamps each press on its own clock
+  BuzzAirHost re-stamps each press on its own clock
   (`receive time − age_us`).
 - Fairness window: 15 ms, collected and ranked by timestamp, not
   arrival order; sent to the Pi earliest first, so Brian's judge (which
   locks on the first line) agrees.
-- Lock: Brian's judge locks and sends `BUZZ_ACCEPTED`; AirBuzzHost
+- Lock: Brian's judge locks and sends `BUZZ_ACCEPTED`; BuzzAirHost
   mirrors it onto the controller LEDs.
 - Edge cases: early presses go to Brian's judge, which applies its own
   early-buzz rule; one press per button edge, so a held button never
   repeats; contact bounce debounced (20 ms); a controller dropping out
-  mid-round doesn't stop the round for the rest, and AirBuzzHost
+  mid-round doesn't stop the round for the rest, and BuzzAirHost
   reports it stale / offline (fw 0.5.0).
 
 ## Configuration model
@@ -93,13 +93,13 @@ game logic, it arbitrates presses and reports them.
 The gaming system configures what varies — today through Brian's
 existing judge messages (arming, lockout, winner, team colour). Per-
 controller identity is a fixed label `"1"`–`"20"` per MAC, stored on
-AirBuzzHost. Per-state / team colours on the S3 RGB LED are a future
+BuzzAirHost. Per-state / team colours on the S3 RGB LED are a future
 item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
 
 ## Prototype (on hand, Dec 2026)
 
 All 4 of Dave's ESP32-C3 SuperMini HW-466AB boards (ESP32-C3FH4,
 USB-C, BOOT/RST, Amazon X004CWS5ZP). USB-powered, no battery.
-3 controllers + 1 AirBuzzHost, BOOT GPIO9, blue LED GPIO8 blink
+3 controllers + 1 BuzzAirHost, BOOT GPIO9, blue LED GPIO8 blink
 patterns (no RGB on C3). Same packets as the S3 production controller
 — a board change, not a rewrite.
