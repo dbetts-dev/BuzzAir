@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.7.1";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.7.2";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
@@ -62,6 +62,11 @@ inline constexpr uint32_t PRESS_SEND_TIMEOUT_MS = 50;  // no send callback
 // Measured Dec 4, 2026: ~8 % of sends on a channel shared with a
 // strong home router, 0.4 % on a quieter one. Pick a quiet channel.
 inline constexpr uint32_t PRESS_SLOW_US = 5000;
+// Controllers log a "[slow]" line on USB for each press whose
+// acknowledgement took longer than this, or failed: to find the rare
+// 4-11 ms delays that flip close finishes (Dec 7, 10 ms ties: 2 wrong
+// of 10 000). Only slow sends print, so normal presses cost nothing.
+inline constexpr uint32_t PRESS_LOG_SLOW_US = 2000;
 // --- Board selection -----------------------------------------------------
 // AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
 // Without it the build is for the C3 prototype board. Pins below are
