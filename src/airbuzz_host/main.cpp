@@ -439,6 +439,8 @@ static bool tie_waiting = false;
 static uint32_t tie_deadline_ms = 0, tie_next_ms = 0;
 struct TiePress { uint8_t label; uint32_t press_us; };
 static TiePress tie_got[MAX_LABELS];
+// Log a right tie round too when its timing error is over this.
+static constexpr uint32_t TIE_LATE_LOG_US = 3000;
 static uint8_t tie_got_n = 0;
 static uint32_t tie_complete = 0, tie_correct = 0, tie_wrong = 0,
                 tie_incomplete = 0;
@@ -654,6 +656,7 @@ static void tie_evaluate() {
   }
   // Timing error: measured gap between adjacent controllers vs spacing.
   // Uses the expected order, so it is meaningful even when wrong.
+  uint32_t round_err_max = 0;
   for (uint8_t k = 1; k < tie_n; k++) {
     uint32_t a = 0, b = 0;
     for (uint8_t i = 0; i < tie_got_n; i++) {
@@ -665,15 +668,19 @@ static void tie_evaluate() {
     tie_err_sum += e;
     tie_err_n++;
     if (e > tie_err_max) tie_err_max = e;
+    if (e > round_err_max) round_err_max = e;
   }
-  if (correct) {
-    tie_correct++;
-  } else {
-    tie_wrong++;
+  if (correct) tie_correct++;
+  else tie_wrong++;
+  // Wrong rounds, and right ones with a timing error over
+  // TIE_LATE_LOG_US ("late"), get a line with the measured gaps, to
+  // match against the controllers' "[slow]" USB lines (bench only).
+  if (!correct || round_err_max > TIE_LATE_LOG_US) {
     JsonDocument doc;
     doc["airbuzz"] = "tie_round";
     doc["round"] = tie_round;
-    doc["result"] = "wrong";
+    doc["result"] = correct ? "late" : "wrong";
+    doc["err_us"] = round_err_max;
     JsonArray exp = doc["expected"].to<JsonArray>();
     JsonArray got = doc["got"].to<JsonArray>();
     for (uint8_t i = 0; i < tie_n; i++) {
