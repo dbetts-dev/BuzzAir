@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.7.2";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.8.0";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
@@ -67,6 +67,19 @@ inline constexpr uint32_t PRESS_SLOW_US = 5000;
 // 4-11 ms delays that flip close finishes (Dec 7, 10 ms ties: 2 wrong
 // of 10 000). Only slow sends print, so normal presses cost nothing.
 inline constexpr uint32_t PRESS_LOG_SLOW_US = 2000;
+// Late-press correction (fw 0.8.0). About 1 % of sends wait 2-10 ms
+// inside the radio after age_us is stamped, so the host places that
+// press too late. Dec 7 bench: the host's error was the send's
+// send->ack time minus the controller's usual ack time, +/- 0.3 ms,
+// in 27 of 28 cases. So after a send slower than PRESS_FIX_MIN_US the
+// controller sends a PressFixPacket with the extra time, and the host
+// moves the press earlier if its window is still open.
+inline constexpr uint32_t PRESS_FIX_MIN_US = 1500;
+inline constexpr uint32_t PRESS_FIX_MAX_US = 15000;  // never move further
+inline constexpr uint32_t ACK_BASE_INIT_US = 700;    // until measured
+// BuzzAirHost waits this long after the last press of a tie round
+// before scoring it, so a correction can still arrive.
+inline constexpr uint32_t TIE_FIX_GRACE_MS = 5;
 // --- Board selection -----------------------------------------------------
 // AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
 // Without it the build is for the C3 prototype board. Pins below are

@@ -2,7 +2,7 @@
 
 What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured. Current as of
-fw 0.7.1; the latest measurements are in `integrity-tests.md`.
+fw 0.8.0; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
@@ -58,6 +58,20 @@ filters, so a missed state cannot change who wins. The eligible list
 holds up to 20 MACs (was 8). `status` shows each controller's `round`
 next to the host's, so a controller that is out of step is visible.
 
+### Late-press correction (fw 0.8.0)
+
+`age_us` is stamped just before the controller hands a press to the
+radio. About 1 % of sends then wait 2–10 ms inside the radio (for the
+air, or radio-level retries) before the host receives them; the host
+would place those presses that much too late. The controller times
+each send to its acknowledgement; when one takes longer than 1.5 ms it
+sends a `PressFixPacket` (seq + extra µs over its usual time), and
+BuzzAirHost moves the press earlier if its fairness window is still
+open. Measured: worst timing error 10.7 ms → 1.95 ms in 10 000 rounds
+(`integrity-tests.md`). `status` counts `fixes` (received) and
+`fixes_applied` (moved a press still in play) per controller.
+Controllers also print a `[slow]` line on USB for every send over 2 ms.
+
 ## Health and pre-show check
 
 Controllers send a HELLO every 5 s (uptime, channel, fw, battery,
@@ -77,6 +91,7 @@ it is `stale`, after 30 s `offline`; each change prints
 | `tx_retries`, `tx_drops` | controller-side resends, presses given up |
 | `tx_slow` | acks slower than 5 ms — a busy channel (see below) |
 | `press_mbps` | PHY rate of its last packet |
+| `fixes`, `fixes_applied` | late-press corrections received / applied (above) |
 | `hellos_lost`, `reboots`, `uptime_s`, `fw`, `channel`, `battery_mv` | |
 
 BuzzAirHost's own counters, all 0 when healthy: `rx_drops` and
@@ -163,9 +178,9 @@ For people, < 1 ms is a tie. The floor is roughly one frame's airtime
 other after `age_us` is stamped. Rare large errors (up to ~11 ms) are
 slow acks from the radio retrying on a busy channel.
 
-Since then the press rate went up to 12 Mbps (above), which cut the
-average timing error to 0.2–0.5 ms. Not done: using the radio's
-hardware receive timestamp on BuzzAirHost.
+Since then the press rate went up to 12 Mbps, which cut the average
+timing error to 0.2–0.5 ms, and the late-press correction (0.8.0)
+removed the rare large errors (above).
 
 After fw 0.6.0 (beacon ~140 bytes, boards 24 + 26 on 0.6.0, 23 + 25
 on 0.5.0 — the press format did not change): soak 3 × 2000, 0 lost;

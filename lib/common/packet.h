@@ -15,6 +15,7 @@ inline constexpr uint8_t PKT_HELLO = 2;
 // 3 was PKT_COMMAND (fw <= 0.5.0); state is in the beacon now.
 inline constexpr uint8_t PKT_BEACON = 4;
 inline constexpr uint8_t PKT_TEST = 5;
+inline constexpr uint8_t PKT_PRESS_FIX = 6;  // fw 0.8.0, see PressFixPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -54,6 +55,20 @@ struct PressPacket {
   uint16_t test_round;  // test presses: test id (soak) or round (tie)
 } __attribute__((packed));
 inline constexpr uint8_t PRESS_FLAG_TEST = 0x01;  // synthetic, test mode
+
+// Controller -> Host, unicast, right after a press whose send took
+// longer than usual (PRESS_FIX_MIN_US in config.h): the radio held it
+// for extra_us after age_us was stamped, so the press really happened
+// extra_us earlier than the host placed it. The host moves that press
+// (boot_id + seq) earlier if its fairness window is still open.
+// Older hosts ignore it; older controllers never send it.
+struct PressFixPacket {
+  uint8_t type;  // PKT_PRESS_FIX
+  uint8_t mac[6];
+  uint16_t boot_id;
+  uint32_t seq;
+  uint32_t extra_us;
+} __attribute__((packed));
 
 // Controller -> Host, on boot and every HELLO_INTERVAL_MS (5 s).
 // battery_mv: millivolts, or BATTERY_MV_NOT_PRESENT (-1) when the

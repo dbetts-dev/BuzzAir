@@ -27,13 +27,14 @@ in direction but not scheduled. What is already done: `history.md`.
 
 Smaller items:
 
-- Rare single timing errors of 4–10 ms (about 1 % of rounds at 2–5 ms
-  spacing, at any rate), most likely the radio's own retries, which
-  `age_us` cannot see (`integrity-tests.md`).
-- Why the `90:DA:72…` S3s lost broadcast HELLOs (fixed by going
-  unicast; the cause is unknown).
-- Controller `"7"` (board 36) once went silent after a host reflash
-  and needed a reset; not seen since.
+- Replace board #36 (controller `"7"`): weak receiver — loses the
+  host's beacon and broadcasts, worst on channel 11
+  (`integrity-tests.md`). Other `90:DA:72…` S3s lost broadcast HELLOs
+  before 0.7.1 too; worth checking each new board's beacon loss on
+  channels 1, 6 and 11 before it joins the fleet.
+- The late-press correction leans on the controller's usual ack time;
+  one case in 28 would have been over-corrected by ~4 ms. Watch
+  `fixes` and the order test at the venue.
 - Rename the code to BuzzAir (env names, CLI, JSON key). It changes
   CI, so it needs Dave's OK.
 - Setup tooling: save and restore the label map from a file, and an
