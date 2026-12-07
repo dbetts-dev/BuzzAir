@@ -72,7 +72,7 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.6.2 | BuzzAirHost | COM18 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.6.3 | BuzzAirHost | COM18 |
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"11"` | COM14 |
 | 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"12"` | COM12 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"13"` | COM15 |
@@ -209,6 +209,7 @@ BOOT is bench-test only.
 | Dec 5 | S3 SuperMini boots (4 MB flash, quad PSRAM), MAC from eFuse, WS2812 is GRB, watchdog reset after flashing | 0.6.2 | S3 = controller `"5"`: LED colors and BOOT button checked |
 | Dec 6 | BuzzAirHost moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (host) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 — open |
 | Dec 6 | S3 SuperMinis #31–39 flashed as controllers `"6"`–`"14"`; board 24 → 0.6.2 | 0.6.2 | 12 live controllers: soak 300 / 300 each, 0 resends; armed white and BOOT checked on all, winner green on #31 |
+| Dec 7 | Host receive queue 32 → 256, `rx_drops` / `hello_drops` in `status`, loop wakes on each press; tie test takes `ids`; suite order test covers 2 / 5 ms with fewer controllers | 0.6.3 (host) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s total — channel capacity, not the host (`docs/integrity-tests.md`) |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in BuzzAirHost.
