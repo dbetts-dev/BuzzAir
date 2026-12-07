@@ -85,10 +85,15 @@ numbers would be lower.
 
 ## Results
 
-Latest full run: [`test-reports/2026-12-05-integrity.md`](test-reports/2026-12-05-integrity.md)
-(3 C3 controllers, BuzzAirHost on channel 1, bench distance).
+**Latest: 11 / 11 with 14 controllers, fw 0.7.1, Dec 7** — see
+"Dec 7, later" below and
+[`test-reports/2026-12-07-integrity-0903.md`](test-reports/2026-12-07-integrity-0903.md).
+The runs are listed oldest first.
 
-**11 / 11 passed** (Dec 5, 2026, 5.8 min).
+### Dec 5: first full run, 3 C3 controllers — 11 / 11
+
+[`test-reports/2026-12-05-integrity.md`](test-reports/2026-12-05-integrity.md)
+(BuzzAirHost on channel 1, bench distance), 5.8 min.
 
 | | BuzzAir, measured | Wired Buzz Pico |
 | --- | --- | --- |
@@ -229,7 +234,8 @@ as regressions.
 
 Reports: [`2026-12-07-integrity-0900.md`](test-reports/2026-12-07-integrity-0900.md)
 and [`2026-12-07-integrity-0903.md`](test-reports/2026-12-07-integrity-0903.md).
-All controllers on 0.7.1 except #37 (0.6.2, no USB data on its cable).
+All controllers on 0.7.1 except #37 (0.6.2, no USB data on its cable;
+reflashed later the same day).
 
 **Faster press rate.** The host announces a press PHY rate in the
 beacon (`{"airbuzz":"set_rate","mbps":12}`, NVS, default 12); 0.7.x
@@ -296,6 +302,6 @@ pass bar (≥ 99 % at ≥ 2 ms) holds.
   in the housings, and at the venue during load-in.
 - **20 controllers.** 14 on the bench since Dec 7 (see above): fine
   at realistic rates, capacity-limited above ~700 presses / s.
-- **A real Pi.** The laptop plays the Pi; USB behaviour on Linux and
+- **A real Pi.** The laptop plays the Pi; USB behavior on Linux and
   Brian's server reading the lines is still the open real-Pi test.
 - **Wired numbers are modelled**, not measured on a Pico.

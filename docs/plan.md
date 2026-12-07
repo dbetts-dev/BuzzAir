@@ -28,8 +28,9 @@ game logic, it arbitrates presses and reports them.
 ## Controller core module (Rev 2)
 
 - Board: ESP32-S3 SuperMini (ESP32-S3FH4R2, 4 MB flash + 2 MB PSRAM,
-  dual-core 240 MHz). DWEII 10-pack, $35.99/10 = $3.60/board, 1 pack
-  ordered Dec 4, 2026 (see `../hardware/esp32-s3-supermini-hw747/`).
+  dual-core 240 MHz). DWEII 10-pack, $35.99/10 = $3.60/board; the first
+  pack arrived Dec 5, 2026 and all 10 run as controllers (see
+  `../hardware/esp32-s3-supermini-hw747/`).
 - No display. Only the onboard WS2812 RGB LED (GPIO48), made visible with
   a light pipe, plus static LED states.
 - Button: the customer's existing button, 2 wires to GPIO4 + GND.
@@ -91,15 +92,18 @@ game logic, it arbitrates presses and reports them.
 ## Configuration model
 
 The gaming system configures what varies — today through Brian's
-existing judge messages (arming, lockout, winner, team colour). Per-
+existing judge messages (arming, lockout, winner, team color). Per-
 controller identity is a fixed label `"1"`–`"20"` per MAC, stored on
-BuzzAirHost. Per-state / team colours on the S3 RGB LED are a future
+BuzzAirHost. Per-state / team colors on the S3 RGB LED are a future
 item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
 
 ## Prototype (on hand, Dec 2026)
 
-All 4 of Dave's ESP32-C3 SuperMini HW-466AB boards (ESP32-C3FH4,
-USB-C, BOOT/RST, Amazon X004CWS5ZP). USB-powered, no battery.
-3 controllers + 1 BuzzAirHost, BOOT GPIO9, blue LED GPIO8 blink
-patterns (no RGB on C3). Same packets as the S3 production controller
-— a board change, not a rewrite.
+- 10 S3 SuperMinis (the production board) as controllers `"1"`–`"10"`,
+  USB-powered on the bench, no battery yet.
+- 4 ESP32-C3 SuperMini HW-466AB boards (Amazon X004CWS5ZP) as
+  controllers `"11"`–`"14"`: BOOT GPIO9, blue LED GPIO8 (no RGB).
+- BuzzAirHost on a Seeed XIAO ESP32-C3 with an external antenna.
+
+C3 and S3 controllers run the same code and packets; the board is a
+build option. Board list: `operations.md`.

@@ -9,23 +9,36 @@ Role: production controller core module.
 | Ordered | Dec 4, 2026, Amazon, 1× 10-pack |
 | Listing | "10PCS ESP32 S3 mini Development Board USB-C, ESP32-S3 Supermini … ESP32-S3FH4R2", brand **DWEII** |
 | Price | $35.99 / 10 = $3.60/board |
-| Status | in transit — not yet verified on a real board |
+| Status | arrived Dec 5, 2026; all 10 work, boards 30–39 = controllers `"1"`–`"10"` |
 
 This is a different seller from the ACEIRMC 10-pack in the original
 plan; same board family, same price. 10 boards covers the pilot; a
-16–20 controller fleet needs a second pack once one board passes the
-arrival checklist (top-level `README.md`).
+16–20 controller fleet needs a second pack (checklist for new boards:
+`hardware/README.md`).
+
+## Verified on our boards (Dec 5–7, 2026)
+
+- Boots as an ESP32-S3 with 4 MB flash and quad PSRAM; flash images
+  must use `dio` mode (a `qio` header boot-loops it).
+- MAC from eFuse; native USB `303A:1001`, USB serial number = MAC.
+- WS2812 on GPIO48 is GRB order. BOOT on GPIO0 works.
+- Shipped firmware boot-loops until flashed.
+- Two MAC families in one pack: `90:DA:72…` (8 boards) and
+  `D4:05:92…` (2). The `90:DA` boards lost broadcast HELLOs on a
+  crowded USB hub (fixed in fw 0.7.1 by sending them unicast; cause
+  unknown).
+- Not yet checked: the back silkscreen (`HW-747` or not), the `BAT`
+  pad, the charger, battery runtime.
 
 Listing photos: `photos/listing-dweii-10pack.png`,
 `photos/listing-dweii-front-back.png`.
 
-### What the listing photos show (unverified until boards arrive)
+### What the listing photos show
 
 - Chip marking `ESP32-S3 FH4R2`.
 - Back silkscreen `Super Mini / ESP32-S3` — **no `HW-747` marking
-  visible** in the photo. Record what the real board says (arrival
-  checklist, top-level `README.md`) and rename this folder if it is a
-  different variant.
+  visible** in the photo. Record what the real board says and rename
+  this folder if it is a different variant.
 - B+ / B- pads on the back by the USB-C connector.
 - Small SOT-23 part marked `LTH7` near the RESET button — the usual
   marking for a 4054-type single-cell LiPo charger, consistent with
@@ -40,7 +53,7 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 - GPIO4 (customer button) and GPIO11 are on the edge pins.
 - Red ceramic antenna marked `C3` (not a chip marking).
 
-## Known facts (from listing / plan — unverified)
+## Specs (from listing / plan; see "Verified" above)
 
 | | |
 | --- | --- |
@@ -75,5 +88,5 @@ Linked, not committed:
 - Board schematic (or our own traced one), especially the BAT node,
   any divider to a GPIO, and the power LED.
 - Dimension drawing / 3D model for housing fit and light pipe placement.
-- Photos of front, back and silkscreen when the first board arrives.
+- Photos of front, back and silkscreen of one of our boards.
 - Measured battery runtime over a show length.

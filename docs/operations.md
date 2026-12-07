@@ -1,0 +1,194 @@
+# BuzzAir — Operations
+
+Charge, set up, play, and keep the fleet healthy. Nothing about
+playing a round involves cables or pairing; the fiddly work happens
+once, at load-in. Commands are in `buzzair-host.md`; steps marked
+*(open item)* are not built yet.
+
+## The fleet and its numbers
+
+Each controller's number is a fixed label `"1"`–`"20"` per MAC,
+stored in BuzzAirHost's NVS (namespace `airbuzz`). It survives reset
+and reflash. Brian's game maps numbers to players in roster order, so
+**the number printed on each housing must match its label**.
+
+- A new MAC gets the lowest free number on its first HELLO or press.
+  For a show, set every number on purpose with `set_label` instead.
+- Board numbers (#13, #30, …) are the owner's inventory stickers
+  (`BOARD_INVENTORY.md` in `dbettinger/ha_config`; the S3s #30–39 are
+  not in it yet). Controller numbers are what players see.
+- The S3s are controllers `"1"`–`"10"` in board order. Future S3s
+  take `"11"`–`"20"`; the C3 bench boards are parked on `"11"`–`"14"`
+  until then.
+
+### Bench boards (Dec 7, 2026)
+
+| Board | MAC | Firmware | Controller | Port (Dave's laptop) |
+| --- | --- | --- | --- | --- |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.7.1 | BuzzAirHost | COM18 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.7.1 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.7.1 | `"2"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.7.1 | `"3"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.7.1 | `"4"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.7.1 | `"5"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.7.1 | `"6"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.7.1 | `"7"` | COM21 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.7.1 | `"8"` | COM20 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.7.1 | `"9"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.7.1 | `"10"` | COM22 |
+| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.7.1 | `"11"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.7.1 | `"12"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.7.1 | `"13"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.7.1 | `"14"` | COM13 |
+
+BuzzAirHost is on **channel 1** (the home router is on 6) at press
+rate **12 Mbps**. Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
+Windows keeps each board's COM number (keyed by its MAC) whichever
+USB port or hub it is on.
+
+### Moving BuzzAirHost to another board
+
+A new host board starts with empty NVS: channel 6, rate 12, and
+numbers handed out in the order it hears controllers. Re-apply:
+
+1. `{"airbuzz":"clear_labels"}`, then one `set_label` per MAC from the
+   table above.
+2. `set_rate` if not 12.
+3. `set_channel` last, on its own line, after the others have settled.
+
+## Phase 1 — Charge (before the show)
+
+- Slide switch ON (required to charge), plug in USB-C. The LED shows
+  the charging state, then full *(open item: charge display)*.
+- Power is visible two ways: the light pipe, and a pinhole over the
+  onboard power LED. A dead controller is obvious on a glance down
+  the row.
+- 500 mAh charges at 100 mA in ~5 h, at 300 mA in ~1.7 h plus CV
+  taper.
+- Between shows: switch controllers off for storage (roadmap R1
+  removes the switch).
+
+## Phase 2 — Set up (at load-in, once)
+
+1. Plug BuzzAirHost into the venue Pi's USB (where the Buzz Pico
+   went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
+   `PICO_PORT` = BuzzAirHost's port, e.g. `/dev/ttyACM0`).
+   BuzzAirHost prints `{"airbuzz":"ready",…}` at boot; Brian's server
+   ignores it.
+2. Pick a quiet channel: `survey` lists the venue's Wi-Fi per channel
+   and recommends 1, 6 or 11; `set_channel` stores it. A busy channel
+   delays presses inside the radio, which hurts fairness
+   (`radio-reliability.md`).
+3. Power the controllers. They find BuzzAirHost's channel from its
+   beacon (every 500 ms), at boot and whenever beacons stop. No
+   setup on the controllers.
+4. Check numbers: `labels` lists MAC → number; fix any with
+   `set_label`.
+5. Walk test: arm from Brian's tablet, press each controller once,
+   and check the tablet shows the number on its housing. A wrong
+   number is a wrong label, not a firmware fault.
+6. Pre-show check: `status` shows every controller `alive` and
+   `"ready": true`. Optionally a short soak
+   (`python tools/airbuzz_cli.py PORT soak --count 200`) to confirm 0
+   lost on the chosen channel. Tests are for setup only — never
+   during the show.
+
+## Phase 3 — Play
+
+Nothing changes for the operator: Brian's tablet runs the game as it
+does with the wired Pico. Behind it:
+
+1. Brian's judge arms a window; eligible controllers light solid,
+   locked-out ones slow-blink.
+2. Presses go to the Pi as `{"controllerId":"N"}`, earliest first
+   after the 15 ms fairness window. The judge accepts the first;
+   the winner fast-blinks and the rest go dark.
+3. Presses during a locked window (clock votes) are forwarded too;
+   Brian's server routes them. `RESET` returns everyone to idle.
+
+Controller LEDs:
+
+| State | S3 (RGB, brightness 80/255) | C3 (blue only) |
+| --- | --- | --- |
+| Idle | slow-blink blue | slow blink |
+| Armed | solid white | solid |
+| Armed, but locked out of this window | slow-blink blue (same as idle) | slow blink |
+| Winner | fast-blink green | fast blink |
+| Someone else won | off | off |
+
+## Failure modes
+
+| If this happens | System behavior | Operator action |
+| --- | --- | --- |
+| A controller is low on battery | Nothing reported yet *(open item: battery sense)* | Swap in a spare; charge it later |
+| A controller dies mid-round | The round continues for the rest | Put a spare module in the housing and give it the same number with `set_label` |
+| A press is not acknowledged | The controller resends (12 Mbps, then 1 Mbps from the 3rd attempt); BuzzAirHost drops repeats and counts any truly lost press (`lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
+| A controller goes quiet | `health` line (stale at 12 s, offline at 30 s); `ready` goes false | Check power and range; swap in a spare |
+| A state change to controllers is lost | The state is in every beacon (3× on a change, then every 500 ms); the controller catches up | None |
+| A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |
+| Brian's server dies mid-round | BuzzAirHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; BuzzAirHost needs no action unless its USB stalled |
+| BuzzAirHost USB stalls (seen on Windows after force-killing the program holding the port) | No presses reach the Pi | Tap RST on BuzzAirHost *(real-Pi test pending)* |
+| Disputed finish | BuzzAirHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today *(open item: log them on the Pi)* |
+
+## Retrofit, per controller (one time)
+
+1. Bench test first: flashed, numbered, press checked.
+2. Open the housing, disconnect the RJ45 lead.
+3. Wire the module to the existing button: 2 wires to GPIO4 + GND,
+   through-hole or connector joints only *(open item: firmware reads
+   only BOOT today — roadmap R1 phase B0)*.
+4. Battery: red wire → slide switch → B+ pad, black → B-.
+5. Seat the light pipe over the RGB LED (GPIO48), line up the
+   power-LED pinhole, close the housing.
+6. Switch ON, plug in USB-C, check the charge LED, then a final arm
+   and press test in the closed housing.
+
+Controllers are updated over USB; no OTA on show day.
+
+## Flashing and maintenance
+
+Build and flash with PlatformIO (Arduino core 4.0); `pio` is on
+`PATH` on Dave's machine.
+
+```bash
+pio run -t upload -e controller_s3 --upload-port COMx   # S3 controllers
+pio run -t upload -e controller    --upload-port COMx   # C3 controllers
+pio run -t upload -e airbuzz_host  --upload-port COM18  # BuzzAirHost
+```
+
+- Every board has native USB only (`303A:1001`); the USB serial
+  number is the MAC, so a port can be matched to a board.
+- **Use a USB data cable.** A board on a charge-only cable powers up
+  but never appears as a port — nothing can reach it.
+- After a host reflash, wait ~25 s for every controller to report
+  in before running tests.
+- `platformio.ini` resets with `watchdog-reset` after upload (the
+  default RTS reset left boards in the ROM bootloader). To restart
+  a running board by hand:
+  `python -m esptool --port COMx --before default-reset --after watchdog-reset chip-id`.
+- Flashing with esptool directly (e.g. to follow boards by MAC while
+  COM ports move) needs `--flash-mode dio`. A `qio` image header
+  leaves the S3 in a watchdog boot loop (`ets_loader.c 79`).
+- New S3s ship with firmware that boot-loops, so they drop off USB
+  every 2–3 s until flashed.
+- A board silent after flashing is usually in download mode — press
+  RST. If an upload fails with "No serial data received": hold BOOT,
+  tap RST, release BOOT, upload again.
+- Force-killing a program that holds a COM port can stall the
+  board's USB until RST. Close ports cleanly. Tools here open ports
+  with DTR/RTS low, so they never reset the board.
+- On native USB the boot log is lost unless the monitor is open
+  before reset — press RST *after* opening it. RST and BOOT sit side
+  by side on the SuperMini.
+
+### Health checks
+
+`python tools/airbuzz_cli.py COM18 status` — per controller: `health`,
+`rssi`, `lost`, `tx_drops`, `tx_slow`, `hellos_lost`, `reboots`, `fw`,
+`press_mbps`. Host counters `rx_drops`, `hello_drops`, `serial_short`
+and `diag_skipped` should all be 0. `clear_stats` zeroes everything
+before a measurement. Field meanings: `radio-reliability.md`.
+
+The integrity suite (`python tools/integrity_suite.py COM18`, ~6 min)
+is the full regression check after any firmware change
+(`integrity-tests.md`).

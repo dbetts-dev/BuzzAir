@@ -1,11 +1,13 @@
-# Radio reliability — acked presses, beacon state, health, test mode (fw 0.5–0.6)
+# Radio reliability — delivery, beacon state, health, test mode
 
 What BuzzAir does so no press is silently lost, how to measure it
-without pressing buttons, and what the bench measured (Dec 4, 2026).
+without pressing buttons, and what the bench measured. Current as of
+fw 0.7.1; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
-1. The controller timestamps the press in the button ISR and queues it.
+1. The controller timestamps the press in the button ISR and queues it
+   (up to 32 waiting).
 2. It sends it **unicast** to BuzzAirHost (the host's MAC comes from
    its beacon). The radio acknowledges unicast frames; broadcasts get
    no acknowledgement and no retries.
@@ -13,6 +15,27 @@ without pressing buttons, and what the bench measured (Dec 4, 2026).
    attempt re-stamps `age_us`, so a resent press keeps its place.
 4. BuzzAirHost drops repeats (same `boot_id` + `seq` — a resend after a
    lost ack) and counts gaps in `seq` as **lost presses**.
+
+### Press rate (fw 0.7)
+
+Presses go out at the PHY rate BuzzAirHost announces in its beacon
+(`{"airbuzz":"set_rate","mbps":12}`, stored in NVS, default 12). From
+the 3rd attempt a press drops to 1 Mbps, the most robust rate. Older
+controllers always send at 1 Mbps.
+
+A frame at 12 Mbps takes about a tenth of the airtime of one at
+1 Mbps, so more presses fit on the channel and fewer collide. With 14
+controllers, Dec 7:
+
+| Press rate | 1400 presses / s | 2800 presses / s |
+| --- | --- | --- |
+| 1 Mbps | 37 % lost | 66 % lost |
+| 6 Mbps | 0 | 25 % lost |
+| 12 / 18 / 24 Mbps | 0 | 0 |
+
+A 20-player show makes ~200 presses / s at its very worst. 12 Mbps is
+the slowest clean rate, so it keeps the most range margin. **Range at
+12 Mbps at show distance is still untested.**
 
 ## Game state in the beacon (fw 0.6.0)
 
@@ -37,7 +60,11 @@ next to the host's, so a controller that is out of step is visible.
 
 ## Health and pre-show check
 
-Every packet from a controller marks it alive. After 12 s of silence
+Controllers send a HELLO every 5 s (uptime, channel, fw, battery,
+send counters). Since fw 0.7.1 it goes unicast to BuzzAirHost once
+the host is known, so the radio retries it like a press (broadcast
+HELLOs from some S3s were lost 15–28 % of the time). Every packet
+from a controller marks it alive. After 12 s of silence
 it is `stale`, after 30 s `offline`; each change prints
 `{"airbuzz":"health","id":"3","state":"offline"}`.
 `{"airbuzz":"status"}` lists every labelled controller with:
@@ -49,7 +76,13 @@ it is `stale`, after 30 s `offline`; each change prints
 | `presses`, `dups`, `lost` | unique presses, repeats dropped, presses that never arrived |
 | `tx_retries`, `tx_drops` | controller-side resends, presses given up |
 | `tx_slow` | acks slower than 5 ms — a busy channel (see below) |
+| `press_mbps` | PHY rate of its last packet |
 | `hellos_lost`, `reboots`, `uptime_s`, `fw`, `channel`, `battery_mv` | |
+
+BuzzAirHost's own counters, all 0 when healthy: `rx_drops` and
+`hello_drops` (receive queue full), `serial_short` (a line cut short
+on USB — lost to the Pi) and `diag_skipped` (`window` diagnostics
+skipped to keep USB room for game lines).
 
 `"ready": true` when every labelled controller is alive. Use
 `{"airbuzz":"forget","id":"N"}` for a label that should not count.
@@ -99,7 +132,8 @@ to the Pi (no `controllerId` lines). Only alive controllers take part.
   *k* × `spacing_us` after hearing it. The host ranks them exactly as
   in a game and checks the order. `err_*_us` is measured gap vs
   `spacing_us`. "incomplete" = a controller missed the (unacked)
-  start frame — a test artefact, not a lost press.
+  start frame — a test artifact, not a lost press. (Soak starts are
+  re-sent until every controller has begun.)
 
 With `"e2e": true` (fw 0.6.1) the synthetic presses also go through
 the real lockout / window / `controllerId` path, so what the Pi would
@@ -129,9 +163,9 @@ For people, < 1 ms is a tie. The floor is roughly one frame's airtime
 other after `age_us` is stamped. Rare large errors (up to ~11 ms) are
 slow acks from the radio retrying on a busy channel.
 
-Possible improvements, not done: a faster ESP-NOW PHY rate (shorter
-frames, less waiting; less range), and using the radio's hardware
-receive timestamp on BuzzAirHost.
+Since then the press rate went up to 12 Mbps (above), which cut the
+average timing error to 0.2–0.5 ms. Not done: using the radio's
+hardware receive timestamp on BuzzAirHost.
 
 After fw 0.6.0 (beacon ~140 bytes, boards 24 + 26 on 0.6.0, 23 + 25
 on 0.5.0 — the press format did not change): soak 3 × 2000, 0 lost;

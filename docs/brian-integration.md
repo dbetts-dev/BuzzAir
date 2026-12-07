@@ -99,9 +99,9 @@ private live show, not a commercial product.
   MAC→`"1"`–`"20"` mapping is **per-show, not permanent**. Survey
   Says in hardware-team mode instead uses
   `teams[Number(controllerId)-1]`.
-- **Colours are per-team and per-state.** Wand LEDs: dim white idle,
+- **Colors are per-team and per-state.** Wand LEDs: dim white idle,
   blue armed, green winner, orange not-winner, red penalty, purple
-  team-failed. Team colours: team-a cyan `[0,255,100]`, team-b
+  team-failed. Team colors: team-a cyan `[0,255,100]`, team-b
   orange `[255,60,0]`, team-c purple `[80,0,255]`, team-d pink
   `[255,0,40]` (`hardwareInput.ts`). `BUZZ_ACCEPTED` also carries
   an injected `teamColor` to the Pico.
@@ -142,7 +142,7 @@ routing out of the hardware adapter and someone takes over the strip.
 - *Dave's side:* BuzzAir Host needs a press-delivery channel to
   Brian's server (WS recommended, with reconnect), a per-show
   MAC→controllerId map (ideally ingested from Brian's
-  `controllerAssignments`, not hand-typed), LED-colour commands
+  `controllerAssignments`, not hand-typed), LED-color commands
   driven from `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` /
   `TEAM_FAILED`, and it must forward **all** presses, not just the
   winner (clock votes are loser presses). No change to BuzzAir's
@@ -228,7 +228,7 @@ on the host tablet's browser staying connected (if that socket
 drops, buzzes are silently lost); two sources of truth for buzzer
 types (`server/src/shared/buzzer/types.ts` is a manual copy of
 `shared/buzzer/types.ts`, "keep in sync manually", and the root
-copy is still the stale v1); team colours are hardcoded in three
+copy is still the stale v1); team colors are hardcoded in three
 spots that "must match".
 
 ## Verdict (from the review)
@@ -270,7 +270,7 @@ Tailscale/LAN with a stable address.
 - [ ] New `server/src/shared/buzzer/inputs/airbuzzInput.ts`: WS client to BuzzAir Host, reconnect with backoff, calls `judgeController.receiveBuzz()` + clock-vote routing from `hardwareInput.ts:199-231`
 - [ ] Per-show MAC→controllerId `"1"`–`"20"` map, sourced from Brian's `controllerAssignments` (rebuild per roster); verify against `ss-faceoff` / `ttoto-*` window handling
 - [ ] BuzzAir Host delivers **all** presses in ranked order after its 15 ms window (winner first); losers must still arrive (clock votes, `BUZZ_RECEIVED` log)
-- [ ] BuzzAir Host subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colours from `hardwareInput.ts:42-52`
+- [ ] BuzzAir Host subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colors from `hardwareInput.ts:42-52`
 - [ ] `BUZZ_ACCEPTED` emitted with `{windowId, controllerId, elapsedMs}` plus optional `rank` / `delta_ms` (backwards-compatible — Brian reads only `controllerId`)
 - [ ] Window IDs treated as opaque strings and echoed verbatim (`song-…-steal-{n}`, `ss-*`, `ttoto-*`)
 - [ ] Decide LED-effect inventory (`led-test` / `led-effect` / `led-pixel`) — most are strip effects, not wand effects
