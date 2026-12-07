@@ -72,21 +72,21 @@ and buttons the customer already owns (RJ45 cables today), plus
 
 | Board | MAC | Firmware | Role / label | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.6.3 | BuzzAirHost | COM18 |
-| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.6.0 | `"11"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.6.0 | `"12"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.6.0 | `"13"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.6.2 | `"14"` | COM13 |
-| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.6.2 | `"1"` | COM17 |
-| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.6.2 | `"2"` | COM19 |
-| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.6.2 | `"3"` | COM27 |
-| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.6.2 | `"4"` | COM26 |
-| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.6.2 | `"5"` | COM25 |
-| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.6.2 | `"6"` | COM24 |
-| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.6.2 | `"7"` | COM21 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.7.1 | BuzzAirHost | COM18 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.7.1 | `"11"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.7.1 | `"12"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.7.1 | `"13"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.7.1 | `"14"` | COM13 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.7.1 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.7.1 | `"2"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.7.1 | `"3"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.7.1 | `"4"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.7.1 | `"5"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.7.1 | `"6"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.7.1 | `"7"` | COM21 |
 | 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.6.2 | `"8"` | COM20 |
-| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.6.2 | `"9"` | COM23 |
-| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.6.2 | `"10"` | COM22 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.7.1 | `"9"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.7.1 | `"10"` | COM22 |
 
 Board numbers are the owner's physical labels (inventory:
 `BOARD_INVENTORY.md` in `dbettinger/ha_config`, #1–26 so far; the DWEII S3
@@ -210,6 +210,7 @@ BOOT is bench-test only.
 | Dec 6 | BuzzAirHost moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (host) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 — open |
 | Dec 6 | S3 SuperMinis #31–39 flashed as controllers `"6"`–`"14"`; board 24 → 0.6.2 | 0.6.2 | 12 live controllers: soak 300 / 300 each, 0 resends; armed white and BOOT checked on all, winner green on #31 |
 | Dec 7 | Host receive queue 32 → 256, `rx_drops` / `hello_drops` in `status`, loop wakes on each press; tie test takes `ids`; suite order test covers 2 / 5 ms with fewer controllers | 0.6.3 (host) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s total — channel capacity, not the host (`docs/integrity-tests.md`) |
+| Dec 7 | Press PHY rate set by the host (`set_rate`, default 12 Mbps, in the beacon; 1 Mbps fallback from the 3rd attempt); controller press queue 8 → 32; HELLO unicast to the host once known; host USB TX buffer 8 KB, diagnostics yield to game lines, `serial_short` / `diag_skipped`; soak start re-sent until every controller has started | 0.7.1 | **11 / 11** with 14 controllers: soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000, channel 0 lost; HELLO loss 15–28 % → 0 |
 
 The Dec 3 bench tests ran on the old `host_single` Wi-Fi hub; the
 fairness and UNLOCK logic they verified lives on in BuzzAirHost.

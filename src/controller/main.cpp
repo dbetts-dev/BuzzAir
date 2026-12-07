@@ -83,6 +83,10 @@ static uint16_t boot_id = 0;
 static uint8_t host_mac[6] = {0};
 static bool host_peer_added = false;
 static volatile uint8_t host_mac_rx[6] = {0};
+// Press PHY rate from the beacon (Mbps), and the rate now set on the
+// host peer (0xFF = not set; a re-added peer starts at the default).
+static volatile uint8_t beacon_press_rate = 1;
+static uint8_t peer_rate_applied = 0xFF;
 static volatile bool host_mac_changed = false;
 
 // --- Press transmit queue ---------------------------------------------
@@ -98,11 +102,15 @@ struct PendingPress {
   uint8_t attempts;      // sends so far
   uint32_t next_try_us;  // backoff before the next attempt
 };
-static PendingPress pend[8];
+static PendingPress pend[PRESS_QUEUE_LEN];
 static volatile int8_t in_flight = -1;  // index into pend, -1 = none
 static uint32_t in_flight_ms = 0;
 static uint32_t in_flight_us = 0;
 static volatile bool send_done = false;
+// A unicast HELLO is waiting for its send callback; no press is sent
+// meanwhile, so that callback is not taken as the press result.
+static volatile bool hello_cb_pending = false;
+static uint32_t hello_sent_ms = 0;
 static volatile bool send_ok = false;
 static uint32_t press_retries = 0;
 static uint32_t press_drops = 0;
@@ -220,7 +228,22 @@ static void send_hello() {
   pkt.press_drops = press_drops;
   pkt.press_slow = press_slow;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-  esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  // Unicast to a known host: the radio retries until it is acked, like
+  // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
+  // a USB hub lost 15-28 % of them, so the host kept marking healthy
+  // controllers stale. Broadcast only until the host is known.
+  // Sent only with no press in flight (see loop), so the send callback
+  // can tell the two apart.
+  if (host_peer_added) {
+    hello_cb_pending = true;
+    hello_sent_ms = millis();
+    if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt),
+                     sizeof(pkt)) != ESP_OK) {
+      hello_cb_pending = false;
+    }
+  } else {
+    esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  }
 }
 
 // Queue a press for sending. ts_us is the press time on this board's
@@ -228,7 +251,7 @@ static void send_hello() {
 static void send_press(uint32_t ts_us, uint8_t flags = 0,
                        uint16_t test_round = 0) {
   int8_t slot = -1;
-  for (int8_t i = 0; i < 8; i++) {
+  for (int8_t i = 0; i < PRESS_QUEUE_LEN; i++) {
     if (!pend[i].used) { slot = i; break; }
   }
   const uint32_t seq = ++press_seq;
@@ -245,6 +268,16 @@ static void send_press(uint32_t ts_us, uint8_t flags = 0,
   if (!(flags & PRESS_FLAG_TEST)) {
     Serial.printf("[press] seq=%lu ts_us=%lu round=%u queued\n",
                   (unsigned long)seq, (unsigned long)ts_us, current_round);
+  }
+}
+
+// Set the PHY rate for unicast presses to the host (only on change).
+static void set_peer_rate(uint8_t mbps) {
+  if (!host_peer_added || mbps == peer_rate_applied) return;
+  esp_now_rate_config_t cfg{};
+  if (!espnow_rate(mbps, cfg.phymode, cfg.rate)) return;
+  if (esp_now_set_peer_rate_config(host_mac, &cfg) == ESP_OK) {
+    peer_rate_applied = mbps;
   }
 }
 
@@ -278,9 +311,14 @@ static void pump_tx() {
     }
     in_flight = -1;
   }
+  // A unicast HELLO is still in the air (same timeout as a press).
+  if (hello_cb_pending && millis() - hello_sent_ms > PRESS_SEND_TIMEOUT_MS) {
+    hello_cb_pending = false;
+  }
+  if (hello_cb_pending) return;
   // Oldest first, so presses arrive in order.
   int8_t next = -1;
-  for (int8_t i = 0; i < 8; i++) {
+  for (int8_t i = 0; i < PRESS_QUEUE_LEN; i++) {
     if (pend[i].used &&
         (next < 0 || (int32_t)(pend[i].seq - pend[next].seq) < 0)) {
       next = i;
@@ -289,6 +327,8 @@ static void pump_tx() {
   if (next < 0) return;
   PendingPress &p = pend[next];
   if (p.attempts > 0 && (int32_t)(micros() - p.next_try_us) < 0) return;
+  // The host's press rate, or 1 Mbps once a press needs a later retry.
+  set_peer_rate(p.attempts >= PRESS_FALLBACK_ATTEMPT ? 1 : beacon_press_rate);
 
   PressPacket pkt{};
   pkt.type = PKT_PRESS;
@@ -333,6 +373,7 @@ static void update_host_peer() {
   peer.channel = 0;  // follow the radio's current channel
   peer.encrypt = false;
   host_peer_added = (esp_now_add_peer(&peer) == ESP_OK);
+  peer_rate_applied = 0xFF;
   char m[18];
   mac_to_str(host_mac, m, sizeof(m));
   Serial.printf("[airbuzz] host %s, presses unicast=%d\n", m,
@@ -456,8 +497,10 @@ static void apply_state(const BeaconPacket *b) {
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   if (len < 1) return;
-  if (data[0] == PKT_BEACON && len >= (int)sizeof(BeaconPacket)) {
+  if (data[0] == PKT_BEACON && len >= BEACON_V3_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
+    // v3 beacon (host < 0.7.0): no press_rate field, stay at 1 Mbps.
+    beacon_press_rate = len >= (int)sizeof(BeaconPacket) ? b->press_rate : 1;
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
       beacon_seen = true;
@@ -496,6 +539,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
 // broadcast too, so only take the result for the press in flight.)
 static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
+  if (hello_cb_pending && host_peer_added && mac_equal(info->des_addr, host_mac)) {
+    hello_cb_pending = false;  // the HELLO's result, not a press's
+    return;
+  }
   if (in_flight < 0 || send_done) return;
   if (host_peer_added && !mac_equal(info->des_addr, host_mac)) return;
   send_ok = (status == ESP_NOW_SEND_SUCCESS);
@@ -665,7 +712,7 @@ void loop() {
   // Re-announce every HELLO_INTERVAL_MS so the host can learn /
   // re-learn MACs (and, later, track liveness).
   static uint32_t last_hello_ms = 0;
-  if (millis() - last_hello_ms > HELLO_INTERVAL_MS) {
+  if (millis() - last_hello_ms > HELLO_INTERVAL_MS && in_flight < 0) {
     last_hello_ms = millis();
     send_hello();
   }
