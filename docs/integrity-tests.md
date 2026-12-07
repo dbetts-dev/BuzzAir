@@ -85,9 +85,11 @@ numbers would be lower.
 
 ## Results
 
-**Latest: 11 / 11 with 14 controllers, fw 0.7.1, Dec 7** — see
-"Dec 7, later" below and
-[`test-reports/2026-12-07-integrity-0903.md`](test-reports/2026-12-07-integrity-0903.md).
+**Latest: 11 / 11 with 14 controllers, fw 0.8.0, Dec 7** — see
+"Dec 7, evening" below and the reports
+[`-1622`](test-reports/2026-12-07-integrity-1622.md),
+[`-1625`](test-reports/2026-12-07-integrity-1625.md) and
+[`-1627`](test-reports/2026-12-07-integrity-1627.md).
 The runs are listed oldest first.
 
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
@@ -291,7 +293,50 @@ timing errors of 4–10 ms at either rate — most likely the radio's own
 retries, which `age_us` cannot see (`tx_slow`). Worth a look; the
 pass bar (≥ 99 % at ≥ 2 ms) holds.
 
-## What this does not prove (yet)
+### Dec 7, evening: 0.8.0 — late-press correction, every round right
+
+Reports: [`2026-12-07-integrity-1622.md`](test-reports/2026-12-07-integrity-1622.md)
+(order), [`-1625`](test-reports/2026-12-07-integrity-1625.md) (soak,
+burst, e2e, lockout), [`-1627`](test-reports/2026-12-07-integrity-1627.md)
+(serial, state, clock, channel). All 14 controllers on 0.8.0,
+channel 1, 12 Mbps. **11 / 11.**
+
+**What caused the rare misses.** A 10 000-round tie run at 10 ms
+(0.7.1) got 9 998 right. With every controller on USB, 0.7.2 logged
+each send slower than 2 ms (`[slow]` lines) and the host logged every
+round more than 3 ms off. About 1 % of sends wait 2–10 ms inside the
+radio — on every controller, on channel 1 and 11 alike — after
+`age_us` is stamped, so the host places that press late. Every late
+round (27 of 27) was a slow send from the late controller, and the
+host's error was that send's send → acknowledgement time minus the
+controller's usual time (~0.7 ms), within ± 0.3 ms (one outlier of
+28: 3.3 ms error from a 7.9 ms send).
+
+**The fix (0.8.0).** After a send slower than 1.5 ms the controller
+sends a small `PressFixPacket` with the extra time; BuzzAirHost moves
+that press earlier if its fairness window (or tie round) is still
+open. The correction lands < 1 ms after the press, well inside the
+15 ms window.
+
+| Order, first press right | 0.7.1 | 0.8.0 |
+| --- | --- | --- |
+| 5 ms, 3 controllers | 199 / 200 | **200 / 200** |
+| 2 ms, 8 controllers | 198 / 200 | **200 / 200** |
+| 1 ms, 14 controllers | 198 / 200 | **200 / 200** |
+| 0.5 ms, 14 controllers | 195 / 200 | **200 / 200** |
+| 0.25 ms, 14 controllers | 170 / 200 | 176 / 200 |
+| 10 ms, 2 controllers × 5 pairs | 9 998 / 10 000, worst error 10.7 ms | **10 000 / 10 000**, worst error 1.95 ms |
+
+Delivery is unchanged: soak 0 / 42 000 lost, burst 0 / 14 000, e2e
+14 000 / 14 000.
+
+**Board #36 (controller `"7"`) has a weak receiver.** On channel 11
+it kept losing the host's beacon and missed the broadcast tie start
+in 761 and then 866 of 2 000 rounds (other controllers: none in two
+minutes idle; channel 1: 11 of 2 000). Moving it on the hub did not
+help. Its presses still arrive (they are acknowledged and resent);
+replace it with a spare before a show.
+
 
 - **The button itself.** Test presses are made in firmware, so the
   button interrupt and debounce are not exercised. They were checked

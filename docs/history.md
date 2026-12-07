@@ -26,6 +26,8 @@ What was built and verified, by date (all Dec 2026). Test details:
 | Dec 7 | Host receive queue 32 → 256, `rx_drops` / `hello_drops`, loop wakes on each press; tie test takes `ids`; order test covers 2 / 5 ms with fewer controllers | 0.6.3 (host) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s — channel capacity, not the host |
 | Dec 7 | Press PHY rate set by the host (`set_rate`, default 12 Mbps, 1 Mbps fallback from the 3rd attempt); controller press queue 8 → 32; HELLO unicast to the host; host USB TX buffer 8 KB, diagnostics yield to game lines; soak start re-sent until every controller has started | 0.7.1 | **11 / 11** with 14 controllers: soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000; HELLO loss 15–28 % → 0 |
 | Dec 7 | Board 37 reflashed (its cable had been power-only) — every board on 0.7.1 | 0.7.1 | 14 / 14 alive at 12 Mbps |
+| Dec 7 | `[slow]` send log on controllers; tie test logs late rounds with measured gaps | 0.7.2 | found the cause of the rare misses: ~1 % of sends wait 2–10 ms in the radio after `age_us` |
+| Dec 7 | Late-press correction (`PressFixPacket`): controller reports a slow send's extra time, host moves the press earlier while its window is open | 0.8.0 | **11 / 11**; order 200 / 200 at 0.5–5 ms; 10 000 / 10 000 at 10 ms, worst error 10.7 → 1.95 ms |
 
 The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
 and UNLOCK logic they verified lives on in BuzzAirHost.
@@ -46,6 +48,7 @@ and UNLOCK logic they verified lives on in BuzzAirHost.
 | 0.6.0 | Beacon format (game state) | a 0.5.0 controller still delivers presses, but its LED does not follow the game (`round` stays 0) |
 | 0.7.0 | `press_rate` appended to the beacon | older controllers accept the beacon and send at 1 Mbps |
 | 0.7.1 | HELLO unicast to the host | no format change |
+| 0.8.0 | New `PressFixPacket` (type 6) | older hosts ignore it; older controllers just send no corrections |
 
 ## Where the older docs came from
 

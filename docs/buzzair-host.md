@@ -84,7 +84,7 @@ unknown), `last_seen_ms`, `rssi`, `press_mbps` (rate of its last
 packet), `fw`, `uptime_s`, `channel`, `battery_mv` (`null` until
 battery sense exists), `presses`, `dups`, `lost`, `retried`,
 `tx_retries`, `tx_drops`, `tx_slow`, `round`, `hellos_lost`,
-`reboots`. Meanings: `radio-reliability.md`.
+`reboots`, `fixes`, `fixes_applied`. Meanings: `radio-reliability.md`.
 
 `{"airbuzz":"clear_stats"}` → `{"airbuzz":"stats_cleared"}`; zeroes
 every counter.
@@ -119,7 +119,9 @@ Reply `test_started`, then `{"airbuzz":"test_result",…}`: per
 controller `sent`, `received`, `lost`, `retried`, `max_attempt`,
 `age_avg_us`, `age_max_us`, `rssi_avg`, `rssi_min` for soak; `complete`,
 `correct`, `wrong`, `incomplete`, `err_avg_us`, `err_max_us` for tie
-(plus a `tie_round` line per wrong or incomplete round).
+(plus a `tie_round` line per wrong or incomplete round, and per
+right round more than 3 ms off — `"result":"late"` — with `err_us` and
+the measured `gap_us`).
 
 While a test runs **no `controllerId` lines are sent**, and real
 button presses are not forwarded. With `"e2e":true` the synthetic

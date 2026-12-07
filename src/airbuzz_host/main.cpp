@@ -160,6 +160,8 @@ struct CtrlStats {
   // Last HELLO.
   uint32_t hello_seq;
   uint32_t hellos_lost;
+  uint32_t fixes;          // PressFixPackets received
+  uint32_t fixes_applied;  // ... that moved a press still in play
   uint32_t uptime_ms;
   uint8_t channel;
   int16_t battery_mv;
@@ -235,6 +237,9 @@ struct QueuedHello {
   HelloPacket pkt;
   int8_t rssi;
 };
+struct QueuedFix {
+  PressFixPacket pkt;
+};
 // The radio acks a press before it is queued, so a full queue loses it
 // for good (the controller never resends). 32 slots overflowed at
 // ~900 presses/s with 14 controllers (Dec 7); 256 hold ~180 ms of that.
@@ -244,6 +249,9 @@ static QueuedPress press_q[PRESS_Q_LEN];
 static volatile uint16_t q_head = 0, q_tail = 0;
 static QueuedHello hello_q[HELLO_Q_LEN];
 static volatile uint16_t hq_head = 0, hq_tail = 0;
+static constexpr uint16_t FIX_Q_LEN = 32;
+static QueuedFix fix_q[FIX_Q_LEN];
+static volatile uint16_t fq_head = 0, fq_tail = 0;
 static portMUX_TYPE q_mux = portMUX_INITIALIZER_UNLOCKED;
 // Dropped on a full queue; reported in status, never silent.
 static volatile uint32_t rx_drops = 0, hello_drops = 0;
@@ -267,6 +275,17 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       hello_drops++;
     }
     portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_PRESS_FIX && len >= (int)sizeof(PressFixPacket)) {
+    portENTER_CRITICAL(&q_mux);
+    uint16_t next = (fq_head + 1) % FIX_Q_LEN;
+    if (next != fq_tail) {
+      memcpy(&fix_q[fq_head].pkt, data, sizeof(PressFixPacket));
+      fq_head = next;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    if (loop_task) xTaskNotifyGive(loop_task);
     return;
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
@@ -301,6 +320,18 @@ static bool pop_press(QueuedPress &out) {
   if (q_tail != q_head) {
     out = press_q[q_tail];
     q_tail = (q_tail + 1) % PRESS_Q_LEN;
+    ok = true;
+  }
+  portEXIT_CRITICAL(&q_mux);
+  return ok;
+}
+
+static bool pop_fix(QueuedFix &out) {
+  bool ok = false;
+  portENTER_CRITICAL(&q_mux);
+  if (fq_tail != fq_head) {
+    out = fix_q[fq_tail];
+    fq_tail = (fq_tail + 1) % FIX_Q_LEN;
     ok = true;
   }
   portEXIT_CRITICAL(&q_mux);
@@ -348,6 +379,7 @@ struct WindowPress {
   uint8_t label;  // 0-based
   uint32_t press_us;
   uint32_t age_us;
+  uint32_t seq;   // to match a PressFixPacket
 };
 static WindowPress win[MAX_LABELS];
 static uint8_t win_count = 0;
@@ -358,22 +390,24 @@ static uint32_t win_ends_ms = 0;
 static bool failed[MAX_LABELS] = {false};  // WINDOW_STATE failedControllers
 static uint16_t led_round = 0;
 
-static void add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us) {
+// Earliest first. Signed diff handles micros() wrap.
+static void sort_window() {
+  for (uint8_t i = 1; i < win_count; i++) {
+    for (uint8_t j = i; j > 0 && (int32_t)(win[j].press_us - win[j - 1].press_us) < 0; j--) {
+      WindowPress t = win[j];
+      win[j] = win[j - 1];
+      win[j - 1] = t;
+    }
+  }
+}
+
+static void add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us, uint32_t seq) {
   for (uint8_t i = 0; i < win_count; i++) {
     if (win[i].label == label) return;  // one press per controller
   }
   if (win_count >= MAX_LABELS) return;
-  win[win_count++] = {label, press_us, age_us};
-  // Insertion sort, earliest first. Signed diff handles micros() wrap.
-  for (int i = win_count - 1; i > 0; i--) {
-    if ((int32_t)(win[i].press_us - win[i - 1].press_us) < 0) {
-      WindowPress t = win[i];
-      win[i] = win[i - 1];
-      win[i - 1] = t;
-    } else {
-      break;
-    }
-  }
+  win[win_count++] = {label, press_us, age_us, seq};
+  sort_window();
 }
 
 static void close_window() {
@@ -437,7 +471,8 @@ static uint8_t tie_order[MAX_LABELS];
 static uint8_t tie_n = 0;
 static bool tie_waiting = false;
 static uint32_t tie_deadline_ms = 0, tie_next_ms = 0;
-struct TiePress { uint8_t label; uint32_t press_us; };
+struct TiePress { uint8_t label; uint32_t press_us; uint32_t seq; };
+static uint32_t tie_all_got_ms = 0;  // when the round's last press came in
 static TiePress tie_got[MAX_LABELS];
 // Log a right tie round too when its timing error is over this.
 static constexpr uint32_t TIE_LATE_LOG_US = 3000;
@@ -469,7 +504,8 @@ static void tie_press(uint8_t label, const QueuedPress &q) {
   for (uint8_t i = 0; i < tie_got_n; i++) {
     if (tie_got[i].label == label) return;
   }
-  if (tie_got_n < MAX_LABELS) tie_got[tie_got_n++] = {label, q.press_us};
+  if (tie_got_n < MAX_LABELS) tie_got[tie_got_n++] = {label, q.press_us, q.seq};
+  if (tie_got_n == tie_n) tie_all_got_ms = millis();
 }
 
 static void test_report_soak() {
@@ -729,7 +765,9 @@ static void test_tick() {
     if (all || (int32_t)(millis() - soak_ends_ms) >= 0) test_stop(true);
   } else if (test_mode == TEST_TIE) {
     if (tie_waiting) {
-      if (tie_got_n == tie_n || (int32_t)(millis() - tie_deadline_ms) >= 0) {
+      // All in: wait TIE_FIX_GRACE_MS for a late-press correction.
+      if ((tie_got_n == tie_n && millis() - tie_all_got_ms >= TIE_FIX_GRACE_MS) ||
+          (int32_t)(millis() - tie_deadline_ms) >= 0) {
         tie_evaluate();
         tie_next_ms = millis() + 150;
       }
@@ -822,7 +860,38 @@ static void handle_press(const QueuedPress &q) {
     win_open = true;
     win_ends_ms = millis() + FAIRNESS_WINDOW_MS;
   }
-  add_to_window((uint8_t)label, q.press_us, q.age_us);
+  add_to_window((uint8_t)label, q.press_us, q.age_us, q.seq);
+}
+
+// A controller's radio held a press longer than usual (PressFixPacket):
+// move that press earlier, if it is still in an open window or tie
+// round. Too late to matter otherwise; counted either way.
+static void handle_fix(const QueuedFix &f) {
+  int label = label_for(f.pkt.mac);
+  if (label < 0) return;
+  CtrlStats &s = stats[label];
+  s.fixes++;
+  if (s.boot_id != f.pkt.boot_id) return;
+  const uint32_t extra = f.pkt.extra_us > PRESS_FIX_MAX_US ? PRESS_FIX_MAX_US : f.pkt.extra_us;
+  bool applied = false;
+  for (uint8_t i = 0; i < win_count; i++) {
+    if (win[i].label == label && win[i].seq == f.pkt.seq) {
+      win[i].press_us -= extra;
+      win[i].age_us += extra;
+      sort_window();
+      applied = true;
+      break;
+    }
+  }
+  if (tie_waiting) {
+    for (uint8_t i = 0; i < tie_got_n; i++) {
+      if (tie_got[i].label == label && tie_got[i].seq == f.pkt.seq) {
+        tie_got[i].press_us -= extra;
+        applied = true;
+      }
+    }
+  }
+  if (applied) s.fixes_applied++;
 }
 
 // --- Health ---------------------------------------------------------
@@ -921,6 +990,8 @@ static void send_status() {
     o["round"] = s.round;
     o["hellos_lost"] = s.hellos_lost;
     o["reboots"] = s.reboots;
+    o["fixes"] = s.fixes;
+    o["fixes_applied"] = s.fixes_applied;
   }
   doc["ready"] = ready && n > 0;
   send_line(doc);
@@ -1293,6 +1364,8 @@ void loop() {
   // Presses and hellos from the radio.
   QueuedPress q;
   while (pop_press(q)) handle_press(q);
+  QueuedFix fx;
+  while (pop_fix(fx)) handle_fix(fx);
   QueuedHello h;
   while (pop_hello(h)) handle_hello(h);
 

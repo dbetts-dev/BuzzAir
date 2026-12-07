@@ -116,6 +116,9 @@ static volatile bool send_ok = false;
 static volatile uint32_t send_cb_us = 0;
 static volatile uint8_t send_cb_rate = 0;
 static uint32_t in_flight_age_us = 0;
+// This controller's usual send->ack time (running average of normal
+// sends), the baseline for a PressFixPacket.
+static uint32_t ack_base_us = ACK_BASE_INIT_US;
 static uint32_t press_retries = 0;
 static uint32_t press_drops = 0;
 static uint32_t press_slow = 0;
@@ -285,6 +288,24 @@ static void set_peer_rate(uint8_t mbps) {
   }
 }
 
+// After a slow send: tell the host how much later than usual the
+// press went out (PressFixPacket). Uses the HELLO's callback slot, so
+// no press is sent until its callback is in.
+static void send_fix(uint32_t seq, uint32_t extra_us) {
+  if (!host_peer_added || hello_cb_pending) return;
+  PressFixPacket f{};
+  f.type = PKT_PRESS_FIX;
+  memcpy(f.mac, my_mac, 6);
+  f.boot_id = boot_id;
+  f.seq = seq;
+  f.extra_us = extra_us > PRESS_FIX_MAX_US ? PRESS_FIX_MAX_US : extra_us;
+  hello_cb_pending = true;
+  hello_sent_ms = millis();
+  if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&f), sizeof(f)) != ESP_OK) {
+    hello_cb_pending = false;
+  }
+}
+
 // Handle the result of the press in flight, then send the oldest
 // queued press. Called every loop.
 static void pump_tx() {
@@ -314,6 +335,11 @@ static void pump_tx() {
                     (unsigned long)in_flight_age_us, (unsigned long)ack_us, (int)ok,
                     send_cb_rate);
     }
+    if (ok && send_done && ack_us < PRESS_FIX_MIN_US) {
+      ack_base_us += ((int32_t)ack_us - (int32_t)ack_base_us) / 16;
+    }
+    const bool fix = ok && send_done && ack_us > PRESS_FIX_MIN_US;
+    const uint32_t fix_seq = p.seq;
     if (ok) {
       p.used = false;
     } else if (p.attempts >= PRESS_MAX_ATTEMPTS) {
@@ -325,6 +351,7 @@ static void pump_tx() {
       p.next_try_us = micros() + 1000 + (esp_random() % 4000);  // 1-5 ms
     }
     in_flight = -1;
+    if (fix) send_fix(fix_seq, ack_us - ack_base_us);
   }
   // A unicast HELLO is still in the air (same timeout as a press).
   if (hello_cb_pending && millis() - hello_sent_ms > PRESS_SEND_TIMEOUT_MS) {
