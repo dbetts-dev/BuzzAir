@@ -84,7 +84,7 @@ and buttons the customer already owns (RJ45 cables today), plus
 | 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.7.1 | `"5"` | COM25 |
 | 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.7.1 | `"6"` | COM24 |
 | 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.7.1 | `"7"` | COM21 |
-| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.6.2 | `"8"` | COM20 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.7.1 | `"8"` | COM20 |
 | 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.7.1 | `"9"` | COM23 |
 | 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.7.1 | `"10"` | COM22 |
 
