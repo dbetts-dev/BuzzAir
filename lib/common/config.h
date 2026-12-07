@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in AirBuzzHost's boot
 // line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.2";
+inline constexpr const char *AIRBUZZ_FW_VERSION = "0.6.3";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns

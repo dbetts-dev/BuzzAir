@@ -41,7 +41,8 @@
 //   {"airbuzz":"forget","id":"3"}                 free one label
 //   {"airbuzz":"clear_labels"}
 //   {"airbuzz":"status"}        health + delivery stats; "ready" = all
-//                               labelled controllers alive
+//                               labelled controllers alive; "rx_drops" =
+//                               presses lost to a full receive queue
 //   {"airbuzz":"clear_stats"}
 //   {"airbuzz":"survey"}        list nearby Wi-Fi per channel and
 //                               recommend a quiet one (radio off-air ~3 s)
@@ -49,6 +50,8 @@
 //                               find the new channel within a few seconds
 //   {"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}
 //   {"airbuzz":"test","mode":"tie","rounds":100,"spacing_us":1000}
+//                               optional "ids":["1","5"] limits the tie
+//                               to those controllers (default: all alive)
 //   {"airbuzz":"test","mode":"stop"}
 // While a test runs, NO controllerId lines are sent (the Pi sees
 // nothing); results come as {"airbuzz":"test_result",...}.
@@ -195,11 +198,20 @@ struct QueuedHello {
   HelloPacket pkt;
   int8_t rssi;
 };
-static QueuedPress press_q[32];
-static volatile uint8_t q_head = 0, q_tail = 0;
-static QueuedHello hello_q[8];
-static volatile uint8_t hq_head = 0, hq_tail = 0;
+// The radio acks a press before it is queued, so a full queue loses it
+// for good (the controller never resends). 32 slots overflowed at
+// ~900 presses/s with 14 controllers (Dec 7); 256 hold ~180 ms of that.
+static constexpr uint16_t PRESS_Q_LEN = 256;
+static constexpr uint16_t HELLO_Q_LEN = 16;
+static QueuedPress press_q[PRESS_Q_LEN];
+static volatile uint16_t q_head = 0, q_tail = 0;
+static QueuedHello hello_q[HELLO_Q_LEN];
+static volatile uint16_t hq_head = 0, hq_tail = 0;
 static portMUX_TYPE q_mux = portMUX_INITIALIZER_UNLOCKED;
+// Dropped on a full queue; reported in status, never silent.
+static volatile uint32_t rx_drops = 0, hello_drops = 0;
+// loop() sleeps on a task notification so a press wakes it at once.
+static TaskHandle_t loop_task = nullptr;
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
@@ -209,11 +221,13 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   const int8_t rssi = info && info->rx_ctrl ? (int8_t)info->rx_ctrl->rssi : 0;
   if (data[0] == PKT_HELLO && len >= (int)sizeof(HelloPacket)) {
     portENTER_CRITICAL(&q_mux);
-    uint8_t next = (hq_head + 1) % 8;
+    uint16_t next = (hq_head + 1) % HELLO_Q_LEN;
     if (next != hq_tail) {
       memcpy(&hello_q[hq_head].pkt, data, sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
+    } else {
+      hello_drops++;
     }
     portEXIT_CRITICAL(&q_mux);
     return;
@@ -221,7 +235,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
   const auto *p = reinterpret_cast<const PressPacket *>(data);
   portENTER_CRITICAL(&q_mux);
-  uint8_t next = (q_head + 1) % 32;
+  uint16_t next = (q_head + 1) % PRESS_Q_LEN;
+  bool queued = false;
   if (next != q_tail) {
     QueuedPress &q = press_q[q_head];
     memcpy(q.mac, p->mac, 6);
@@ -234,8 +249,12 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     q.test_round = p->test_round;
     q.rssi = rssi;
     q_head = next;
+    queued = true;
+  } else {
+    rx_drops++;
   }
   portEXIT_CRITICAL(&q_mux);
+  if (queued && loop_task) xTaskNotifyGive(loop_task);
 }
 
 static bool pop_press(QueuedPress &out) {
@@ -243,7 +262,7 @@ static bool pop_press(QueuedPress &out) {
   portENTER_CRITICAL(&q_mux);
   if (q_tail != q_head) {
     out = press_q[q_tail];
-    q_tail = (q_tail + 1) % 32;
+    q_tail = (q_tail + 1) % PRESS_Q_LEN;
     ok = true;
   }
   portEXIT_CRITICAL(&q_mux);
@@ -255,7 +274,7 @@ static bool pop_hello(QueuedHello &out) {
   portENTER_CRITICAL(&q_mux);
   if (hq_tail != hq_head) {
     out = hello_q[hq_tail];
-    hq_tail = (hq_tail + 1) % 8;
+    hq_tail = (hq_tail + 1) % HELLO_Q_LEN;
     ok = true;
   }
   portEXIT_CRITICAL(&q_mux);
@@ -467,6 +486,8 @@ static void test_error(const char *msg) {
   send_line(doc);
 }
 
+static int label_from_id(const char *id);
+
 static void test_start(JsonDocument &in) {
   const char *mode = in["mode"] | "";
   if (strcmp(mode, "stop") == 0) {
@@ -525,8 +546,18 @@ static void test_start(JsonDocument &in) {
     tie_rounds = in["rounds"] | 100;
     tie_spacing_us = in["spacing_us"] | 1000;
     tie_n = 0;
+    JsonArrayConst only = in["ids"].as<JsonArrayConst>();
     for (uint8_t i = 0; i < MAX_LABELS; i++) {
-      if (is_alive(i)) tie_order[tie_n++] = i;
+      if (!is_alive(i)) continue;
+      bool pick = only.isNull();
+      for (JsonVariantConst v : only) {
+        if (label_from_id(v.as<const char *>()) == i) pick = true;
+      }
+      if (pick) tie_order[tie_n++] = i;
+    }
+    if (tie_n < 2) {
+      test_error("test: tie needs >= 2 alive controllers");
+      return;
     }
     // Everyone must fit in one fairness window.
     if ((uint32_t)(tie_n - 1) * tie_spacing_us >= FAIRNESS_WINDOW_US) {
@@ -754,6 +785,8 @@ static void send_status() {
   doc["uptime_s"] = millis() / 1000;
   doc["channel"] = channel;
   doc["round"] = led_round;
+  doc["rx_drops"] = rx_drops;
+  doc["hello_drops"] = hello_drops;
   bool ready = true;
   uint8_t n = 0;
   JsonArray arr = doc["controllers"].to<JsonArray>();
@@ -997,6 +1030,9 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
       CtrlStats &s = stats[i];
       s.presses = s.dups = s.lost = s.retried = s.reboots = s.hellos_lost = 0;
     }
+    portENTER_CRITICAL(&q_mux);
+    rx_drops = hello_drops = 0;
+    portEXIT_CRITICAL(&q_mux);
     JsonDocument doc;
     doc["airbuzz"] = "stats_cleared";
     send_line(doc);
@@ -1108,6 +1144,7 @@ void setup() {
     send_line(doc);
     return;
   }
+  loop_task = xTaskGetCurrentTaskHandle();  // setup() runs in loop's task
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_peer_info_t peer{};
   memset(peer.peer_addr, 0xFF, 6);
@@ -1149,5 +1186,7 @@ void loop() {
   test_tick();
 
   beacon_tick();
-  delay(1);
+  // Up to 1 ms idle (lets lower-priority tasks run), but a press from
+  // the radio wakes us immediately.
+  ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1));
 }

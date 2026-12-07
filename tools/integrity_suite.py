@@ -335,6 +335,9 @@ class Suite:
                  "max_attempt": max(c["max_attempt"] for c in ctrls),
                  "age_max_us": max(c["age_max_us"] for c in ctrls),
                  "rssi_min": min(c["rssi_min"] for c in ctrls), "raw": ctrls}
+        print(f"      lost {lost} of {sent}, retried {stats['retried']}, "
+              f"max attempt {stats['max_attempt']}; lost by controller: "
+              + (", ".join(f"{c['id']}={c['lost']}" for c in ctrls if c["lost"]) or "none"))
         return self.record(name, lost == 0,
                            f"0 of {sent} presses lost{criteria_extra}", stats)
 
@@ -436,10 +439,12 @@ class Suite:
         self.h.send(armed("suite-order"))
         time.sleep(0.3)
         for sp in spacings:
-            if (n - 1) * sp >= 15000:
-                continue
+            # Everyone in a tie must fit in the 15 ms fairness window, so
+            # wide spacings use the first k controllers instead of skipping.
+            k = min(n, (15000 - 1) // sp + 1)
             res, lines = self.run_test({"airbuzz": "test", "mode": "tie", "rounds": rounds,
-                                        "spacing_us": sp, "e2e": True}, rounds * 0.5 + 20)
+                                        "spacing_us": sp, "ids": self.ids[:k], "e2e": True},
+                                       rounds * 0.5 + 20)
             # Rebuild each round from what the Pi would read.
             per_round, cur = [], None
             for _, o in lines:
@@ -455,8 +460,8 @@ class Suite:
             all_ok = sum(1 for r in complete if r["lines"] == r["order"])
             missing = sum(1 for r in per_round if len(set(r["lines"])) < len(r["order"]))
             nc = len(complete)
-            pico_first, pico_all = pico_model(n, sp)
-            row = {"spacing_us": sp, "rounds": len(per_round), "complete": nc,
+            pico_first, pico_all = pico_model(k, sp)
+            row = {"spacing_us": sp, "controllers": k, "rounds": len(per_round), "complete": nc,
                    "incomplete": missing,
                    "first_correct": first_ok, "first_rate": first_ok / nc if nc else None,
                    "first_ci95": wilson(first_ok, nc),
@@ -467,9 +472,10 @@ class Suite:
                    "err_max_us": res and res.get("err_max_us"),
                    "pico_first_rate": pico_first, "pico_order_rate": pico_all}
             rows.append(row)
-            print(f"     {sp:>5} us: first {first_ok}/{nc}, order {all_ok}/{nc} "
+            print(f"     {sp:>5} us, {k:>2} ctrl: first {first_ok}/{nc}, order {all_ok}/{nc}, "
+                  f"incomplete {missing} "
                   f"(wired model: first {pico_first:.0%}, order {pico_all:.0%})")
-            if sp >= 2000 and nc and first_ok / nc < 0.99:
+            if sp >= 2000 and (not nc or first_ok / nc < 0.99):
                 ok_all = False
         self.h.send(RESET)
         return self.record("order", ok_all,
@@ -646,17 +652,18 @@ def report_md(suite, started, elapsed):
     sec("lockout", lock_lines)
 
     def order_lines(s):
-        L = [f"{s['controllers']} controllers fire in a random order, a fixed spacing apart. "
+        L = [f"Up to {s['controllers']} controllers fire in a random order, a fixed spacing apart "
+             "(wide spacings use fewer, so a round fits the 15 ms fairness window). "
              "\"First right\" = the Pi's first `controllerId` line is the controller that "
              "pressed first (the one the judge accepts). The wired column is a model of the "
              "Buzz Pico's 10 ms polling loop (best case), not a measurement.\n",
-             "| Spacing | Rounds | First right (AirBuzz) | 95 % CI | Whole order right | "
+             "| Spacing | Controllers | Rounds | First right (BuzzAir) | 95 % CI | Whole order right | "
              "Wired Pico, first right | Wired, whole order | Avg / max timing error |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         for r in s["rows"]:
             lo, hi = r["first_ci95"]
             inc = f" (+{r['incomplete']} incomplete)" if r["incomplete"] else ""
-            L.append(f"| {r['spacing_us']/1000:g} ms | {r['complete']}{inc} | "
+            L.append(f"| {r['spacing_us']/1000:g} ms | {r.get('controllers', s['controllers'])} | {r['complete']}{inc} | "
                      f"{fmt(r['first_rate'] and r['first_rate']*100)} % | {lo*100:.1f}–{hi*100:.1f} % | "
                      f"{fmt(r['order_rate'] and r['order_rate']*100)} % | "
                      f"{r['pico_first_rate']*100:.0f} % | {r['pico_order_rate']*100:.0f} % | "

@@ -180,6 +180,51 @@ less than the 1500 / s that passed with 3 controllers) still lost
 1270. Next: per-controller logs during burst (queue-full vs. 6 failed
 attempts), and burst with the C3s alone vs. with the S3.
 
+### Dec 7: 14 controllers — the air is the limit, not the host
+
+Reports: [`2026-12-07-integrity-0726.md`](test-reports/2026-12-07-integrity-0726.md)
+(soak, burst, e2e, lockout) and
+[`2026-12-07-integrity-0728.md`](test-reports/2026-12-07-integrity-0728.md)
+(serial, order, state, clock, channel), BuzzAirHost 0.6.3 on board 13,
+10 S3s + 4 C3s within a few meters. Run in groups with `--only`
+(the laptop was short of memory for one long run).
+
+| Test | Result |
+| --- | --- |
+| e2e, lockout, serial, state, clock, stability | pass (e2e 14 000 / 14 000) |
+| order, 5 ms (3 ctrl) / 2 ms (8 ctrl) | first right 200 / 200 and 200 / 200 |
+| order, 1 ms (14 ctrl) | first right 129 / 129, but 71 of 200 rounds incomplete |
+| soak, 14 × 100 / s | **16 692 / 42 000 lost** |
+| burst, 14 × 500 / s | **10 059 / 14 000 lost** |
+| channel | move fine (7.8 s each way); soak on 11 lost 39 % (same overload) |
+
+Loss vs. total rate, 14 controllers × 400 presses (`airbuzz_cli.py soak`):
+
+| Total presses / s | 175 | 350 | 650–700 | 933 | 1400 | 2800 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lost | 0 | 0 | 0 | 9 % | 38 % | 71 % |
+
+**Why.** Not the host: BuzzAirHost 0.6.3 counts presses lost to a full
+receive queue (`rx_drops` in `status`, queue now 256) and it stayed 0
+while loss was unchanged. The controllers' own counters (`tx_drops`,
+`tx_slow` in `status`) are in the thousands: with 14 boards contending,
+each send waits for airtime, the one-at-a-time send backs up, and the
+8-deep press queue on the controller overflows. That is channel
+capacity — roughly 700–800 packets / s at the current ESP-NOW rate with
+14 senders (less than with 3, since contention grows with senders). It
+also explains burst since Dec 5 and the incomplete 14-way ties
+(presses arriving after the 15 ms window).
+
+**Does it matter for a show?** 20 players mashing is ~200 presses / s,
+well under the knee (0 lost at 700 / s). A 14-way tie inside 13 ms is
+beyond it: the first press is still right (100 % at 1 ms), the tail
+arrives late. Ways to raise the ceiling, if wanted: a faster ESP-NOW
+PHY rate (shorter airtime, some range cost — test at show distance),
+a deeper controller queue, and counting controller-side drops in the
+suite. The soak / burst pass criteria assume more capacity than 14
+senders have at this rate; rerun them per rate rather than read them
+as regressions.
+
 ## What this does not prove (yet)
 
 - **The button itself.** Test presses are made in firmware, so the
@@ -189,9 +234,8 @@ attempts), and burst with the C3s alone vs. with the S3.
 - **Range, housings, a crowded room.** Bench distance, one room, a
   home router nearby. Run `soak` and `order` again at show distance,
   in the housings, and at the venue during load-in.
-- **20 controllers.** 3 on the bench. The radio load per press does
-  not grow with the fleet, but collisions do — rerun with the S3
-  fleet.
+- **20 controllers.** 14 on the bench since Dec 7 (see above): fine
+  at realistic rates, capacity-limited above ~700 presses / s.
 - **A real Pi.** The laptop plays the Pi; USB behaviour on Linux and
   Brian's server reading the lines is still the open real-Pi test.
 - **Wired numbers are modelled**, not measured on a Pico.
