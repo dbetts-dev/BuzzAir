@@ -1,0 +1,56 @@
+# BuzzAir — History
+
+What was built and verified, by date (all Dec 2026). Test details:
+`integrity-tests.md` and `test-reports/`; the Dec 3 bench session:
+`archive/2026-12-03-bench-recommendations.md`.
+
+## Built and verified
+
+| Date | Work | fw | Verified |
+| --- | --- | --- | --- |
+| Dec 2–3 | Scaffold: controller + Wi-Fi hubs, ESP-NOW ch 6, 15 ms fairness window, HELLO heartbeat | 0.2.0 | builds |
+| Dec 3 | S3 targets added (WS2812 RGB, S3 pins) | — | compile only |
+| Dec 3 | Radio fix: Wi-Fi-off made every build deaf on core 4.0; MAC read fix | 0.2.x | 2 boards |
+| Dec 3 | Fairness clock fix: rank on host clock (`rx_us − age_us`), channel beacon, held-at-ARM fix | 0.3.0 | 3 boards, both orders |
+| Dec 3 | UNLOCK fix: previous winner sits out, others can steal | 0.3.1 | 3 boards, both directions |
+| Dec 4 | BuzzAirHost (as `host_pico`): drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
+| Dec 4 | CI; repo cleanup to 3 envs; `host_pico` → `airbuzz_host` | 0.4.1 | CI |
+| Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
+| Dec 4 | Game state in the beacon (`state_seq`, 3× burst on change), eligible list up to 20, `round` in `status` | 0.6.0 | board 26 reset mid-round recovered state; soak 6000/6000 |
+| Dec 5 | Integrity suite (`tools/integrity_suite.py`); BuzzAirHost e2e test hooks + `lat_us` | 0.6.1 (host) | full run, `test-reports/2026-12-05-integrity.md` |
+| Dec 5 | BuzzAirHost moved to board 14 (XIAO C3, whip antenna); board 24 → controller | 0.6.1 | **8 / 11**: 158 lost — acks from the host often did not reach controllers |
+| Dec 5 | First S3 SuperMini boots (4 MB flash, quad PSRAM), MAC from eFuse, WS2812 is GRB, watchdog reset after flashing | 0.6.2 | LED colors and BOOT button checked |
+| Dec 6 | BuzzAirHost moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (host) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 |
+| Dec 6 | S3 SuperMinis #31–39 flashed as controllers | 0.6.2 | 12 live controllers: soak 300 / 300 each, 0 resends; armed white and BOOT checked on all |
+| Dec 6 | Renamed AirBuzz → BuzzAir in all docs; S3s numbered `"1"`–`"10"` in board order, C3s `"11"`–`"14"` | — | numbers checked board by board |
+| Dec 7 | Host receive queue 32 → 256, `rx_drops` / `hello_drops`, loop wakes on each press; tie test takes `ids`; order test covers 2 / 5 ms with fewer controllers | 0.6.3 (host) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s — channel capacity, not the host |
+| Dec 7 | Press PHY rate set by the host (`set_rate`, default 12 Mbps, 1 Mbps fallback from the 3rd attempt); controller press queue 8 → 32; HELLO unicast to the host; host USB TX buffer 8 KB, diagnostics yield to game lines; soak start re-sent until every controller has started | 0.7.1 | **11 / 11** with 14 controllers: soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000; HELLO loss 15–28 % → 0 |
+| Dec 7 | Board 37 reflashed (its cable had been power-only) — every board on 0.7.1 | 0.7.1 | 14 / 14 alive at 12 Mbps |
+
+The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
+and UNLOCK logic they verified lives on in BuzzAirHost.
+
+## Where BuzzAirHost has lived
+
+| Dates | Board | Notes |
+| --- | --- | --- |
+| Dec 4–5 | 24 (C3 SuperMini) | now controller `"14"` |
+| Dec 5 | 14 (XIAO C3, whip antenna) | its acks often did not reach the controllers; unplugged |
+| Dec 6 → | 13 (XIAO C3, A-01 antenna) | current |
+
+## Firmware compatibility
+
+| Version | Change | Mixing |
+| --- | --- | --- |
+| 0.5.0 | Press and HELLO format | a 0.4.x controller shows `offline` |
+| 0.6.0 | Beacon format (game state) | a 0.5.0 controller still delivers presses, but its LED does not follow the game (`round` stays 0) |
+| 0.7.0 | `press_rate` appended to the beacon | older controllers accept the beacon and send at 1 Mbps |
+| 0.7.1 | HELLO unicast to the host | no format change |
+
+## Where the older docs came from
+
+`plan.md`, `decisions.md`, `operations.md` (first written as the
+concept of operations) and `archive/technical-brief.md` were carried
+over from the Dec 2 presentation artifacts (plan web artifact,
+10-page brief PDF), which describe the old two-host Wi-Fi design.
+Those artifacts are unchanged; the repo is the source of truth.

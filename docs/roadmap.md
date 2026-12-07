@@ -1,9 +1,57 @@
 # BuzzAir — Roadmap
 
-Planned work that is decided in direction but not scheduled. Each
-item has phases with exit criteria, so it can be picked up cold.
-The near-term priority list is in `handover.md` ("Next steps");
-roadmap items come after the pilot unless a phase says otherwise.
+What comes next, the open questions, and planned work that is decided
+in direction but not scheduled. What is already done: `history.md`.
+
+## Next steps, in priority order
+
+1. **Real Pi with Brian's server** (`HARDWARE_INPUT=1`,
+   `PICO_PORT=/dev/ttyACM0`): boot, server restart, `kill -9` of the
+   server, USB unplug and replug. Main risk: the USB stall seen on
+   Windows after force-killing the port's owner.
+2. **Agree with Brian** the 320-LED perimeter strip plan (the Buzz
+   Pico drives it on GP20; BuzzAirHost does not) and the controller
+   numbering.
+3. **Range at show distance**, in the housings and in a crowded room,
+   at the 12 Mbps press rate (faster rates trade range for airtime).
+   Run `soak` and `order` from `integrity-tests.md`.
+4. **Venue setup at a real venue** (survey → `set_channel` → `status`
+   `ready`, `operations.md` phase 2).
+5. **Battery and button (R1 phase B0):** make GPIO4 the game button,
+   trace the S3 power path and the `BAT` pad, implement
+   `read_battery_mv()`, measure runtime over a show.
+6. **Pilot:** BuzzAirHost + 4 retrofitted controllers against Brian's
+   real tablet and TV apps.
+7. Then: order the second S3 10-pack, build the 16–20 controller
+   fleet, design the dock.
+
+Smaller items:
+
+- Rare single timing errors of 4–10 ms (about 1 % of rounds at 2–5 ms
+  spacing, at any rate), most likely the radio's own retries, which
+  `age_us` cannot see (`integrity-tests.md`).
+- Why the `90:DA:72…` S3s lost broadcast HELLOs (fixed by going
+  unicast; the cause is unknown).
+- Controller `"7"` (board 36) once went silent after a host reflash
+  and needed a reset; not seen since.
+- Rename the code to BuzzAir (env names, CLI, JSON key). It changes
+  CI, so it needs Dave's OK.
+- Setup tooling: save and restore the label map from a file, and an
+  option to stop BuzzAirHost handing out numbers to new MACs on its
+  own.
+- Log the `window` diagnostic lines on the Pi for disputed finishes.
+
+## Open questions
+
+- **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
+- **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
+  SuperMini boards use a ceramic chip antenna (`decisions.md`).
+- **S3 current draw:** RX ~88–91 mA, ~4.7 h always-armed on 500 mAh.
+  Cost was prioritized; runtime is untested.
+- **Dock / base** for storing and charging: not designed.
+
+Roadmap items below come after the pilot unless a phase says
+otherwise.
 
 ## R1 — Soft power latch: no power switch (option B)
 
@@ -76,7 +124,7 @@ charger output goes?). B-1 depends on this.
 
 ### Phases
 
-**B0 — Prerequisites (when the S3s arrive; useful even without R1)**
+**B0 — Prerequisites (the S3s are here; useful even without R1)**
 
 - Make GPIO4 the game button in firmware. Today `CUSTOMER_BUTTON_PIN`
   is defined in `lib/common/config.h` but `src/controller/main.cpp`
@@ -95,7 +143,7 @@ charger output goes?). B-1 depends on this.
 
 - Compare B-1 vs B-2 on: cost per controller, parts count and
   assembly time, size in Brian's housing, off current, charge
-  behaviour on USB and on the dock.
+  behavior on USB and on the dock.
 - Draw the chosen circuit (schematic in `hardware/common/`), with
   part numbers; check every part is through-hole or a module.
 - Exit: schematic + parts list + cost agreed with Dave.
@@ -118,21 +166,21 @@ charger output goes?). B-1 depends on this.
 - The press that powers a controller on is not counted as a buzz.
 - Behind a `config.h` flag per env, so C3 bench builds and switch-
   equipped units keep working.
-- Exit: builds in CI; behaviour verified on the bench rig (B3).
+- Exit: builds in CI; behavior verified on the bench rig (B3).
 
 **B3 — Bench prototype**
 
 - One S3 + latch on perfboard + 500 mAh cell, no switch.
 - Measure: off current (target < 1 µA), turn-on time from tap to
   first beacon, shortest tap that latches, charge to 4.2 V with the
-  latch, behaviour when unplugged mid-charge, behaviour on a flat
+  latch, behavior when unplugged mid-charge, behavior on a flat
   battery.
 - Exit: all measured and recorded; Dave signs off.
 
 **B4 — Integration**
 
 - Fit in Brian's housing (needs his housing dimensions), dock
-  contacts, update the retrofit steps in `concept-of-operations.md`
+  contacts, update the retrofit steps in `operations.md`
   and the parts list in `hardware/common/README.md`.
 - Build a few, run them through a pilot show and a storage period.
 - Exit: switch removed from the production build.

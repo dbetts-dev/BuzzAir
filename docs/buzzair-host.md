@@ -1,59 +1,137 @@
-# BuzzAirHost — drop-in Buzz Pico for Brian's Pi (fw 0.4–0.6, Dec 2026)
+# BuzzAirHost — protocol and commands
 
 BuzzAirHost replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
 (`pico/buzz_pico/main.py` and `server/src/shared/buzzer/inputs/hardwareInput.ts`
 in `brianncunningham/game-show` @ `0dc27d3`), so **nothing changes on
 Brian's side**. Source: `src/airbuzz_host/main.cpp`; PlatformIO env
-`airbuzz_host`. (Named `host_pico` until the Dec 4 cleanup; the
-capture below was taken with that build, fw 0.4.0.)
+`airbuzz_host`. 115200 baud, one JSON object per line.
 
-## What it does
+## The game protocol (what Brian's Pi uses)
 
-- **Up (to the Pi):** `{"controllerId":"N"}` per press, and
-  `{"event":"CLOCK_EXPIRED"}` when a clock started by `CLOCK_START` (or
-  `LED_EFFECT` `clock`) runs out — the Pico's job today.
-- **Fairness:** each press is put on the hub's clock (receive time −
-  `age_us`) and held 15 ms after the first; then every press in the
-  window is sent earliest first. Brian's judge accepts the first line
+**Up (BuzzAirHost → Pi):**
+
+| Line | When |
+| --- | --- |
+| `{"controllerId":"N"}` | one per press, `N` = `"1"`–`"20"`, earliest first within the fairness window |
+| `{"event":"CLOCK_EXPIRED"}` | a clock started by `CLOCK_START` (or `LED_EFFECT` `clock`) ran out |
+
+**Down (Pi → BuzzAirHost):** Brian's judge events
+`{type, timestamp, payload}` and flat LED commands `{"event": …}`.
+
+| Message | What BuzzAirHost does |
+| --- | --- |
+| `WINDOW_STATE` ARMED | eligible controllers solid, those in `failedControllers` slow-blink; presses from `failedControllers` are dropped |
+| `WINDOW_STATE` IDLE / WAITING | everyone back to idle |
+| `BUZZ_ACCEPTED` | the winner (`controllerId`) fast-blinks, the rest go dark |
+| `RESET` | everyone back to idle; clears `failedControllers` |
+| `WINDOW_STATE` LOCKED | nothing more (`BUZZ_ACCEPTED` already set the winner) |
+| `CLOCK_START` / `CLOCK_STOP`, `LED_EFFECT` `clock` | runs the countdown and sends `CLOCK_EXPIRED` |
+| anything else | ignored, never fatal |
+
+Behavior:
+
+- **Fairness:** each press is put on BuzzAirHost's clock (receive time
+  − `age_us`) and held 15 ms after the first; then every press in the
+  window goes out earliest first. Brian's judge accepts the first line
   it reads, so it agrees with BuzzAir's ranking.
-- **Every press is forwarded**, in any judge state (early buzzes,
-  presses while LOCKED = clock votes). The hub sets
-  `BEACON_FLAG_FORWARD_ALL` in its 500 ms beacon; controllers
-  (fw 0.4.0 and later) then send every press. A controller that reboots picks this up from
-  the next beacon.
-- **Lockout:** presses from `failedControllers` (latest `WINDOW_STATE`)
-  are dropped, like the Pico. `RESET` clears the list.
-- **IDs:** MAC → `"1"`–`"20"` is a fixed label in NVS. New MACs get the
-  lowest free label on their first HELLO or press. Labels survive
-  reset and reflash of the hub (NVS is not erased by upload).
-- **Controller LEDs mirror the judge** (the Pico has no per-controller
-  LEDs, so this is new): `WINDOW_STATE` ARMED → solid (failed
-  controllers slow-blink), `BUZZ_ACCEPTED` → winner fast-blinks,
-  others dark; `RESET` / IDLE / WAITING → slow blink. Since fw 0.6.0
-  the state rides in the beacon (3× on a change, then every 500 ms),
-  so a controller that missed it catches up (`radio-reliability.md`).
-- **Diagnostics** are JSON lines with an `"airbuzz"` key. Brian's
-  parser ignores JSON that has neither `controllerId` nor `event`, so
-  they are harmless on the Pi. Setup commands from the Pi side:
-  `{"airbuzz":"labels"}`, `{"airbuzz":"set_label","mac":"AA:..","id":"3"}`,
-  `{"airbuzz":"forget","id":"3"}`, `{"airbuzz":"clear_labels"}`.
-- **fw 0.5.0:** acknowledged presses, health (`status`, `health`
-  lines), channel `survey` / `set_channel`, and test mode — see
-  `radio-reliability.md`. During a test no `controllerId` lines are
-  sent — unless the test has `"e2e": true` (fw 0.6.1, bench only),
-  when the synthetic presses go through the real path for
-  `tools/integrity_suite.py`. The `window` diagnostic carries
-  `lat_us` (press → line written) per press.
+- **Every press is forwarded**, in any judge state (early buzzes, and
+  presses while LOCKED, which are clock votes). The beacon sets
+  `BEACON_FLAG_FORWARD_ALL`, so controllers send every press.
+- **Controller LEDs mirror the judge** (the Pico has no
+  per-controller LEDs, so this is new). The state rides in the beacon,
+  so a controller that missed a change catches up within 0.5 s
+  (`radio-reliability.md`).
+- **Not done:** the 320-LED perimeter strip (GP20 on the Pico) — see
+  `roadmap.md`.
 
-**Not done:** the 320-LED strip (GP20 on the Pico). Decide with Brian
-— see `docs/recommendations.md` rec. 1.
+## Setup and diagnostic commands (`"airbuzz"`)
+
+Lines with an `"airbuzz"` key, both ways. Brian's parser ignores JSON
+that has neither `controllerId` nor `event`, so these are harmless on
+the Pi. `tools/airbuzz_cli.py` sends the common ones:
+`python tools/airbuzz_cli.py PORT status|labels|survey|channel N|soak|tie|stop|listen`,
+or any line with `raw '<json>'`.
+
+### Numbers (labels)
+
+| Send | Reply |
+| --- | --- |
+| `{"airbuzz":"labels"}` | `{"airbuzz":"labels","map":{"1":"90:DA:…",…}}` — number → MAC |
+| `{"airbuzz":"set_label","mac":"AA:BB:CC:DD:EE:01","id":"3"}` | `{"airbuzz":"label","mac":…,"id":"3","why":"set"}`; `error` if the MAC or id (1–20) is bad. The MAC's old number is freed, and a MAC that had `"3"` loses it |
+| `{"airbuzz":"forget","id":"3"}` | `{"airbuzz":"forgot","id":"3"}` — frees the number |
+| `{"airbuzz":"clear_labels"}` | `{"airbuzz":"labels_cleared"}` |
+
+A new MAC gets the lowest free number on its first HELLO or press
+(`{"airbuzz":"label",…,"why":…}`). With all 20 taken, its presses are
+dropped: `{"airbuzz":"dropped","mac":…,"reason":"no_free_label"}`.
+
+### Health
+
+`{"airbuzz":"status"}` → one `{"airbuzz":"status",…}` line:
+
+| Top level | Meaning |
+| --- | --- |
+| `fw`, `uptime_s`, `channel`, `press_rate`, `round` | BuzzAirHost's own state |
+| `ready` | every numbered controller is alive (and there is at least one) |
+| `rx_drops`, `hello_drops` | presses / HELLOs lost to a full receive queue |
+| `serial_short` | lines cut short on USB — lost to the Pi |
+| `diag_skipped` | `window` lines skipped to keep USB room for game lines |
+| `controllers` | one entry per number, below |
+
+Per controller: `id`, `mac`, `health` (alive / stale / offline /
+unknown), `last_seen_ms`, `rssi`, `press_mbps` (rate of its last
+packet), `fw`, `uptime_s`, `channel`, `battery_mv` (`null` until
+battery sense exists), `presses`, `dups`, `lost`, `retried`,
+`tx_retries`, `tx_drops`, `tx_slow`, `round`, `hellos_lost`,
+`reboots`. Meanings: `radio-reliability.md`.
+
+`{"airbuzz":"clear_stats"}` → `{"airbuzz":"stats_cleared"}`; zeroes
+every counter.
+
+Unprompted lines:
+
+| Line | When |
+| --- | --- |
+| `{"airbuzz":"ready","role":"AirBuzzHost","fw":…,"channel":…,"window_ms":15}` | boot |
+| `{"airbuzz":"health","id":"3","state":"stale"}` | a controller changes health |
+| `{"airbuzz":"window","presses":[{"id","delta_us","age_us","lat_us"},…]}` | after each fairness window: every press, its gap from the first, and press → line latency |
+| `{"airbuzz":"dropped","id":"1","reason":"failed"}` | a press from a locked-out controller |
+| `{"airbuzz":"fatal","error":"esp_now_init failed"}` | the radio did not start |
+
+### Radio
+
+| Send | Reply |
+| --- | --- |
+| `{"airbuzz":"survey"}` | `survey_started`, then `{"airbuzz":"survey","channel":…,…,"recommend":N}` with each AP's `ssid`, `ch`, `rssi`; the radio is off-air ~3 s |
+| `{"airbuzz":"set_channel","channel":11}` | `{"airbuzz":"channel","channel":11}`; stored in NVS, controllers follow within seconds |
+| `{"airbuzz":"set_rate","mbps":12}` | `{"airbuzz":"rate","press_rate":12}`; press PHY rate 1, 2, 11, 6, 9, 12, 18, 24, 36, 48 or 54; stored in NVS, sent in the beacon |
+
+### Test mode (bench only, never on show day)
+
+| Send | Does |
+| --- | --- |
+| `{"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}` | every alive controller sends `count` synthetic presses |
+| `{"airbuzz":"test","mode":"tie","rounds":100,"spacing_us":1000}` | tie rounds; optional `"ids":["1","5"]` limits them to those controllers |
+| `{"airbuzz":"test","mode":"stop"}` | ends a test |
+
+Reply `test_started`, then `{"airbuzz":"test_result",…}`: per
+controller `sent`, `received`, `lost`, `retried`, `max_attempt`,
+`age_avg_us`, `age_max_us`, `rssi_avg`, `rssi_min` for soak; `complete`,
+`correct`, `wrong`, `incomplete`, `err_avg_us`, `err_max_us` for tie
+(plus a `tie_round` line per wrong or incomplete round).
+
+While a test runs **no `controllerId` lines are sent**, and real
+button presses are not forwarded. With `"e2e":true` the synthetic
+presses also go through the real lockout / window / `controllerId`
+path (tie rounds then print `tie_fire` with the order first) — for
+`tools/integrity_suite.py`.
 
 ## Real serial capture (bench, Dec 4, 2026)
 
-Hub = board 24 on COM13; board 25 = `"1"`, board 23 = `"2"`
-(auto-assigned). The laptop played the Pi, sending Brian's judge
-messages verbatim in his format. `<` = hub → Pi, `>` = Pi → hub.
+Taken with the first build (`host_pico`, fw 0.4.0). Host = board 24;
+board 25 = `"1"`, board 23 = `"2"`. The laptop played the Pi, sending
+Brian's judge messages verbatim. `<` = host → Pi, `>` = Pi → host.
 
 ```
 > {"type":"WINDOW_STATE","timestamp":1764806460000,"payload":{"windowId":"ntt-1","windowState":"ARMED","isSteal":false,"earlyBuzzPenalty":false,"failedControllers":[]}}
@@ -73,30 +151,30 @@ messages verbatim in his format. `<` = hub → Pi, `>` = Pi → hub.
 < {"controllerId":"2"}                       board 23
 ```
 
-## Bench results
+## Bench results (Dec 4, 2026)
 
 | Check | Result |
 | --- | --- |
 | Press → `{"controllerId":"N"}`, ordered | PASS |
-| Judge ARMED / BUZZ_ACCEPTED / LOCKED / RESET / IDLE → controller LEDs | PASS (one ARM lost before 3× repeat was added; PASS after) |
+| Judge ARMED / BUZZ_ACCEPTED / LOCKED / RESET / IDLE → controller LEDs | PASS |
 | Press while LOCKED forwarded (clock vote) | PASS |
 | `failedControllers` lockout | PASS |
 | `CLOCK_START` → `CLOCK_EXPIRED` | PASS, 3.006 s for 3000 ms |
 | Port open with DTR/RTS asserted (node serialport default) | PASS, no reset |
-| 6× clean open/close (DTR/RTS dropped on close) | PASS, no reset, replies every time |
-| Labels persist across hub RST | PASS |
-| Force-killing the program holding the port (Windows) | **Hub USB stopped accepting writes** until RST; same seen on a controller earlier. Unknown if Windows-driver or firmware side |
+| 6× clean open/close | PASS, no reset, replies every time |
+| Labels persist across host RST | PASS |
+| Force-killing the program holding the port (Windows) | **USB stopped accepting writes** until RST |
+
+The integrity suite now covers these continuously
+(`integrity-tests.md`).
 
 ## Open items
 
-1. **Test on a real Pi** with Brian's server (`HARDWARE_INPUT=1`,
-   `PICO_PORT=/dev/ttyACM0`): boot, server restart, `kill -9` of the
-   server, USB unplug/replug. The force-kill stall above is the main
-   risk; if it reproduces on Linux, add a firmware-side USB recovery.
+1. **Test on a real Pi** with Brian's server: boot, server restart,
+   `kill -9` of the server, USB unplug and replug. The force-kill
+   stall above is the main risk; if it reproduces on Linux, add
+   USB recovery in firmware.
 2. The 320-LED strip plan, with Brian.
-3. Label setup UX: today labels are first-come. For a show, set them
-   with `set_label` and print the number on each housing.
-4. A reboot of the hub emits ROM boot text on USB; Brian's
-   parser logs it as malformed and carries on (same as the Pico's
-   plain-text banner).
-5. ~~`CMD_ARM` lists at most 8 MACs~~ — fixed in fw 0.6.0 (20).
+3. A reboot of the host emits ROM boot text on USB; Brian's parser
+   logs it as malformed and carries on (as with the Pico's plain-text
+   banner).

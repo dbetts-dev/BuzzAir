@@ -3,6 +3,19 @@
 Why each decision was made, and what was rejected. Dates are Dec 2026
 unless noted. Where a decision was later superseded, that is stated.
 
+## Standing constraints (Dave)
+
+- Through-hole soldering only: wires to holes are OK, no SMD
+  components soldered to a PCB.
+- Firmware is plain Arduino / ESP-IDF in PlatformIO, not ESPHome.
+- Stay on Brian's current API: nothing may require changes on his
+  side for v1.
+- Arbitration stays on BuzzAirHost, not the game system. BuzzAirHost
+  has no buttons or LEDs other than power.
+- Cost first: offshore and long transit are OK; small and handheld.
+  Current draw and battery life come second to cost.
+- Light theme for apps and demos.
+
 ## S3 SuperMini HW-747 is the production board
 
 - Chosen Dec 2, 2026, Rev 2. ESP32-S3FH4R2, 4 MB flash + 2 MB PSRAM.
@@ -27,7 +40,7 @@ unless noted. Where a decision was later superseded, that is stated.
 
 ## No display
 
-- Low-cost variant, Dec 2: no OLED/display. Only multicolour (RGB)
+- Low-cost variant, Dec 2: no OLED/display. Only multicolor (RGB)
   and static LEDs. A display adds cost, power, size, and a failure
   mode, and the gaming system's tablet/TV already shows game state.
   The controller only needs to show its own state (idle / armed /
@@ -124,16 +137,16 @@ Superseded by the decision above; kept for the reasoning.
   claimed (press-to-TV latency, which includes the gaming system's
   rendering pipeline and the TV itself).
 
-## Per-controller arming, per-state colours
+## Per-controller arming, per-state colors
 
 - The gaming system configures, per round, which controllers are
-  armed (`arm_set[]`), and per controller, which colour each state
+  armed (`arm_set[]`), and per controller, which color each state
   shows. There is no fixed "red means winner" in firmware. The Host
   is a boundary, not a game engine: it stores and distributes the
   gaming system's configuration.
 - Repo status (Dec 4, 2026): arming and lockout come from Brian's
   judge messages via BuzzAirHost (eligible vs `failedControllers`).
-  Per-state colours are not implemented; Brian's `BUZZ_ACCEPTED`
+  Per-state colors are not implemented; Brian's `BUZZ_ACCEPTED`
   carries `teamColor`, a natural first source for the S3 RGB LED.
 
 ## Through-hole soldering only
@@ -174,9 +187,9 @@ Superseded by the decision above; kept for the reasoning.
   is tied to a divider, and if there is none, add an external
   divider (e.g. 100k + 100k, BAT -> ADC1 GPIO1). Do not guess a pin.
 
-## Cost-optimised, offshore OK, long transit OK
+## Cost-optimized, offshore OK, long transit OK
 
 - Dave: absolute low cost, long bulk transit OK, offshore OK, small
   handheld, thumb-triggered, stores in a base with charging contacts
-  (dock/base design is still open — see `docs/handover.md`).
+  (dock/base design is still open — see `roadmap.md`).
 - Fleet: ~$16/controller, ~$255 for 16, housings/buttons excluded.

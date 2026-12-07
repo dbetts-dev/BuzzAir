@@ -1,8 +1,8 @@
 # ESP32-C3 SuperMini HW-466AB (bench prototype)
 
-Role: bench prototype for controllers and BuzzAirHost. Boards 23–26
-(MACs in `docs/handover.md`), the whole 4-pack: 3 controllers + 1
-BuzzAirHost. USB-powered, no battery.
+Role: bench controllers. Boards 23–26, the whole 4-pack, now
+controllers `"11"`–`"14"` (MACs in `docs/operations.md`; board 24 was
+BuzzAirHost Dec 4–5). USB-powered, no battery.
 
 ## Known facts (verified on our boards unless noted)
 

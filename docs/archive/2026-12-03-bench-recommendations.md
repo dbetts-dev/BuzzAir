@@ -3,7 +3,8 @@
 > Dated bench record. The Dec 3 tests ran on the old Wi-Fi hubs
 > (`host_a`, `host_single`), since removed; their fairness and UNLOCK
 > logic carried into BuzzAirHost. REST calls below refer to that removed
-> API. Current state: `handover.md`.
+> API. Current state: `../../README.md`; what happened since:
+> `../history.md`.
 
 First real-hardware session: 2x ESP32-C3 SuperMini (board 23 =
 controller `30:ED:A0:5B:6B:78`, board 24 = controller
