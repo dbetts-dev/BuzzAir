@@ -1,4 +1,4 @@
-# AirBuzz — Design Decisions
+# BuzzAir — Design Decisions
 
 Why each decision was made, and what was rejected. Dates are Dec 2026
 unless noted. Where a decision was later superseded, that is stated.
@@ -12,7 +12,7 @@ unless noted. Where a decision was later superseded, that is stated.
 - ACEIRMC 10-pack, $35.98/10 on Walmart = $3.60/board; 20 boards
   (16 controllers + 2 host ESPs + 2 spares) from 2 packs. Update
   Dec 4: a DWEII 10-pack (same board, $35.99) was ordered instead;
-  AirBuzzHost is one C3, so 20 S3s = 16 controllers + 4 spares.
+  BuzzAirHost is one C3, so 20 S3s = 16 controllers + 4 spares.
 - S3 is the thirstiest ESP32 (RX ~88–91 mA vs C3 ~84–87 mA, modem-sleep
   27.6 mA vs 16 mA, light-sleep 240 µA vs 130 µA). Current draw /
   lifetime was explicitly made secondary to cost (Dave, Dec 2).
@@ -48,15 +48,15 @@ unless noted. Where a decision was later superseded, that is stated.
 
 ## One Host, serial to Brian's Pi — no Host-B (Dec 4, 2026)
 
-- Production host is **AirBuzzHost**: one ESP, no Wi-Fi (firmware env
+- Production host is **BuzzAirHost**: one ESP, no Wi-Fi (firmware env
   `airbuzz_host`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
   his Buzz Pico. It speaks the Pico's JSON-lines serial protocol, so
-  nothing changes on Brian's side (`docs/airbuzz-host.md`).
+  nothing changes on Brian's side (`docs/buzzair-host.md`).
 - Host-B (the Wi-Fi gateway) is dropped: Brian's Pi already serves the
   tablet and TV, so a second network path adds a board and a failure
-  point for nothing. With no Wi-Fi on AirBuzzHost, the shared-radio
+  point for nothing. With no Wi-Fi on BuzzAirHost, the shared-radio
   stall that motivated the split (below) cannot happen.
-- Arbitration stays on AirBuzzHost: it timestamps every press on its own
+- Arbitration stays on BuzzAirHost: it timestamps every press on its own
   clock, ranks a 15 ms window, and sends presses earliest first.
   Brian's judge locks on the first line it reads, so it agrees.
 - The Host-A / Host-B / `host_single` code and the REST + WebSocket
@@ -85,7 +85,7 @@ Superseded by the decision above; kept for the reasoning.
 
 ## Presses acknowledged; channel chosen per venue (Dec 4, 2026)
 
-- Presses go unicast to AirBuzzHost so the radio acknowledges them;
+- Presses go unicast to BuzzAirHost so the radio acknowledges them;
   the controller resends up to 6× and the host drops repeats by
   `boot_id` + `seq`. A lost press is now counted, not silent.
 - Host → controller state is broadcast, unacknowledged: it only drives
@@ -115,7 +115,7 @@ Superseded by the decision above; kept for the reasoning.
   so the lock event could only ever list the winner.
 - Repo status (Dec 4, 2026): the per-round setting and the
   `COLLECTING` / lock logic belonged to the removed Wi-Fi hubs. On
-  AirBuzzHost the window is a build-time 15 ms
+  BuzzAirHost the window is a build-time 15 ms
   (`AIRBUZZ_FAIRNESS_WINDOW_MS`); it orders the presses it sends to
   the Pi, and Brian's judge locks on the first.
 - Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
@@ -132,7 +132,7 @@ Superseded by the decision above; kept for the reasoning.
   is a boundary, not a game engine: it stores and distributes the
   gaming system's configuration.
 - Repo status (Dec 4, 2026): arming and lockout come from Brian's
-  judge messages via AirBuzzHost (eligible vs `failedControllers`).
+  judge messages via BuzzAirHost (eligible vs `failedControllers`).
   Per-state colours are not implemented; Brian's `BUZZ_ACCEPTED`
   carries `teamColor`, a natural first source for the S3 RGB LED.
 

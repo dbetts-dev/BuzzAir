@@ -1,11 +1,11 @@
-# AirBuzz — Concept of Operations
+# BuzzAir — Concept of Operations
 
 Charge, set up, play — three separate jobs. Nothing about playing a
-round involves cables, pairing, or AirBuzzHost's physical location
+round involves cables, pairing, or BuzzAirHost's physical location
 beyond radio range. The fiddly work happens once, at load-in.
 
 Protocol and firmware details live in `../README.md` and
-`airbuzz-host.md`. Updated Dec 4, 2026 for AirBuzzHost on USB serial
+`buzzair-host.md`. Updated Dec 4, 2026 for BuzzAirHost on USB serial
 to Brian's Pi (the original flow assumed a Wi-Fi host with a REST API;
 that design was dropped). Steps marked *(open item)* are not built yet.
 
@@ -22,19 +22,19 @@ that design was dropped). Steps marked *(open item)* are not built yet.
 
 ## Phase 2 — Set up (at load-in, once)
 
-1. Plug AirBuzzHost into the venue Pi's USB (where the Buzz Pico
+1. Plug BuzzAirHost into the venue Pi's USB (where the Buzz Pico
    went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
-   `PICO_PORT` = AirBuzzHost's port). AirBuzzHost prints
+   `PICO_PORT` = BuzzAirHost's port). BuzzAirHost prints
    `{"airbuzz":"ready",…}` at boot; Brian's server ignores it.
 2. Pick a quiet channel: `survey` lists the venue's Wi-Fi per channel
-   and recommends 1, 6 or 11; `set_channel` stores it on AirBuzzHost.
+   and recommends 1, 6 or 11; `set_channel` stores it on BuzzAirHost.
    A busy channel delays presses inside the radio, which hurts
    fairness (`radio-reliability.md`).
-3. Power the controllers: they find AirBuzzHost's channel from its
+3. Power the controllers: they find BuzzAirHost's channel from its
    beacon (every 500 ms), at boot and again whenever beacons stop.
    No channel config on controllers.
 4. Controller numbers: each controller's MAC has a fixed label
-   `"1"`–`"20"` stored on AirBuzzHost. New controllers get the lowest
+   `"1"`–`"20"` stored on BuzzAirHost. New controllers get the lowest
    free number on their first HELLO. For a show, set them once with
    `{"airbuzz":"set_label",…}` and print the number on each housing
    *(setup tooling is an open item)*.
@@ -64,11 +64,11 @@ that design was dropped). Steps marked *(open item)* are not built yet.
 Nothing changes for the operator: Brian's tablet runs the game as it
 does with the wired Pico. Behind it:
 
-1. Brian's judge arms a window; AirBuzzHost lights the eligible
+1. Brian's judge arms a window; BuzzAirHost lights the eligible
    controllers solid (failed teams slow-blink).
 2. Presses go to the Pi as `{"controllerId":"N"}`, earliest first
-   after AirBuzzHost's 15 ms fairness window. The judge accepts the
-   first; AirBuzzHost fast-blinks the winner and darkens the rest.
+   after BuzzAirHost's 15 ms fairness window. The judge accepts the
+   first; BuzzAirHost fast-blinks the winner and darkens the rest.
 3. Presses during a locked window (clock votes) are forwarded too;
    Brian's server routes them. `RESET` returns everyone to idle.
 
@@ -78,22 +78,22 @@ does with the wired Pico. Behind it:
 | --- | --- | --- |
 | A controller is low on battery | Nothing reported yet *(battery sense is an open item)* | Swap in a spare; charge it later |
 | A controller dies mid-round | Round continues for the rest | Swap in a spare module in the same housing; give it the same label |
-| A press is not acknowledged (radio) | Controller resends up to 6×; AirBuzzHost drops repeats and counts any truly lost press (`status` → `lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
-| A controller goes quiet | AirBuzzHost prints a `health` line (stale / offline); `ready` goes false | Check power / range; swap in a spare |
+| A press is not acknowledged (radio) | Controller resends up to 6×; BuzzAirHost drops repeats and counts any truly lost press (`status` → `lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
+| A controller goes quiet | BuzzAirHost prints a `health` line (stale / offline); `ready` goes false | Check power / range; swap in a spare |
 | A state change to controllers is lost (radio) | The state is in every beacon: sent 3× on a change, then every 500 ms; the controller catches up | None |
 | A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |
-| Pi / Brian's server dies mid-round | AirBuzzHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; AirBuzzHost needs no action unless its USB stalled (then RST) |
-| AirBuzzHost USB stalls (seen on Windows after force-killing the port's owner) | No presses reach the Pi | Tap RST on AirBuzzHost *(real-Pi test pending)* |
-| Disputed finish | AirBuzzHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today, so nothing keeps them *(open item: log them on the Pi)* |
+| Pi / Brian's server dies mid-round | BuzzAirHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; BuzzAirHost needs no action unless its USB stalled (then RST) |
+| BuzzAirHost USB stalls (seen on Windows after force-killing the port's owner) | No presses reach the Pi | Tap RST on BuzzAirHost *(real-Pi test pending)* |
+| Disputed finish | BuzzAirHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today, so nothing keeps them *(open item: log them on the Pi)* |
 
 ## Test-a-round (bench)
 
-See `../README.md`, "Talk to AirBuzzHost without a Pi": paste Brian's
+See `../README.md`, "Talk to BuzzAirHost without a Pi": paste Brian's
 judge messages into a serial terminal, press controllers, and watch
 the `{"controllerId":"N"}` lines and the controller LEDs.
 
 ## Pilot
 
-Next step: pilot AirBuzzHost + 4 retrofitted controllers on Brian's
+Next step: pilot BuzzAirHost + 4 retrofitted controllers on Brian's
 real Pi, tablet and TV apps, and run close-press tests against the
 `window` diagnostic lines.

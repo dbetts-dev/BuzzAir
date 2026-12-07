@@ -1,6 +1,6 @@
-# AirBuzzHost — drop-in Buzz Pico for Brian's Pi (fw 0.4–0.6, Dec 2026)
+# BuzzAirHost — drop-in Buzz Pico for Brian's Pi (fw 0.4–0.6, Dec 2026)
 
-AirBuzzHost replaces Brian's Buzz Pico on the venue Pi's USB. It
+BuzzAirHost replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
 (`pico/buzz_pico/main.py` and `server/src/shared/buzzer/inputs/hardwareInput.ts`
 in `brianncunningham/game-show` @ `0dc27d3`), so **nothing changes on
@@ -16,7 +16,7 @@ capture below was taken with that build, fw 0.4.0.)
 - **Fairness:** each press is put on the hub's clock (receive time −
   `age_us`) and held 15 ms after the first; then every press in the
   window is sent earliest first. Brian's judge accepts the first line
-  it reads, so it agrees with AirBuzz's ranking.
+  it reads, so it agrees with BuzzAir's ranking.
 - **Every press is forwarded**, in any judge state (early buzzes,
   presses while LOCKED = clock votes). The hub sets
   `BEACON_FLAG_FORWARD_ALL` in its 500 ms beacon; controllers

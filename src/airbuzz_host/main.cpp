@@ -31,7 +31,7 @@
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
 // - The 320-LED strip is NOT driven here (open item, see
-//   docs/airbuzz-host.md). The controllers' own LEDs mirror the
+//   docs/buzzair-host.md). The controllers' own LEDs mirror the
 //   judge state instead (armed / winner / locked out / idle), carried
 //   in the beacon so a controller that missed a change catches up.
 //

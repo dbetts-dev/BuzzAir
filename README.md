@@ -1,8 +1,8 @@
-# AirBuzz
+# BuzzAir
 
 > **New here? Start with [docs/handover.md](docs/handover.md)** — a fresh AI
 > (or a fresh human) can take over from the repo alone, no conversation
-> history needed. Project docs: [AirBuzzHost ↔ Pi protocol](docs/airbuzz-host.md) ·
+> history needed. Project docs: [BuzzAirHost ↔ Pi protocol](docs/buzzair-host.md) ·
 > [recommendations](docs/recommendations.md) · [plan](docs/plan.md) ·
 > [roadmap](docs/roadmap.md) · [radio reliability](docs/radio-reliability.md) ·
 > [integrity tests](docs/integrity-tests.md) ·
@@ -11,11 +11,16 @@
 > [Brian integration](docs/brian-integration.md) ·
 > [hardware reference](hardware/README.md).
 
+> **Name:** BuzzAir was called AirBuzz until Dec 6, 2026. The code still
+> uses the old name (`airbuzz_host`, `tools/airbuzz_cli.py`, the
+> `"airbuzz"` JSON key, the `dbetts-dev/airbuzz` repo) until it is
+> renamed too.
+
 Drop-in wireless/battery core module retrofitting into customer-owned
-hand-controller housings and buttons (RJ45 today), plus **AirBuzzHost**,
+hand-controller housings and buttons (RJ45 today), plus **BuzzAirHost**,
 which arbitrates presses fairly and hands them to the game system.
 
-The game system owns game logic. AirBuzzHost never decides game logic
+The game system owns game logic. BuzzAirHost never decides game logic
 — it timestamps presses on one clock, ranks them, and reports them.
 
 **Firmware stack: plain Arduino / ESP-IDF via PlatformIO.**
@@ -24,7 +29,7 @@ The game system owns game logic. AirBuzzHost never decides game logic
 
 ```
 [Controller 1] --ESP-NOW--\
-[Controller 2] --ESP-NOW---> [AirBuzzHost] --USB serial--> [Brian's Pi] <--> tablet / TV app
+[Controller 2] --ESP-NOW---> [BuzzAirHost] --USB serial--> [Brian's Pi] <--> tablet / TV app
 [Controller N] --ESP-NOW--/   one ESP,       JSON lines     game-show server
                               no Wi-Fi                      (unchanged)
 ```
@@ -32,44 +37,44 @@ The game system owns game logic. AirBuzzHost never decides game logic
 ESP-NOW channel: chosen per venue with a survey (default 6; the
 bench runs on 1).
 
-AirBuzzHost (firmware env **`airbuzz_host`**) plugs into the venue Pi's
+BuzzAirHost (firmware env **`airbuzz_host`**) plugs into the venue Pi's
 USB in place of Brian's Buzz Pico and speaks the Pico's serial
 protocol exactly, so **nothing changes on Brian's side**. The Pi does
-the network side (tablet, TV, Wi-Fi). AirBuzzHost has no Wi-Fi at
+the network side (tablet, TV, Wi-Fi). BuzzAirHost has no Wi-Fi at
 all, so its radio never stalls on Wi-Fi scans or reconnects.
 
-Protocol, real capture and bench results: **[docs/airbuzz-host.md](docs/airbuzz-host.md)**.
+Protocol, real capture and bench results: **[docs/buzzair-host.md](docs/buzzair-host.md)**.
 In short:
 
-- **AirBuzzHost → Pi:** `{"controllerId":"N"}` per press, earliest
+- **BuzzAirHost → Pi:** `{"controllerId":"N"}` per press, earliest
   first; `{"event":"CLOCK_EXPIRED"}` when a clock it was told to run
   ends.
-- **Pi → AirBuzzHost:** Brian's judge messages (`WINDOW_STATE`,
+- **Pi → BuzzAirHost:** Brian's judge messages (`WINDOW_STATE`,
   `BUZZ_ACCEPTED`, `RESET`, …) and LED commands (`CLOCK_START`,
-  `CLOCK_STOP`, `LED_EFFECT`, …). AirBuzzHost mirrors them onto the
+  `CLOCK_STOP`, `LED_EFFECT`, …). BuzzAirHost mirrors them onto the
   controller LEDs and drops presses from `failedControllers`.
 - **Diagnostics** are JSON lines with an `"airbuzz"` key; Brian's
   parser ignores them.
 - **IDs:** each controller MAC gets a fixed label `"1"`–`"20"`, stored
-  in AirBuzzHost's NVS (survives reset and reflash).
+  in BuzzAirHost's NVS (survives reset and reflash).
 - **Delivery:** presses are acknowledged and resent until they arrive;
-  AirBuzzHost drops repeats and counts lost presses. Health, a
+  BuzzAirHost drops repeats and counts lost presses. Health, a
   pre-show "ready" check, a channel survey and a test mode (synthetic
   presses, no button needed) — see
   [docs/radio-reliability.md](docs/radio-reliability.md).
 
 Not done yet: the 320-LED perimeter strip the Buzz Pico drives, and a
-test on a real Pi — see `docs/airbuzz-host.md` open items.
+test on a real Pi — see `docs/buzzair-host.md` open items.
 
 ### Fairness
 
 Controllers timestamp the press in the button ISR. Controller clocks
 are not synchronised, so each press carries `age_us` (time since the
-ISR on the controller's own clock) and AirBuzzHost places it on **its
+ISR on the controller's own clock) and BuzzAirHost places it on **its
 own** clock: `press_us = micros() at receive − age_us` (`PressPacket`
 in `lib/common/packet.h`). The first press opens a 15 ms window;
 every press in the window is sent to the Pi earliest first. Brian's
-judge accepts the first line it reads, so it agrees with AirBuzzHost's
+judge accepts the first line it reads, so it agrees with BuzzAirHost's
 ranking. Each press is one button edge (debounced 20 ms), so holding
 a button down never sends repeats. Measured (test mode, Dec 4):
 presses ≥ 2 ms apart ranked correctly in all but 1 of ~400 rounds,
@@ -82,7 +87,7 @@ own retries add errors, so pick a quiet channel.
 | --- | --- | --- | --- |
 | `controller` | C3 SuperMini HW-466AB | controller | bench, fw 0.6.0 |
 | `controller_s3` | S3 SuperMini | production controller | compiles; boards in transit |
-| `airbuzz_host` | Seeed XIAO ESP32-C3 (ext. antenna) | AirBuzzHost | bench, fw 0.6.1 |
+| `airbuzz_host` | Seeed XIAO ESP32-C3 (ext. antenna) | BuzzAirHost | bench, fw 0.6.1 |
 
 CI builds all three on every PR (`.github/workflows/build.yml`).
 
@@ -90,7 +95,7 @@ CI builds all three on every PR (`.github/workflows/build.yml`).
 
 Bench prototype: 4× ESP32-C3 SuperMini HW-466AB as controllers
 (boards 23–26) and a Seeed XIAO ESP32-C3 with external antenna as
-AirBuzzHost (board 13, A-01 antenna) — MACs and roles in `docs/handover.md`. Production controller:
+BuzzAirHost (board 13, A-01 antenna) — MACs and roles in `docs/handover.md`. Production controller:
 ESP32-S3 SuperMini (DWEII 10-pack ordered Dec 4, 2026). Datasheets,
 pin facts and photos live in [`hardware/`](hardware/README.md).
 
@@ -104,7 +109,7 @@ pin facts and photos live in [`hardware/`](hardware/README.md).
 | Battery | none (USB-powered) | B+/B- pads + 4054-type charger |
 | Antenna | ceramic | ceramic (not the PCB antenna originally asked for) |
 
-AirBuzzHost is USB-powered from the Pi and can stay a C3.
+BuzzAirHost is USB-powered from the Pi and can stay a C3.
 
 **Controller LED states.** C3 (blue only): slow blink = idle,
 solid = armed, fast blink = winner, off = locked out. S3 RGB
@@ -140,19 +145,19 @@ marking.
 - **Channel.** Default 6; **pick a quiet one at every venue**:
   `{"airbuzz":"survey"}` lists nearby Wi-Fi per channel and recommends
   1, 6 or 11; `{"airbuzz":"set_channel","channel":N}` stores it in
-  AirBuzzHost's NVS. AirBuzzHost beacons every 500 ms; controllers
+  BuzzAirHost's NVS. BuzzAirHost beacons every 500 ms; controllers
   scan 1, 6, 11, then the rest at boot, and re-scan after 3 s without
   a beacon, so they follow a channel change on their own. The beacon
   also sets `BEACON_FLAG_FORWARD_ALL`, so controllers send every press
   (needed for Brian's clock votes).
-- **Presses** go unicast to AirBuzzHost and are resent (up to 6
+- **Presses** go unicast to BuzzAirHost and are resent (up to 6
   attempts) until the radio acknowledges them.
 - **Game state to controllers** (IDLE / ARMED + eligible list /
   LOCKED + winner) rides in the beacon with a `state_seq`; on a change
   it is sent 3× 20 ms apart, then every 500 ms. A controller that
   missed it or rebooted catches up within 0.5 s. It only drives LEDs.
 - **Heartbeat and health.** Controllers send a HELLO every 5 s (uptime,
-  channel, fw, battery, send counters). AirBuzzHost marks each one
+  channel, fw, battery, send counters). BuzzAirHost marks each one
   alive / stale (12 s) / offline (30 s) and answers
   `{"airbuzz":"status"}` with per-controller stats and `"ready"`.
 - **Wi-Fi modem sleep is off** on both roles.
@@ -189,9 +194,9 @@ pio run -t upload -e airbuzz_host --upload-port COMy
 - Force-killing a program that holds the COM port can stall the
   board's USB until RST. Close ports cleanly.
 
-### Talk to AirBuzzHost without a Pi
+### Talk to BuzzAirHost without a Pi
 
-Open AirBuzzHost's port at 115200 (any serial terminal). At boot:
+Open BuzzAirHost's port at 115200 (any serial terminal). At boot:
 
 ```json
 {"airbuzz":"ready","role":"AirBuzzHost","fw":"0.6.0","channel":6,"window_ms":15}
@@ -205,7 +210,7 @@ messages, one per line:
 {"type":"WINDOW_STATE","timestamp":0,"payload":{"windowId":"t1","windowState":"ARMED","isSteal":false,"earlyBuzzPenalty":false,"failedControllers":[]}}
 ```
 
-Controllers go solid. Press two of them; AirBuzzHost prints
+Controllers go solid. Press two of them; BuzzAirHost prints
 `{"controllerId":"N"}` lines earliest first, then an
 `{"airbuzz":"window",…}` diagnostic. Then:
 
@@ -217,7 +222,7 @@ Controllers go solid. Press two of them; AirBuzzHost prints
 
 Winner fast-blinks and the others go dark; `{"event":"CLOCK_EXPIRED"}`
 arrives after 3 s; RESET returns everyone to slow blink. Full capture
-and every message type: `docs/airbuzz-host.md`.
+and every message type: `docs/buzzair-host.md`.
 
 Label setup:
 
@@ -240,16 +245,16 @@ python tools/airbuzz_cli.py COM18 soak --count 2000 --interval-ms 10
 python tools/airbuzz_cli.py COM18 tie --rounds 200 --spacing-us 1000
 ```
 
-While a test runs, AirBuzzHost sends nothing to the Pi.
+While a test runs, BuzzAirHost sends nothing to the Pi.
 
-**Integrity suite** — proves AirBuzz against the wired Buzz Pico
+**Integrity suite** — proves BuzzAir against the wired Buzz Pico
 (delivery, end-to-end lines, lockout, ordering, clock, channel move)
 and writes a report: `python tools/integrity_suite.py COM18`. See
 [docs/integrity-tests.md](docs/integrity-tests.md).
 
 ### On Brian's Pi
 
-Plug AirBuzzHost into the Pi's USB and run Brian's server with
+Plug BuzzAirHost into the Pi's USB and run Brian's server with
 `HARDWARE_INPUT=1` and `PICO_PORT=/dev/ttyACM0` (or whatever it
 enumerates as). Not yet tested on a real Pi.
 
