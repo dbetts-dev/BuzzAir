@@ -70,6 +70,10 @@ Smaller items:
 ## Open questions
 
 - **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
+  Proposal to put it on BuzzAirHost itself, with an architecture sized
+  for the fairness window: `led-strip-plan.md`. Needs Dave's sign-off
+  — it runs against the "no LEDs other than power" standing
+  constraint above.
 - **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
