@@ -21,6 +21,8 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <driver/temperature_sensor.h>
+#include <esp_system.h>
 #include <esp_now.h>
 #include <esp_mac.h>
 #include <esp_wifi.h>
@@ -219,6 +221,27 @@ static void led_update() {
 // Do NOT guess a pin and ship it — a wrong ADC pin reads 0 V.
 static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
 
+// Chip temperature (S3 and C3 built-in sensor). It reads the die, not
+// the room, so it runs well above ambient; useful to spot a board
+// hotter than the rest. Range 20-100 degC: the core's temperatureRead()
+// uses 10-50, and a busy board on USB runs above that.
+static temperature_sensor_handle_t temp_sensor = nullptr;
+static bool temp_ok = false;
+
+static void temp_begin() {
+  temperature_sensor_config_t cfg = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
+  if (temperature_sensor_install(&cfg, &temp_sensor) != ESP_OK) return;
+  temp_ok = temperature_sensor_enable(temp_sensor) == ESP_OK;
+}
+
+static int16_t read_temp_c10() {
+  float c = 0;
+  if (!temp_ok || temperature_sensor_get_celsius(temp_sensor, &c) != ESP_OK) {
+    return TEMP_NOT_PRESENT;
+  }
+  return (int16_t)lroundf(c * 10);
+}
+
 static void send_hello() {
   HelloPacket pkt{};
   pkt.type = PKT_HELLO;
@@ -234,6 +257,8 @@ static void send_hello() {
   pkt.press_retries = press_retries;
   pkt.press_drops = press_drops;
   pkt.press_slow = press_slow;
+  pkt.temp_c10 = read_temp_c10();
+  pkt.reset_reason = (uint8_t)esp_reset_reason();
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   // Unicast to a known host: the radio retries until it is acked, like
   // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
@@ -665,6 +690,7 @@ void setup() {
   // Modem sleep OFF (Arduino default is on for C3/S3): a dozing radio
   // delays sends and misses beacons/commands. Costs some current.
   WiFi.setSleep(false);
+  temp_begin();
   // Read the station MAC from eFuse, not WiFi.macAddress(): that one
   // returns 00:00:00:00:00:00 until the STA interface is up (still
   // the case here on the S3), and AirBuzzHost keys labels by MAC.

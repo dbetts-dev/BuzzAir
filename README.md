@@ -39,7 +39,7 @@ them.
 
 ## Status (Dec 7, 2026)
 
-- Firmware **0.8.0** on BuzzAirHost and all 14 bench controllers
+- Firmware **0.9.0** on BuzzAirHost and all 14 bench controllers
   (10 S3 SuperMinis, 4 C3 SuperMinis).
 - Integrity suite **11 / 11** with 14 controllers: 0 presses lost in
   42 000, every press reaches the Pi exactly once, and the first press

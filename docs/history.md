@@ -28,6 +28,7 @@ What was built and verified, by date (all Dec 2026). Test details:
 | Dec 7 | Board 37 reflashed (its cable had been power-only) — every board on 0.7.1 | 0.7.1 | 14 / 14 alive at 12 Mbps |
 | Dec 7 | `[slow]` send log on controllers; tie test logs late rounds with measured gaps | 0.7.2 | found the cause of the rare misses: ~1 % of sends wait 2–10 ms in the radio after `age_us` |
 | Dec 7 | Late-press correction (`PressFixPacket`): controller reports a slow send's extra time, host moves the press earlier while its window is open | 0.8.0 | **11 / 11**; order 200 / 200 at 0.5–5 ms; 10 000 / 10 000 at 10 ms, worst error 10.7 → 1.95 ms |
+| Dec 7 | Chip temperature and reset reason in the HELLO and `status` | 0.9.0 | **11 / 11** on the second full run (the first, right after flashing, had 4 single misses — `integrity-tests.md`) |
 
 The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
 and UNLOCK logic they verified lives on in BuzzAirHost.
@@ -49,6 +50,7 @@ and UNLOCK logic they verified lives on in BuzzAirHost.
 | 0.7.0 | `press_rate` appended to the beacon | older controllers accept the beacon and send at 1 Mbps |
 | 0.7.1 | HELLO unicast to the host | no format change |
 | 0.8.0 | New `PressFixPacket` (type 6) | older hosts ignore it; older controllers just send no corrections |
+| 0.9.0 | HELLO gains `temp_c10` and `reset_reason` at the end | a 0.9.0 host accepts the shorter older HELLO (fields `null`); older hosts read the start and ignore the rest |
 
 ## Where the older docs came from
 

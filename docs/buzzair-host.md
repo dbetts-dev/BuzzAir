@@ -84,7 +84,9 @@ unknown), `last_seen_ms`, `rssi`, `press_mbps` (rate of its last
 packet), `fw`, `uptime_s`, `channel`, `battery_mv` (`null` until
 battery sense exists), `presses`, `dups`, `lost`, `retried`,
 `tx_retries`, `tx_drops`, `tx_slow`, `round`, `hellos_lost`,
-`reboots`, `fixes`, `fixes_applied`. Meanings: `radio-reliability.md`.
+`reboots`, `fixes`, `fixes_applied`, `temp_c`, `reset_reason`
+(`null` for controllers before fw 0.9.0). Meanings:
+`radio-reliability.md`.
 
 `{"airbuzz":"clear_stats"}` → `{"airbuzz":"stats_cleared"}`; zeroes
 every counter.

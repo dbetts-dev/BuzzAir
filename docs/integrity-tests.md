@@ -85,11 +85,9 @@ numbers would be lower.
 
 ## Results
 
-**Latest: 11 / 11 with 14 controllers, fw 0.8.0, Dec 7** — see
-"Dec 7, evening" below and the reports
-[`-1622`](test-reports/2026-12-07-integrity-1622.md),
-[`-1625`](test-reports/2026-12-07-integrity-1625.md) and
-[`-1627`](test-reports/2026-12-07-integrity-1627.md).
+**Latest: 11 / 11 with 14 controllers, fw 0.9.0, Dec 7** — see
+"Dec 7, night" below and
+[`test-reports/2026-12-07-integrity-2121.md`](test-reports/2026-12-07-integrity-2121.md).
 The runs are listed oldest first.
 
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
@@ -337,6 +335,25 @@ minutes idle; channel 1: 11 of 2 000). Moving it on the hub did not
 help. Its presses still arrive (they are acknowledged and resent);
 replace it with a spare before a show.
 
+### Dec 7, night: 0.9.0 — chip temperature and reset reason
+
+Report: [`2026-12-07-integrity-2121.md`](test-reports/2026-12-07-integrity-2121.md).
+All 14 controllers on 0.9.0 (HELLO carries chip temperature and reset
+reason). **11 / 11**: soak 0 / 42 000, burst 0 / 14 000, e2e
+14 000 / 14 000, order 200 / 200 at 1, 2 and 5 ms, 198 / 200 at
+0.5 ms (200 / 200 on 0.8.0), 176 / 200 at 0.25 ms.
+
+The first full run straight after flashing all 15 boards
+(`results/integrity-20261207-211221.json`) failed 4 of 11, each by a
+single miss: 1 press lost in the soak (controller `"9"`), 1 line
+missing in lockout (controller `"7"`), one `status` reply and one
+`CLOCK_EXPIRED` not seen by the laptop. Its report crashed on the
+state test's error (fixed in the suite). The 4 tests passed on a rerun
+([`-2119`](test-reports/2026-12-07-integrity-2119.md)) and the full suite passed after it (`-2121`). Cause not
+found; the run came right after 15 boards re-enumerated on the USB
+hubs. Watch for it on the next runs.
+
+## What this does not prove (yet)
 
 - **The button itself.** Test presses are made in firmware, so the
   button interrupt and debounce are not exercised. They were checked

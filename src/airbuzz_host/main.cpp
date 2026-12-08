@@ -170,6 +170,8 @@ struct CtrlStats {
   uint32_t tx_drops;
   uint32_t tx_slow;
   uint16_t round;  // last round the controller applied (from its HELLO)
+  int16_t temp_c10;      // chip temperature (fw 0.9.0+), TEMP_NOT_PRESENT = none
+  uint8_t reset_reason;  // esp_reset_reason_t (fw 0.9.0+)
   uint8_t rx_rate;  // wifi_phy_rate_t code of the last press received
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
@@ -264,11 +266,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   const uint32_t rx_us = micros();
   if (len < 1) return;
   const int8_t rssi = info && info->rx_ctrl ? (int8_t)info->rx_ctrl->rssi : 0;
-  if (data[0] == PKT_HELLO && len >= (int)sizeof(HelloPacket)) {
+  if (data[0] == PKT_HELLO && len >= (int)HELLO_V1_SIZE) {
     portENTER_CRITICAL(&q_mux);
     uint16_t next = (hq_head + 1) % HELLO_Q_LEN;
     if (next != hq_tail) {
-      memcpy(&hello_q[hq_head].pkt, data, sizeof(HelloPacket));
+      // Before fw 0.9.0 the HELLO ends at HELLO_V1_SIZE.
+      HelloPacket &p = hello_q[hq_head].pkt;
+      p.temp_c10 = TEMP_NOT_PRESENT;
+      p.reset_reason = RESET_REASON_NOT_PRESENT;
+      memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
     } else {
@@ -372,7 +378,15 @@ static void handle_hello(const QueuedHello &h) {
   s.tx_drops = h.pkt.press_drops;
   s.tx_slow = h.pkt.press_slow;
   s.round = h.pkt.round_id;
+  s.temp_c10 = h.pkt.temp_c10;
+  s.reset_reason = h.pkt.reset_reason;
 }
+
+// esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
+static const char *const RESET_NAMES[] = {
+    "unknown", "power_on", "external", "software", "panic", "int_wdt",
+    "task_wdt", "wdt", "deep_sleep", "brownout", "sdio", "usb", "jtag",
+    "efuse", "power_glitch", "cpu_lockup"};
 
 // --- Fairness window ------------------------------------------------
 struct WindowPress {
@@ -992,6 +1006,18 @@ static void send_status() {
     o["reboots"] = s.reboots;
     o["fixes"] = s.fixes;
     o["fixes_applied"] = s.fixes_applied;
+    if (!s.hello_seq || s.temp_c10 == TEMP_NOT_PRESENT) {
+      o["temp_c"] = nullptr;
+    } else {
+      o["temp_c"] = s.temp_c10 / 10.0;
+    }
+    if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
+      o["reset_reason"] = nullptr;
+    } else if (s.reset_reason < sizeof(RESET_NAMES) / sizeof(RESET_NAMES[0])) {
+      o["reset_reason"] = RESET_NAMES[s.reset_reason];
+    } else {
+      o["reset_reason"] = s.reset_reason;
+    }
   }
   doc["ready"] = ready && n > 0;
   send_line(doc);
