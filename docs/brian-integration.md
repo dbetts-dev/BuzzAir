@@ -1,4 +1,4 @@
-# BuzzAir — Integration with Brian Cunningham's game system
+# BuzzAir 🐝 — Integration with Brian Cunningham's game system
 
 > **Update Dec 4, 2026:** the integration route is now BuzzAirHost —
 > it replaces the Buzz Pico on the Pi's USB and speaks

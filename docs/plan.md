@@ -1,4 +1,4 @@
-# BuzzAir — Controller Plan (Rev 2)
+# BuzzAir 🐝 — Controller Plan (Rev 2)
 
 Source: the Game Show Controller Plan web artifact (`game-show-controller-plan`,
 Rev 2, Dec 2, 2026) and the 10-page technical brief

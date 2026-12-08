@@ -1,4 +1,4 @@
-# BuzzAir — Design Decisions
+# BuzzAir 🐝 — Design Decisions
 
 Why each decision was made, and what was rejected. Dates are Dec 2026
 unless noted. Where a decision was later superseded, that is stated.
