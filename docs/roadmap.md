@@ -70,6 +70,7 @@ Smaller items:
 ## Open questions
 
 - **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
+- **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
 - **S3 current draw:** RX ~88–91 mA, ~6.6 h always-armed on 700 mAh.
@@ -220,3 +221,54 @@ charger output goes?). B-1 depends on this.
 - Does the power-LED pinhole stay? With a latch, "off" really is off,
   so the light pipe on the RGB can show power state instead.
 - B-1 vs B-2 (phase B1).
+
+## R2 — Light ring on each controller (multi-LED)
+
+Status: idea, not scheduled. Slide "A ring of lights, run by the game"
+in the BuzzAir deck.
+
+### Today (S3 controllers)
+
+One RGB LED (WS2812, GPIO48, brightness 80/255), driven by the game
+state in the host's beacon (`operations.md`, "Controller LEDs"):
+idle slow-blink blue, armed solid white, not eligible slow-blink blue,
+winner fast-blink green, someone else won off. The colors are
+placeholders; Brian's game uses blue armed, green winner, orange not
+winner, red penalty and a color per team (`brian-integration.md`).
+
+### Idea
+
+- 10–20 WS2812B LEDs around the head of each controller: a
+  ready-made ring or strip with three solder pads (5V/VBAT, GND,
+  data), about $1–2 each. Powered from the battery, not the 3.3 V
+  regulator; data from a spare GPIO (GPIO1 is the battery divider,
+  GPIO4 the button). Check the 3.3 V data level against a full
+  4.2 V cell.
+- **Brian's game decides what to show.** The host keeps a table of
+  each controller's look — effect (off, solid, blink, pulse, spin,
+  rainbow, fill), color, speed, brightness — and repeats it on the
+  radio like today's game state, in its own packet (the beacon is
+  near the 250-byte ESP-NOW limit). Only what to show is sent, never
+  animation frames, so a lost packet costs nothing visible.
+- Each controller draws its own animation, on a clock shared from
+  the host's broadcasts, so rings spin or count down in step.
+- **Default stays as today:** if the game sends no LED commands, the
+  lights follow the judge. The winner's light stays under BuzzAir's
+  control, so a game bug cannot hide who buzzed in. Optional on
+  Brian's side: nothing changes for him until he sends the new
+  command.
+
+### To check first
+
+- **Battery:** a controller draws ~105 mA today (6.6 h on 700 mAh).
+  Each WS2812 draws ~1 mA dark and up to ~60 mA full white. A dim
+  single-color ring of 16 adds roughly 100 mA (about half the
+  runtime); full white is ~1 A, too much for the cell. Needs a
+  firmware power cap, and a transistor to cut the ring's power when
+  it is dark.
+- **Fit** in the head of the housing, beside the light pipe.
+- **Timing:** the ring is driven by the RMT peripheral (< 1 ms for 20
+  LEDs); rerun the integrity suite with effects running.
+- **With Brian:** the effect list (his `led-effect`s — marquee,
+  rainbow, clock bar — suit a ring better than one LED) and the
+  command format.
