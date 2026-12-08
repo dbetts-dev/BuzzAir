@@ -47,7 +47,7 @@ Smaller items:
 - **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
-- **S3 current draw:** RX ~88–91 mA, ~4.7 h always-armed on 500 mAh.
+- **S3 current draw:** RX ~88–91 mA, ~6.6 h always-armed on 700 mAh.
   Cost was prioritized; runtime is untested.
 - **Dock / base** for storing and charging: not designed.
 
@@ -56,12 +56,12 @@ otherwise.
 
 ## R1 — Soft power latch: no power switch (option B)
 
-Decided Dec 4, 2026 (Dave): move towards removing the slide switch,
+Decided Dec 4, 2026 (Dave): move towards removing the power switch,
 using a latching power circuit. Roadmap item, not v1.
 
 ### Problem
 
-Today a slide switch sits in series between the LiPo and the board's
+Today a power switch sits in series between the LiPo and the board's
 B+ pad (`plan.md`, "Controller core module"). The on-board charger
 also charges through B+, so the switch must be **ON to charge** —
 and a controller left ON off the charger drains the battery in
@@ -82,7 +82,7 @@ and will get it wrong.
 | --- | --- | --- |
 | Extra parts | none | ~4–6 through-hole parts, or a small module |
 | Off current | whole board's sleep draw — power LED (~1–3 mA), WS2812 (~0.5–1 mA), LDO quiescent; unmeasured | ≈0 (MOSFET leakage only) |
-| Storage life (500 mAh) | days to months, depends on the measurement | months; limited by LiPo self-discharge |
+| Storage life (700 mAh) | days to months, depends on the measurement | months; limited by LiPo self-discharge |
 | C3 bench boards | BOOT (GPIO9) can't wake a C3 | works — the button switches power, not a wake pin |
 | Firmware | sleep/wake, RTC channel cache | hold pin, auto-off, USB detect |
 
@@ -171,7 +171,7 @@ charger output goes?). B-1 depends on this.
 
 **B3 — Bench prototype**
 
-- One S3 + latch on perfboard + 500 mAh cell, no switch.
+- One S3 + latch on perfboard + 700 mAh cell, no switch.
 - Measure: off current (target < 1 µA), turn-on time from tap to
   first beacon, shortest tap that latches, charge to 4.2 V with the
   latch, behavior when unplugged mid-charge, behavior on a flat
