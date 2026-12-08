@@ -88,7 +88,16 @@ struct HelloPacket {
   uint32_t press_retries;  // press sends that needed a retry
   uint32_t press_drops;    // presses given up after PRESS_MAX_ATTEMPTS
   uint32_t press_slow;     // acks slower than PRESS_SLOW_US (busy channel)
+  // fw 0.9.0+. Older controllers send a shorter HELLO that ends before
+  // these; BuzzAirHost accepts both (HELLO_V1_SIZE) and reports them
+  // as null.
+  int16_t temp_c10;      // chip temperature, 0.1 degC; TEMP_NOT_PRESENT = none
+  uint8_t reset_reason;  // esp_reset_reason_t of this boot
 } __attribute__((packed));
+// Shortest HELLO BuzzAirHost accepts: controllers before fw 0.9.0.
+inline constexpr size_t HELLO_V1_SIZE = offsetof(HelloPacket, temp_c10);
+inline constexpr int16_t TEMP_NOT_PRESENT = INT16_MIN;
+inline constexpr uint8_t RESET_REASON_NOT_PRESENT = 0xFF;
 
 // Host -> Controllers, broadcast every BEACON_INTERVAL_MS on the host's
 // ESP-NOW channel, and at once (3x, 20 ms apart) whenever the game

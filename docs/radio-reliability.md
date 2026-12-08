@@ -2,7 +2,7 @@
 
 What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured. Current as of
-fw 0.8.0; the latest measurements are in `integrity-tests.md`.
+fw 0.9.0; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
@@ -92,6 +92,8 @@ it is `stale`, after 30 s `offline`; each change prints
 | `tx_slow` | acks slower than 5 ms — a busy channel (see below) |
 | `press_mbps` | PHY rate of its last packet |
 | `fixes`, `fixes_applied` | late-press corrections received / applied (above) |
+| `temp_c` | chip temperature, °C (fw 0.9.0+; `null` before). Reads the chip, not the room: on USB the S3s read ~67–88 °C, the C3s ~55–58 °C (Dec 7 bench). Look for one board well above the rest |
+| `reset_reason` | why the controller last restarted (fw 0.9.0+): `power_on`, `software`, `panic`, `brownout` (battery too low), `task_wdt`, … |
 | `hellos_lost`, `reboots`, `uptime_s`, `fw`, `channel`, `battery_mv` | |
 
 BuzzAirHost's own counters, all 0 when healthy: `rx_drops` and

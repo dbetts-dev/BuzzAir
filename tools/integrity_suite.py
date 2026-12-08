@@ -686,7 +686,7 @@ def report_md(suite, started, elapsed):
     sec("order", order_lines)
 
     sec("state", lambda s: [f"Seconds until every controller reported the new round: "
-                            f"{', '.join(fmt(t) for t in s['seconds'])} (max {fmt(s['max_s'])})."])
+                            f"{', '.join(fmt(t) for t in s.get('seconds', []))} (max {fmt(s.get('max_s'))})."])
     sec("clock", lambda s: [f"CLOCK_EXPIRED error vs 2000 ms, laptop-measured: "
                             f"p50 {fmt(s['error_ms'].get('p50'))} ms, max {fmt(s['error_ms'].get('max'))} ms, "
                             f"min {fmt(s['error_ms'].get('min'))} ms ({s['trials']} runs)."])

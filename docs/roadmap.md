@@ -41,10 +41,10 @@ Smaller items:
   connect it: cut the 2-pin plug and solder the leads to B+/B-, or a
   matching socket.
 - **More readings from each controller,** reported in `status`:
-  - Chip temperature: the S3's built-in sensor; reads the chip, not
-    the room, but shows a board running hotter than the rest.
-    Firmware only.
-  - Reset reason, including brownout (battery too low). Firmware only.
+  - Done in fw 0.9.0: chip temperature (`temp_c`) and reset reason
+    (`reset_reason`). Not yet checked: that a real watchdog reset or
+    brownout shows as such (every board read `power_on` after
+    flashing).
   - Battery voltage: two 100k resistors, `BAT` → GPIO1 (see step 5).
     Fit them when the batteries go in.
   - Plugged into a computer: the S3 can tell when USB data is
@@ -52,8 +52,8 @@ Smaller items:
   - Charging / full: the charger's status pin only drives its LED; a
     wire to a spare GPIO would let the firmware read it. Check the
     board first.
-  - Adding fields changes the HELLO packet, so every board is updated
-    together and the integrity suite rerun.
+  - New fields go at the end of the HELLO, so mixed versions still
+    work (see `history.md`); rerun the integrity suite after.
 - **S3s run hot on USB:** the radio never sleeps (`WiFi.setSleep(false)`
   so beacons and presses are never missed), the CPU runs at 240 MHz,
   and the regulator drops 5 V to 3.3 V — about 0.5 W on a tiny board.
