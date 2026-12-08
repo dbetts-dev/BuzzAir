@@ -29,7 +29,7 @@ unless noted. Where a decision was later superseded, that is stated.
 - S3 is the thirstiest ESP32 (RX ~88–91 mA vs C3 ~84–87 mA, modem-sleep
   27.6 mA vs 16 mA, light-sleep 240 µA vs 130 µA). Current draw /
   lifetime was explicitly made secondary to cost (Dave, Dec 2).
-  On a 500 mAh cell: ~4.7 h always-armed, ~19 h polling.
+  On a 700 mAh cell: ~6.6 h always-armed, ~27 h polling.
 - Rejected: ESP32-C3 SuperMini — no charger, no battery pads, no RGB
   (blue LED GPIO8 only). Good for the prototype, not for production.
   ESP32-C6 SuperMini — in between on current draw, no integrated
@@ -157,7 +157,7 @@ Superseded by the decision above; kept for the reasoning.
   pads are allowed; soldering SMD components to a PCB is not.
 - This killed the custom bare-module SMD PCB proposal and drove the
   single-module / multiple-module solution: one SuperMini module,
-  wires/connectors only, plus a light pipe and a slide switch.
+  wires/connectors only, plus a light pipe and a power switch.
 
 ## Ceramic antenna — and the PCB-antenna requirement
 
@@ -175,10 +175,12 @@ Superseded by the decision above; kept for the reasoning.
 - If a PCB-antenna board is ever required, the S3 SuperMini is the
   wrong board and this decision must be revisited.
 
-## Battery: 500 mAh, TP4054, stub ADC
+## Battery: 700 mAh, TP4054, stub ADC
 
-- Sweet spot: 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g). Charge at
-  100 mA default, 300 mA with BOOST bridged (board-dependent).
+- Planned as a 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g); Dec 6, 2026
+  a 10-pack of 3.7 V 700 mAh cells was ordered instead ($2.50 each).
+  Charge at 100 mA default, 300 mA with BOOST bridged
+  (board-dependent).
 - `battery_mv` is still a stub on both C3 and S3: `read_battery_mv()`
   returns -1 and the host reports `null`. No reliable HW-747
   schematic / battery-sense ADC pin or divider ratio was found
@@ -192,4 +194,5 @@ Superseded by the decision above; kept for the reasoning.
 - Dave: absolute low cost, long bulk transit OK, offshore OK, small
   handheld, thumb-triggered, stores in a base with charging contacts
   (dock/base design is still open — see `roadmap.md`).
-- Fleet: ~$16/controller, ~$255 for 16, housings/buttons excluded.
+- Fleet: about $6.29 / controller (board, battery, switch) plus a
+  light pipe, ~$101 for 16, housings/buttons excluded (`plan.md`).

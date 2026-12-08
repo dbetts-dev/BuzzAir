@@ -67,7 +67,7 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | Battery | B+/B- pads, TP4054 LiPo charger on board |
 | Battery sense | **unknown** — no reliable schematic; measure the BAT node, do not guess a pin |
 | Antenna | ceramic chip antenna |
-| Current (plan estimate) | RX ~88–91 mA; ~4.7 h always-armed on 500 mAh |
+| Current (plan estimate) | RX ~88–91 mA; ~6.6 h always-armed on 700 mAh |
 
 ## Files
 

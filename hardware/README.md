@@ -7,7 +7,7 @@ Which board is which controller: `docs/operations.md`.
 | --- | --- |
 | `esp32-s3-supermini-hw747/` | ESP32-S3 SuperMini — production controller (boards 30–39) |
 | `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers (boards 23–26) |
-| `common/` | Parts not tied to one board: LiPo, slide switch, light pipe, buttons, RJ45, housings |
+| `common/` | Parts not tied to one board: LiPo, power switch, light pipe, buttons, RJ45, housings |
 
 BuzzAirHost is a Seeed XIAO ESP32-C3 with an external U.FL antenna
 (board 13, A-01 antenna), USB-powered from the Pi. It uses no GPIOs,
@@ -34,7 +34,7 @@ patterns per game state: `docs/operations.md`.
 No reliable S3 SuperMini schematic exists: measure on a real board
 (check the `BAT` pad), look for a divider to a GPIO, and if there is
 none add one (e.g. 100k + 100k, BAT → ADC1 GPIO1). Do not guess a pin.
-The S3 draws ~88–91 mA receiving: ~4.7 h always-armed on 500 mAh.
+The S3 draws ~88–91 mA receiving: ~6.6 h always-armed on 700 mAh.
 
 ## Bringing up a new board
 

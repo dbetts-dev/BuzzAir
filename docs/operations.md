@@ -58,12 +58,12 @@ numbers handed out in the order it hears controllers. Re-apply:
 
 ## Phase 1 — Charge (before the show)
 
-- Slide switch ON (required to charge), plug in USB-C. The LED shows
+- Power switch ON (required to charge), plug in USB-C. The LED shows
   the charging state, then full *(open item: charge display)*.
 - Power is visible two ways: the light pipe, and a pinhole over the
   onboard power LED. A dead controller is obvious on a glance down
   the row.
-- 500 mAh charges at 100 mA in ~5 h, at 300 mA in ~1.7 h plus CV
+- 700 mAh charges at 100 mA in ~7 h, at 300 mA in ~2.3 h plus CV
   taper.
 - Between shows: switch controllers off for storage (roadmap R1
   removes the switch).
@@ -137,7 +137,7 @@ Controller LEDs:
 3. Wire the module to the existing button: 2 wires to GPIO4 + GND,
    through-hole or connector joints only *(open item: firmware reads
    only BOOT today — roadmap R1 phase B0)*.
-4. Battery: red wire → slide switch → B+ pad, black → B-.
+4. Battery: red wire → power switch → B+ pad, black → B-.
 5. Seat the light pipe over the RGB LED (GPIO48), line up the
    power-LED pinhole, close the housing.
 6. Switch ON, plug in USB-C, check the charge LED, then a final arm

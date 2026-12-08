@@ -35,9 +35,10 @@ game logic, it arbitrates presses and reports them.
   a light pipe, plus static LED states.
 - Button: the customer's existing button, 2 wires to GPIO4 + GND.
   (Bench test uses the onboard BOOT button: GPIO0 on S3, GPIO9 on C3.)
-- Battery: 500 mAh LiPo (602535, 6.0 x 25 x 35 mm, ~10 g), B+/B- pads,
-  integrated 4054-type charger on the board. Charge via USB-C; a miniature
-  slide switch in series with the red battery wire to B+ must be ON to
+- Battery: 3.7 V 700 mAh LiPo (10-pack ordered Dec 6, 2026; size and
+  connector to check on arrival), B+/B- pads, integrated 4054-type
+  charger on the board. Charge via USB-C; a self-locking (push on, push
+  off) switch in series with the red battery wire to B+ must be ON to
   charge. Power is visible via the RGB light pipe and a 2 mm hole over
   the onboard power LED near USB-C. Roadmap: replace the switch with a
   soft power latch (`roadmap.md`, R1).
@@ -51,12 +52,25 @@ game logic, it arbitrates presses and reports them.
 
 ## Fleet and cost (prototype volumes)
 
-- 16 controllers, ~$16 each, ~$255 fleet (module + battery + switch +
-  light pipe; housings and buttons are the customer's and are not
-  included). 20 S3 boards cover 16 controllers + 4 spares, from 2x
-  10-packs. BuzzAirHost is a C3 (bench boards on hand).
-- Always-armed draw on S3 is ~90 mA, so 500 mAh is ~4.7 h; polling
-  ~22 mA is ~19 h. Charge at 100 mA is ~5 h, at 300 mA ~1.7 h plus
+Per controller, from the Amazon orders (prices before tax):
+
+| Part | Order | Pack price | Per controller |
+| --- | --- | --- | --- |
+| ESP32-S3 SuperMini | DWEII 10-pack, ordered Dec 4, delivered Dec 5, 2026 | $35.99 / 10 | $3.60 |
+| 3.7 V 700 mAh LiPo | 10-pack (seller elxjarcell), ordered Dec 6, arriving Dec 10, 2026 | $24.99 / 10 | $2.50 |
+| Power switch | mxuteuk 50 white self-locking push switches, ordered Dec 6, 2026 | $9.36 / 50 ($9.92 with tax) | $0.19 |
+| Light pipe | not chosen | — | — |
+| **Total** | | | **$6.29 + light pipe** |
+
+- 16 controllers ≈ $101 plus light pipes; housings and buttons are
+  the customer's and are not included. The earlier estimate was
+  ~$16 / controller, ~$255 for 16. The three orders so far (10
+  boards, 10 batteries, 50 switches) came to $70.34 before tax.
+- 20 S3 boards cover 16 controllers + 4 spares, from 2× 10-packs; 16
+  batteries need a second battery pack. BuzzAirHost is a C3 (bench
+  boards on hand).
+- Always-armed draw on S3 is ~90 mA, so 700 mAh is ~6.6 h; polling
+  ~22 mA is ~27 h. Charge at 100 mA is ~7 h, at 300 mA ~2.3 h plus
   CV taper. Current draw / lifetime is secondary to cost, per Dave.
 
 ## BuzzAirHost
