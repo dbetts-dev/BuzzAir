@@ -1,4 +1,4 @@
-# BuzzAir — Operations
+# BuzzAir 🐝 — Operations
 
 Charge, set up, play, and keep the fleet healthy. Nothing about
 playing a round involves cables or pairing; the fiddly work happens

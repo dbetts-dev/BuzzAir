@@ -1,4 +1,4 @@
-# BuzzAir — History
+# BuzzAir 🐝 — History
 
 What was built and verified, by date (all Dec 2026). Test details:
 `integrity-tests.md` and `test-reports/`; the Dec 3 bench session:

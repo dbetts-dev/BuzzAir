@@ -1,4 +1,4 @@
-# BuzzAir — Roadmap
+# BuzzAir 🐝 — Roadmap
 
 What comes next, the open questions, and planned work that is decided
 in direction but not scheduled. What is already done: `history.md`.
