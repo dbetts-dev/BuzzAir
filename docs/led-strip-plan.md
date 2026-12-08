@@ -1,6 +1,6 @@
 # BuzzAir 🐝 — 320-LED Perimeter Strip on BuzzAirHost (proposal)
 
-> **Status: proposal, not scheduled, not built.** Written Dec 8, 2026
+> **Status: on hold (Dec 8, 2026, Dave). Proposal, not built.** Written Dec 8, 2026
 > after reviewing `brianncunningham/game-show` and this repo. Needs
 > Dave's sign-off before any code is written — it runs against the
 > standing constraint below.
@@ -60,7 +60,7 @@ Goal: duplicate the Pico's LED-driving functionality on BuzzAirHost
 without the 15 ms fairness window or the serial path to Brian's Pi
 ever sharing CPU time with LED rendering.
 
-BuzzAirHost's own `src/airbuzz_host/main.cpp` already isolates its
+BuzzAirHost's own `src/buzzair_host/main.cpp` already isolates its
 one time-critical path this way: `on_espnow_recv()` runs in the WiFi
 task, pushes into a spinlock-guarded ring buffer (`press_q`), and
 wakes `loop()` via `xTaskNotifyGive`; `loop()` sleeps on
@@ -68,7 +68,7 @@ wakes `loop()` via `xTaskNotifyGive`; `loop()` sleeps on
 work should get the same treatment, in the opposite direction:
 
 - **BuzzAirHost's bench/prod board is a single-core ESP32-C3**
-  (`platformio.ini`: `env:airbuzz_host` → `esp32-c3-devkitm-1`;
+  (`platformio.ini`: `env:buzzair_host` → `esp32-c3-devkitm-1`;
   `decisions.md`: "BuzzAirHost is one C3"). No second core to hide
   work on — LED rendering competes for the same CPU via FreeRTOS
   time-slicing, not physical parallelism. Two rules follow from that:
@@ -97,11 +97,11 @@ work should get the same treatment, in the opposite direction:
   wins, since LED state — unlike presses — doesn't need every
   intermediate value kept). Microseconds of work, not milliseconds.
 - **New files:** `lib/common/led_mailbox.h` (the struct + spinlock
-  helpers) and `src/airbuzz_host/led_task.cpp` (owns the pixel
+  helpers) and `src/buzzair_host/led_task.cpp` (owns the pixel
   buffer, the RMT channel, and C++ ports of the Pico's tick functions
   — `_tick_solid`/`_tick_pulse`/`_tick_marquee`/etc.). `platformio.ini`
   gains `lib_deps = adafruit/Adafruit NeoPixel@^1.12.0` on
-  `env:airbuzz_host` (already used for `controller_s3`'s onboard
+  `env:buzzair_host` (already used for `controller_s3`'s onboard
   WS2812 — no new dependency class) plus build flags for the data
   GPIO and the re-measured LED count.
 - **Nothing in the fairness path changes.** `add_to_window`,

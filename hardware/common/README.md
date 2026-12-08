@@ -1,7 +1,7 @@
 # Common parts
 
 Parts that aren't tied to one board. Add a subfolder per part when
-its documents arrive (e.g. `lipo-602535/`, `light-pipe/`, `housing/`).
+its documents arrive (e.g. `battery-elxjar-700/`, `light-pipe/`, `housing/`).
 
 | Part | Spec (from `docs/plan.md`) | Docs here |
 | --- | --- | --- |

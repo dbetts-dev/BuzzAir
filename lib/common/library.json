@@ -1,1 +1,1 @@
-{"build":{"includeDir":"."},"description":"AirBuzz shared packet formats and configuration (header-only)","keywords":"airbuzz, esp-now","name":"airbuzz-common","version":"0.1.0"}
+{"build":{"includeDir":"."},"description":"BuzzAir shared packet formats and configuration (header-only)","keywords":"buzzair, esp-now","name":"buzzair-common","version":"0.1.0"}

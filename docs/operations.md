@@ -8,7 +8,7 @@ once, at load-in. Commands are in `buzzair-host.md`; steps marked
 ## The fleet and its numbers
 
 Each controller's number is a fixed label `"1"`–`"20"` per MAC,
-stored in BuzzAirHost's NVS (namespace `airbuzz`). It survives reset
+stored in BuzzAirHost's NVS (namespace `airbuzz`, kept from the old name). It survives reset
 and reflash. Brian's game maps numbers to players in roster order, so
 **the number printed on each housing must match its label**.
 
@@ -25,21 +25,21 @@ and reflash. Brian's game maps numbers to players in roster order, so
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `airbuzz_host` 0.9.0 | BuzzAirHost | COM18 |
-| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.9.0 | `"1"` | COM17 |
-| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.9.0 | `"2"` | COM19 |
-| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.9.0 | `"3"` | COM27 |
-| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.9.0 | `"4"` | COM26 |
-| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.9.0 | `"5"` | COM25 |
-| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.9.0 | `"6"` | COM24 |
-| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.9.0 | `"7"` — weak receiver, replace before a show | COM21 |
-| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.9.0 | `"8"` | COM20 |
-| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.9.0 | `"9"` | COM23 |
-| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.9.0 | `"10"` | COM22 |
-| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.9.0 | `"11"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.9.0 | `"12"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.9.0 | `"13"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.9.0 | `"14"` | COM13 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.10.0 | BuzzAirHost | COM18 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.10.0 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.10.0 | `"2"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.10.0 | `"3"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.10.0 | `"4"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.10.0 | `"5"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.10.0 | `"6"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.10.0 | `"7"` — weak receiver, replace before a show | COM21 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.10.0 | `"8"` | COM20 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.10.0 | `"9"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.10.0 | `"10"` | COM22 |
+| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.10.0 | `"11"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.10.0 | `"12"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.10.0 | `"13"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.10.0 | `"14"` | COM13 |
 
 BuzzAirHost is on **channel 1** (the home router is on 6) at press
 rate **12 Mbps**. Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
@@ -51,7 +51,7 @@ USB port or hub it is on.
 A new host board starts with empty NVS: channel 6, rate 12, and
 numbers handed out in the order it hears controllers. Re-apply:
 
-1. `{"airbuzz":"clear_labels"}`, then one `set_label` per MAC from the
+1. `{"buzzair":"clear_labels"}`, then one `set_label` per MAC from the
    table above.
 2. `set_rate` if not 12.
 3. `set_channel` last, on its own line, after the others have settled.
@@ -73,7 +73,7 @@ numbers handed out in the order it hears controllers. Re-apply:
 1. Plug BuzzAirHost into the venue Pi's USB (where the Buzz Pico
    went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
    `PICO_PORT` = BuzzAirHost's port, e.g. `/dev/ttyACM0`).
-   BuzzAirHost prints `{"airbuzz":"ready",…}` at boot; Brian's server
+   BuzzAirHost prints `{"buzzair":"ready",…}` at boot; Brian's server
    ignores it.
 2. Pick a quiet channel: `survey` lists the venue's Wi-Fi per channel
    and recommends 1, 6 or 11; `set_channel` stores it. A busy channel
@@ -89,7 +89,7 @@ numbers handed out in the order it hears controllers. Re-apply:
    number is a wrong label, not a firmware fault.
 6. Pre-show check: `status` shows every controller `alive` and
    `"ready": true`. Optionally a short soak
-   (`python tools/airbuzz_cli.py PORT soak --count 200`) to confirm 0
+   (`python tools/buzzair_cli.py PORT soak --count 200`) to confirm 0
    lost on the chosen channel. Tests are for setup only — never
    during the show.
 
@@ -128,7 +128,7 @@ Controller LEDs:
 | A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |
 | Brian's server dies mid-round | BuzzAirHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; BuzzAirHost needs no action unless its USB stalled |
 | BuzzAirHost USB stalls (seen on Windows after force-killing the program holding the port) | No presses reach the Pi | Tap RST on BuzzAirHost *(real-Pi test pending)* |
-| Disputed finish | BuzzAirHost prints an `{"airbuzz":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today *(open item: log them on the Pi)* |
+| Disputed finish | BuzzAirHost prints an `{"buzzair":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today *(open item: log them on the Pi)* |
 
 ## Retrofit, per controller (one time)
 
@@ -153,7 +153,7 @@ Build and flash with PlatformIO (Arduino core 4.0); `pio` is on
 ```bash
 pio run -t upload -e controller_s3 --upload-port COMx   # S3 controllers
 pio run -t upload -e controller    --upload-port COMx   # C3 controllers
-pio run -t upload -e airbuzz_host  --upload-port COM18  # BuzzAirHost
+pio run -t upload -e buzzair_host  --upload-port COM18  # BuzzAirHost
 ```
 
 - Every board has native USB only (`303A:1001`); the USB serial
@@ -183,7 +183,7 @@ pio run -t upload -e airbuzz_host  --upload-port COM18  # BuzzAirHost
 
 ### Health checks
 
-`python tools/airbuzz_cli.py COM18 status` — per controller: `health`,
+`python tools/buzzair_cli.py COM18 status` — per controller: `health`,
 `rssi`, `lost`, `tx_drops`, `tx_slow`, `hellos_lost`, `reboots`, `fw`,
 `press_mbps`, `fixes`, `temp_c` (chip temperature; a board well
 above the rest is suspect), `reset_reason` (`brownout` = battery ran

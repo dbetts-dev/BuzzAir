@@ -10,9 +10,12 @@ The game system owns the game logic. BuzzAirHost never decides game
 logic: it timestamps presses on one clock, ranks them, and reports
 them.
 
-> **Name:** BuzzAir was called AirBuzz until Dec 6, 2026. The code
-> still uses the old name (`airbuzz_host`, `tools/airbuzz_cli.py`, the
-> `"airbuzz"` JSON key, `AIRBUZZ_*`, the `dbetts-dev/airbuzz` repo).
+> **Name:** BuzzAir was called AirBuzz until Dec 6, 2026; the code and
+> the repo were renamed on Dec 8 (fw 0.10.0). Older test reports and
+> results keep the old names. Two things keep `airbuzz` on purpose:
+> BuzzAirHost's NVS namespace (renaming it would lose the stored
+> labels, channel and rate) and the old `"airbuzz"` command key, which
+> BuzzAirHost still accepts.
 
 ## How it fits together
 
@@ -39,12 +42,12 @@ them.
 
 ## Status (Dec 7, 2026)
 
-- Firmware **0.9.0** on BuzzAirHost and all 14 bench controllers
+- Firmware **0.10.0** on BuzzAirHost and all 14 bench controllers
   (10 S3 SuperMinis, 4 C3 SuperMinis).
 - Integrity suite **11 / 11** with 14 controllers: 0 presses lost in
   42 000, every press reaches the Pi exactly once, and the first press
-  is reported first in **every** round at gaps of 0.5–5 ms (200 / 200
-  each) and in 10 000 / 10 000 rounds at 10 ms
+  is reported first in **every** round at gaps of 1–5 ms (200 / 200
+  each), 198 / 199 at 0.5 ms, and in 10 000 / 10 000 rounds at 10 ms
   ([integrity tests](docs/integrity-tests.md)).
 - **Not yet done:** a test on a real Pi with Brian's server, range at
   show distance, the battery and the GPIO4 game button, and the
@@ -55,7 +58,7 @@ them.
 | Read | For |
 | --- | --- |
 | [docs/operations.md](docs/operations.md) | Running it: the bench fleet and numbers, setting up a show, playing, flashing and maintenance, failure modes |
-| [docs/buzzair-host.md](docs/buzzair-host.md) | BuzzAirHost ↔ Pi protocol and every `"airbuzz"` command and response |
+| [docs/buzzair-host.md](docs/buzzair-host.md) | BuzzAirHost ↔ Pi protocol and every `"buzzair"` command and response |
 | [docs/radio-reliability.md](docs/radio-reliability.md) | How presses are delivered, health, channel and press rate, test mode |
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open questions, planned work (R1: no power switch) |
@@ -75,12 +78,12 @@ secrets file is needed.
 | --- | --- | --- |
 | `controller_s3` | ESP32-S3 SuperMini | production controller |
 | `controller` | ESP32-C3 SuperMini HW-466AB | bench controller |
-| `airbuzz_host` | Seeed XIAO ESP32-C3 (external antenna) | BuzzAirHost |
+| `buzzair_host` | Seeed XIAO ESP32-C3 (external antenna) | BuzzAirHost |
 
 ```bash
 pio run -e controller_s3                                    # build
 pio run -t upload -e controller_s3 --upload-port COMx       # flash (USB data cable)
-python tools/airbuzz_cli.py COM18 status                   # BuzzAirHost health
+python tools/buzzair_cli.py COM18 status                   # BuzzAirHost health
 python tools/integrity_suite.py COM18                       # full integrity run, ~6 min
 ```
 
@@ -106,8 +109,8 @@ platformio.ini              # 3 envs
 lib/common/config.h         # channel, pins, fw version, fairness window, rates
 lib/common/packet.h         # ESP-NOW packet formats
 src/controller/main.cpp     # controller (C3 and S3)
-src/airbuzz_host/main.cpp   # BuzzAirHost
-tools/airbuzz_cli.py        # laptop CLI: status, labels, survey, channel, soak, tie
+src/buzzair_host/main.cpp   # BuzzAirHost
+tools/buzzair_cli.py        # laptop CLI: status, labels, survey, channel, soak, tie
 tools/integrity_suite.py    # integrity suite (Markdown report + JSON)
 docs/                       # see the table above
 docs/test-reports/          # one report per suite run
@@ -118,10 +121,10 @@ hardware/                   # boards, parts, datasheets, photos
 
 ## Working in the repo
 
-- `origin` is `dbetts-dev/airbuzz` (private). Branch → PR → CI green
+- `origin` is `dbetts-dev/BuzzAir` (private). Branch → PR → CI green
   → merge. Docs and code PRs merge once CI is green; CI workflow and
   other changes need Dave's OK first.
-- Bump `AIRBUZZ_FW_VERSION` in `lib/common/config.h` on behavior
+- Bump `BUZZAIR_FW_VERSION` in `lib/common/config.h` on behavior
   changes. A packet format change means reflashing every board
   together (see the compatibility notes in
   [history](docs/history.md)).

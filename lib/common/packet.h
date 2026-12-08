@@ -1,6 +1,6 @@
 #pragma once
-// AirBuzz — shared ESP-NOW packet formats. One place, all targets.
-// Presses go unicast to AirBuzzHost (acknowledged, retried); everything
+// BuzzAir — shared ESP-NOW packet formats. One place, all targets.
+// Presses go unicast to BuzzAirHost (acknowledged, retried); everything
 // else is broadcast on the ESP-NOW channel. Host -> controller game
 // state travels in the beacon (no separate command packets since 0.6.0).
 // Keep packets small (< 250 bytes, ESP-NOW v1 limit).
@@ -154,7 +154,7 @@ inline bool espnow_rate(uint8_t mbps, wifi_phy_mode_t &mode, wifi_phy_rate_t &ra
   return false;
 }
 
-// Host is a Buzz Pico replacement (AirBuzzHost): controllers send EVERY
+// Host is a Buzz Pico replacement (BuzzAirHost): controllers send EVERY
 // press, in any state. The Pi's judge decides early / locked / clock
 // vote, exactly as with the wired Pico. The game state only drives
 // the controller LEDs.

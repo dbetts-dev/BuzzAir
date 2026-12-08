@@ -28,7 +28,7 @@ notice.**
 
 ## Running it
 
-BuzzAirHost fw ≥ 0.6.1 on USB, every labelled controller powered and
+BuzzAirHost fw ≥ 0.6.1 on USB, every labeled controller powered and
 `alive`. Bench only: the suite floods the Pi path and moves the radio
 channel (and moves it back).
 
@@ -41,7 +41,8 @@ python tools/integrity_suite.py COM18 --only e2e,order
 
 Exit code 0 = everything passed. Writes
 `tests/results/integrity-<timestamp>.json` and
-`docs/test-reports/<date>-integrity[-quick].md`.
+`docs/test-reports/<date>-integrity[-quick][-HHMM].md` (a later run
+the same day adds `-HHMM`).
 
 How the laptop stands in for the Pi: it sends Brian's judge messages
 (`WINDOW_STATE`, `RESET`, `CLOCK_START`) verbatim and reads the
@@ -58,7 +59,7 @@ still not forwarded during a test.
 | --- | --- | --- |
 | `preflight` | `status`: who is alive, channel, fw | `ready`, ≥ 2 controllers alive, all on the host's channel |
 | `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no BuzzAirHost reset, a reply every time |
-| `soak` | every controller sends 3000 presses (10 ms mean, randomised so they collide) | **0 lost** |
+| `soak` | every controller sends 3000 presses (10 ms mean, randomized so they collide) | **0 lost** |
 | `burst` | every controller sends 1000 presses ~2 ms apart, all at once | **0 lost** |
 | `e2e` | judge ARMED, every controller sends 1000 presses through the real path; count the `controllerId` lines | **every press → exactly one line**, no strays |
 | `lockout` | ARMED with controller 1 in `failedControllers`, 300 presses each, then `RESET` and 20 more | locked: 0 lines, every press dropped; others: all through; after RESET: all through |
@@ -203,7 +204,7 @@ Reports: [`2026-12-07-integrity-0726.md`](test-reports/2026-12-07-integrity-0726
 | burst, 14 × 500 / s | **10 059 / 14 000 lost** |
 | channel | move fine (7.8 s each way); soak on 11 lost 39 % (same overload) |
 
-Loss vs. total rate, 14 controllers × 400 presses (`airbuzz_cli.py soak`):
+Loss vs. total rate, 14 controllers × 400 presses (`buzzair_cli.py soak`):
 
 | Total presses / s | 175 | 350 | 650–700 | 933 | 1400 | 2800 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -238,7 +239,7 @@ All controllers on 0.7.1 except #37 (0.6.2, no USB data on its cable;
 reflashed later the same day).
 
 **Faster press rate.** The host announces a press PHY rate in the
-beacon (`{"airbuzz":"set_rate","mbps":12}`, NVS, default 12); 0.7.x
+beacon (`{"buzzair":"set_rate","mbps":12}`, NVS, default 12); 0.7.x
 controllers send presses at it and drop to 1 Mbps from the 3rd attempt.
 Loss vs. rate and load, 14 controllers × 400 presses (13 on 0.7.0):
 
@@ -340,11 +341,11 @@ replace it with a spare before a show.
 Report: [`2026-12-07-integrity-2121.md`](test-reports/2026-12-07-integrity-2121.md).
 All 14 controllers on 0.9.0 (HELLO carries chip temperature and reset
 reason). **11 / 11**: soak 0 / 42 000, burst 0 / 14 000, e2e
-14 000 / 14 000, order 200 / 200 at 1, 2 and 5 ms, 198 / 200 at
-0.5 ms (200 / 200 on 0.8.0), 176 / 200 at 0.25 ms.
+14 000 / 14 000, order 200 / 200 at 1, 2 and 5 ms, 198 / 199 at
+0.5 ms (1 round incomplete) (200 / 200 on 0.8.0), 176 / 200 at 0.25 ms.
 
 The first full run straight after flashing all 15 boards
-(`results/integrity-20261207-211221.json`) failed 4 of 11, each by a
+(`tests/results/integrity-20261207-211221.json`) failed 4 of 11, each by a
 single miss: 1 press lost in the soak (controller `"9"`), 1 line
 missing in lockout (controller `"7"`), one `status` reply and one
 `CLOCK_EXPIRED` not seen by the laptop. Its report crashed on the
@@ -363,7 +364,8 @@ hubs. Watch for it on the next runs.
   home router nearby. Run `soak` and `order` again at show distance,
   in the housings, and at the venue during load-in.
 - **20 controllers.** 14 on the bench since Dec 7 (see above): fine
-  at realistic rates, capacity-limited above ~700 presses / s.
+  at realistic rates; at 12 Mbps 0 lost up to 2800 presses / s (the
+  soak's maximum).
 - **A real Pi.** The laptop plays the Pi; USB behavior on Linux and
   Brian's server reading the lines is still the open real-Pi test.
-- **Wired numbers are modelled**, not measured on a Pico.
+- **Wired numbers are modeled**, not measured on a Pico.

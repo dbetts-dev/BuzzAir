@@ -7,7 +7,7 @@ Which board is which controller: `docs/operations.md`.
 | --- | --- |
 | `esp32-s3-supermini-hw747/` | ESP32-S3 SuperMini — production controller (boards 30–39) |
 | `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers (boards 23–26) |
-| `common/` | Parts not tied to one board: LiPo, power switch, light pipe, buttons, RJ45, housings |
+| `common/` | Parts not tied to one board: battery (700 mAh Li-ion), power switch, light pipe, buttons, RJ45, housings |
 
 BuzzAirHost is a Seeed XIAO ESP32-C3 with an external U.FL antenna
 (board 13, A-01 antenna), USB-powered from the Pi. It uses no GPIOs,
@@ -21,11 +21,11 @@ only USB and the radio, so it builds as a plain C3.
 | Chip | ESP32-S3FH4R2, dual-core 240 MHz | ESP32-C3FH4, 160 MHz |
 | Onboard BOOT button | GPIO0 (press after boot) | GPIO9 (press after boot) |
 | LED | WS2812 RGB, GPIO48, GRB order | blue, GPIO8, active-low |
-| Game button | GPIO4 + GND *(not read by firmware yet)* | GPIO4 + GND |
+| Game button | GPIO4 + GND *(not read by firmware yet)* | GPIO4 + GND *(not read by firmware yet)* |
 | Battery | B+/B- pads + 4054-type charger | none (USB-powered) |
 | Antenna | ceramic chip | ceramic chip |
 
-Pin differences are selected by `-D AIRBUZZ_S3`. The onboard BOOT
+Pin differences are selected by `-D BUZZAIR_S3`. The onboard BOOT
 button is for bench tests; the customer's button goes on GPIO4. LED
 patterns per game state: `docs/operations.md`.
 

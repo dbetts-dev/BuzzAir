@@ -1,21 +1,21 @@
 #pragma once
-// AirBuzz — shared configuration. One place, all targets.
+// BuzzAir — shared configuration. One place, all targets.
 // Edit here, rebuild all envs, reflash.
 
 #include <stdint.h>
 
 // --- Radio ---------------------------------------------------------------
-// Default ESP-NOW channel. AirBuzzHost has no Wi-Fi; its channel can be
-// changed at runtime ({"airbuzz":"set_channel"}, stored in NVS).
+// Default ESP-NOW channel. BuzzAirHost has no Wi-Fi; its channel can be
+// changed at runtime ({"buzzair":"set_channel"}, stored in NVS).
 // Controllers do NOT need a manual channel change: they scan for the
 // host's beacon at boot and whenever beacons stop (see controller).
 inline constexpr uint8_t ESPNOW_CHANNEL = 6;
-// Bench override: build with -DAIRBUZZ_FAIRNESS_WINDOW_MS=1000 to test
+// Bench override: build with -DBUZZAIR_FAIRNESS_WINDOW_MS=1000 to test
 // ranking with presses made by hand in a known order.
-#ifndef AIRBUZZ_FAIRNESS_WINDOW_MS
-#define AIRBUZZ_FAIRNESS_WINDOW_MS 15
+#ifndef BUZZAIR_FAIRNESS_WINDOW_MS
+#define BUZZAIR_FAIRNESS_WINDOW_MS 15
 #endif
-inline constexpr uint32_t FAIRNESS_WINDOW_MS = AIRBUZZ_FAIRNESS_WINDOW_MS;
+inline constexpr uint32_t FAIRNESS_WINDOW_MS = BUZZAIR_FAIRNESS_WINDOW_MS;
 inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
 // Host broadcasts a beacon this often on its ESP-NOW channel so
 // controllers can find it and follow the game state (packet.h
@@ -25,12 +25,12 @@ inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
 // (host moved channel, rebooted, or out of range).
 inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
-// Firmware version, reported in every HELLO and in AirBuzzHost's boot
-// line. Bump on any behaviour change so a stale binary is obvious.
-inline constexpr const char *AIRBUZZ_FW_VERSION = "0.9.0";
+// Firmware version, reported in every HELLO and in BuzzAirHost's boot
+// line. Bump on any behavior change so a stale binary is obvious.
+inline constexpr const char *BUZZAIR_FW_VERSION = "0.10.0";
 
 // --- Heartbeat -----------------------------------------------------------
-// Controllers send HELLO every HELLO_INTERVAL_MS. AirBuzzHost assigns
+// Controllers send HELLO every HELLO_INTERVAL_MS. BuzzAirHost assigns
 // labels from it and tracks health: a controller is alive if any
 // packet arrived within STALE_AFTER_MS (two missed HELLOs + margin),
 // stale until OFFLINE_AFTER_MS, then offline.
@@ -81,13 +81,13 @@ inline constexpr uint32_t ACK_BASE_INIT_US = 700;    // until measured
 // before scoring it, so a correction can still arrive.
 inline constexpr uint32_t TIE_FIX_GRACE_MS = 5;
 // --- Board selection -----------------------------------------------------
-// AIRBUZZ_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
+// BUZZAIR_S3 is defined by the *_s3 PlatformIO envs (see platformio.ini).
 // Without it the build is for the C3 prototype board. Pins below are
 // per-board; everything else (packets, fairness, beacon, telemetry)
 // is identical on both boards.
 // Production customer button is GPIO4 on BOTH boards (see README) —
 // the onboard BOOT button below is bench-test only, on both boards.
-#ifdef AIRBUZZ_S3
+#ifdef BUZZAIR_S3
 // ESP32-S3 SuperMini HW-747 (ESP32-S3FH4R2).
 // BOOT button = GPIO0, active-low. Press AFTER boot only — GPIO0 is
 // a boot strapping pin; holding it at power-on enters download mode.
@@ -135,8 +135,8 @@ inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
 // Controller-side round state, driven by host commands.
 enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2 };
 
-// LED blink patterns. C3: blue LED only, same patterns, no colour.
-// S3 (WS2812, placeholder mapping — per-state colours are
+// LED blink patterns. C3: blue LED only, same patterns, no color.
+// S3 (WS2812, placeholder mapping — per-state colors are
 // game-configured in production, see controller/main.cpp):
 //   slow blink = idle, blue; solid = armed, white;
 //   fast blink = winner/locked, green; off = locked-out.

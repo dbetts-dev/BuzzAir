@@ -19,7 +19,7 @@ unless noted. Where a decision was later superseded, that is stated.
 ## S3 SuperMini HW-747 is the production board
 
 - Chosen Dec 2, 2026, Rev 2. ESP32-S3FH4R2, 4 MB flash + 2 MB PSRAM.
-- Why: it is the cheapest SuperMini with an integrated LiPo charger
+- Why: it is the cheapest SuperMini with an integrated single-cell Li-ion charger
   (TP4054, B+/B- pads) and an onboard RGB LED (WS2812, GPIO48) — the
   two things the controller needs that no other cheap SuperMini has.
 - ACEIRMC 10-pack, $35.98/10 on Walmart = $3.60/board; 20 boards
@@ -62,7 +62,7 @@ unless noted. Where a decision was later superseded, that is stated.
 ## One Host, serial to Brian's Pi — no Host-B (Dec 4, 2026)
 
 - Production host is **BuzzAirHost**: one ESP, no Wi-Fi (firmware env
-  `airbuzz_host`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
+  `buzzair_host`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
   his Buzz Pico. It speaks the Pico's JSON-lines serial protocol, so
   nothing changes on Brian's side (`docs/buzzair-host.md`).
 - Host-B (the Wi-Fi gateway) is dropped: Brian's Pi already serves the
@@ -116,6 +116,9 @@ Superseded by the decision above; kept for the reasoning.
   but 1 of ~400 rounds, ~1 ms ~99 %, < 0.5 ms close to random (one
   frame's airtime).
   Accepted for people; faster PHY rate is the lever if ever needed.
+  Update Dec 7: done — 12 Mbps presses (0.7.1) and the late-press
+  correction (0.8.0) give the first press right in 200 / 200 rounds at
+  1–5 ms and 198 / 199 at 0.5 ms (`integrity-tests.md`).
 
 ## 15 ms fairness window
 
@@ -129,7 +132,7 @@ Superseded by the decision above; kept for the reasoning.
 - Repo status (Dec 4, 2026): the per-round setting and the
   `COLLECTING` / lock logic belonged to the removed Wi-Fi hubs. On
   BuzzAirHost the window is a build-time 15 ms
-  (`AIRBUZZ_FAIRNESS_WINDOW_MS`); it orders the presses it sends to
+  (`BUZZAIR_FAIRNESS_WINDOW_MS`); it orders the presses it sends to
   the Pi, and Brian's judge locks on the first.
 - Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
   ESP-NOW 1–3 ms, gate + timestamp + lock <1 ms). See
@@ -179,8 +182,8 @@ Superseded by the decision above; kept for the reasoning.
 
 - Planned as a 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g); Dec 6, 2026
   a 10-pack of 3.7 V 700 mAh cells was ordered instead ($2.50 each):
-  round, 14.5 × 50.8 mm, 21.3 g, with a 2-pin plug — about twice the
-  pouch's volume and weight, so housing fit is still to check.
+  round, 14.5 × 50.8 mm, 21.3 g, with a 2-pin plug — about 1.6× the
+  pouch's volume and twice its weight, so housing fit is still to check.
   Charge at 100 mA default, 300 mA with BOOST bridged
   (board-dependent).
 - `battery_mv` is still a stub on both C3 and S3: `read_battery_mv()`
