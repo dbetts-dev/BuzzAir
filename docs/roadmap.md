@@ -67,9 +67,10 @@ Smaller items:
 ## Open questions
 
 - **LED strip — on hold (Dec 8, 2026):** who drives the 320-LED strip if
-  the Buzz Pico goes (BuzzAirHost does not). A plan was sketched
-  (a separate output-only LED board fed one-way by BuzzAirHost);
-  not to be built until taken off hold.
+  the Buzz Pico goes (BuzzAirHost does not). Two plans were sketched,
+  neither to be built until taken off hold: the strip on BuzzAirHost
+  itself (`led-strip-plan.md`), or a separate output-only LED board
+  fed one-way by BuzzAirHost.
 - **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
