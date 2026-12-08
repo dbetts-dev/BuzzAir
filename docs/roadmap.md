@@ -35,6 +35,31 @@ Smaller items:
 - The late-press correction leans on the controller's usual ack time;
   one case in 28 would have been over-corrected by ~4 ms. Watch
   `fixes` and the order test at the venue.
+- **Battery fit:** the 700 mAh cells (arriving Dec 10) are round,
+  14.5 × 50.8 mm and 21.3 g, not the flat 6 × 25 × 35 mm pouch first
+  planned. Check one fits a housing beside the S3, and choose how to
+  connect it: cut the 2-pin plug and solder the leads to B+/B-, or a
+  matching socket.
+- **More readings from each controller,** reported in `status`:
+  - Chip temperature: the S3's built-in sensor; reads the chip, not
+    the room, but shows a board running hotter than the rest.
+    Firmware only.
+  - Reset reason, including brownout (battery too low). Firmware only.
+  - Battery voltage: two 100k resistors, `BAT` → GPIO1 (see step 5).
+    Fit them when the batteries go in.
+  - Plugged into a computer: the S3 can tell when USB data is
+    connected (not a plain wall charger). Firmware only.
+  - Charging / full: the charger's status pin only drives its LED; a
+    wire to a spare GPIO would let the firmware read it. Check the
+    board first.
+  - Adding fields changes the HELLO packet, so every board is updated
+    together and the integrity suite rerun.
+- **S3s run hot on USB:** the radio never sleeps (`WiFi.setSleep(false)`
+  so beacons and presses are never missed), the CPU runs at 240 MHz,
+  and the regulator drops 5 V to 3.3 V — about 0.5 W on a tiny board.
+  Cooler on battery (less to drop). To try: 80 MHz CPU (saves an
+  estimated 10–20 mA; rerun the suite), and later sleep between rounds.
+  A board too hot to hold, or hotter than the others, may be faulty.
 - Rename the code to BuzzAir (env names, CLI, JSON key). It changes
   CI, so it needs Dave's OK.
 - Setup tooling: save and restore the label map from a file, and an

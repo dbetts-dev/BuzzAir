@@ -178,7 +178,9 @@ Superseded by the decision above; kept for the reasoning.
 ## Battery: 700 mAh, TP4054, stub ADC
 
 - Planned as a 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g); Dec 6, 2026
-  a 10-pack of 3.7 V 700 mAh cells was ordered instead ($2.50 each).
+  a 10-pack of 3.7 V 700 mAh cells was ordered instead ($2.50 each):
+  round, 14.5 × 50.8 mm, 21.3 g, with a 2-pin plug — about twice the
+  pouch's volume and weight, so housing fit is still to check.
   Charge at 100 mA default, 300 mA with BOOST bridged
   (board-dependent).
 - `battery_mv` is still a stub on both C3 and S3: `read_battery_mv()`

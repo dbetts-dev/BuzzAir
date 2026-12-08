@@ -35,8 +35,11 @@ game logic, it arbitrates presses and reports them.
   a light pipe, plus static LED states.
 - Button: the customer's existing button, 2 wires to GPIO4 + GND.
   (Bench test uses the onboard BOOT button: GPIO0 on S3, GPIO9 on C3.)
-- Battery: 3.7 V 700 mAh LiPo (10-pack ordered Dec 6, 2026; size and
-  connector to check on arrival), B+/B- pads, integrated 4054-type
+- Battery: 3.7 V 700 mAh Li-ion cell (ELXJAR 10-pack, ordered Dec 6,
+  arriving Dec 10, 2026): round, 14.5 × 50.8 mm (AA size), 21.3 g,
+  red/black leads to a black 2-pin plug. Much bigger than the
+  6 × 25 × 35 mm pouch first planned — check it fits the housing
+  (`roadmap.md`). B+/B- pads, integrated 4054-type
   charger on the board. Charge via USB-C; a self-locking (push on, push
   off) switch in series with the red battery wire to B+ must be ON to
   charge. Power is visible via the RGB light pipe and a 2 mm hole over
@@ -57,7 +60,7 @@ Per controller, from the Amazon orders (prices before tax):
 | Part | Order | Pack price | Per controller |
 | --- | --- | --- | --- |
 | ESP32-S3 SuperMini | DWEII 10-pack, ordered Dec 4, delivered Dec 5, 2026 | $35.99 / 10 | $3.60 |
-| 3.7 V 700 mAh LiPo | 10-pack (seller elxjarcell), ordered Dec 6, arriving Dec 10, 2026 | $24.99 / 10 | $2.50 |
+| 3.7 V 700 mAh Li-ion cell, 14.5 × 50.8 mm | ELXJAR 10-pack (seller elxjarcell), ordered Dec 6, arriving Dec 10, 2026 | $24.99 / 10 | $2.50 |
 | Power switch | mxuteuk 50 white self-locking push switches, ordered Dec 6, 2026 | $9.36 / 50 ($9.92 with tax) | $0.19 |
 | Light pipe | not chosen | — | — |
 | **Total** | | | **$6.29 + light pipe** |
