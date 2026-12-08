@@ -1,0 +1,1292 @@
+{
+ "started": "2026-12-08T17:09:44.609833",
+ "elapsed_s": 376.3885882999748,
+ "quick": false,
+ "meta": {
+  "host_fw": "0.10.0",
+  "channel": 1,
+  "press_rate": 12,
+  "host_uptime_s": 428,
+  "controllers": [
+   {
+    "id": "1",
+    "mac": "90:DA:72:73:64:B8",
+    "fw": "0.10.0",
+    "rssi": -65,
+    "channel": 1
+   },
+   {
+    "id": "2",
+    "mac": "D4:05:92:49:8F:34",
+    "fw": "0.10.0",
+    "rssi": -59,
+    "channel": 1
+   },
+   {
+    "id": "3",
+    "mac": "90:DA:72:73:5C:E4",
+    "fw": "0.10.0",
+    "rssi": -62,
+    "channel": 1
+   },
+   {
+    "id": "4",
+    "mac": "90:DA:72:73:5D:F4",
+    "fw": "0.10.0",
+    "rssi": -62,
+    "channel": 1
+   },
+   {
+    "id": "5",
+    "mac": "90:DA:72:73:6B:A8",
+    "fw": "0.10.0",
+    "rssi": -79,
+    "channel": 1
+   },
+   {
+    "id": "6",
+    "mac": "90:DA:72:73:4C:9C",
+    "fw": "0.10.0",
+    "rssi": -65,
+    "channel": 1
+   },
+   {
+    "id": "7",
+    "mac": "90:DA:72:74:0D:30",
+    "fw": "0.10.0",
+    "rssi": -62,
+    "channel": 1
+   },
+   {
+    "id": "8",
+    "mac": "D4:05:92:49:8D:68",
+    "fw": "0.10.0",
+    "rssi": -60,
+    "channel": 1
+   },
+   {
+    "id": "9",
+    "mac": "90:DA:72:74:13:F0",
+    "fw": "0.10.0",
+    "rssi": -64,
+    "channel": 1
+   },
+   {
+    "id": "10",
+    "mac": "90:DA:72:73:A1:20",
+    "fw": "0.10.0",
+    "rssi": -54,
+    "channel": 1
+   },
+   {
+    "id": "11",
+    "mac": "48:F6:EE:16:9F:4C",
+    "fw": "0.10.0",
+    "rssi": -47,
+    "channel": 1
+   },
+   {
+    "id": "12",
+    "mac": "30:ED:A0:5B:6B:78",
+    "fw": "0.10.0",
+    "rssi": -54,
+    "channel": 1
+   },
+   {
+    "id": "13",
+    "mac": "48:F6:EE:16:98:9C",
+    "fw": "0.10.0",
+    "rssi": -53,
+    "channel": 1
+   },
+   {
+    "id": "14",
+    "mac": "48:F6:EE:16:A0:88",
+    "fw": "0.10.0",
+    "rssi": -55,
+    "channel": 1
+   }
+  ],
+  "final_status": {
+   "buzzair": "status",
+   "fw": "0.10.0",
+   "uptime_s": 804,
+   "channel": 1,
+   "press_rate": 12,
+   "round": 8,
+   "rx_drops": 0,
+   "hello_drops": 0,
+   "serial_short": 0,
+   "diag_skipped": 0,
+   "controllers": [
+    {
+     "id": "1",
+     "mac": "90:DA:72:73:64:B8",
+     "health": "alive",
+     "last_seen_ms": 1319,
+     "rssi": -62,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 775,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6520,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 39,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 145,
+     "fixes_applied": 31,
+     "temp_c": 86.8,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "2",
+     "mac": "D4:05:92:49:8F:34",
+     "health": "alive",
+     "last_seen_ms": 3599,
+     "rssi": -61,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 745,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6520,
+     "dups": 1,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 34,
+     "round": 8,
+     "hellos_lost": 0,
+     "reboots": 0,
+     "fixes": 169,
+     "fixes_applied": 30,
+     "temp_c": 71.6,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "3",
+     "mac": "90:DA:72:73:5C:E4",
+     "health": "alive",
+     "last_seen_ms": 2106,
+     "rssi": -62,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 720,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6520,
+     "dups": 1,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 30,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 136,
+     "fixes_applied": 22,
+     "temp_c": 80,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "4",
+     "mac": "90:DA:72:73:5D:F4",
+     "health": "alive",
+     "last_seen_ms": 388,
+     "rssi": -61,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 695,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6320,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 25,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 164,
+     "fixes_applied": 31,
+     "temp_c": 86.5,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "5",
+     "mac": "90:DA:72:73:6B:A8",
+     "health": "alive",
+     "last_seen_ms": 2281,
+     "rssi": -78,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 665,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6319,
+     "dups": 0,
+     "lost": 0,
+     "retried": 3,
+     "tx_retries": 3,
+     "tx_drops": 0,
+     "tx_slow": 44,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 214,
+     "fixes_applied": 64,
+     "temp_c": 76.5,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "6",
+     "mac": "90:DA:72:73:4C:9C",
+     "health": "alive",
+     "last_seen_ms": 1713,
+     "rssi": -62,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 635,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6320,
+     "dups": 2,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 23,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 121,
+     "fixes_applied": 26,
+     "temp_c": 80.1,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "7",
+     "mac": "90:DA:72:74:0D:30",
+     "health": "alive",
+     "last_seen_ms": 1876,
+     "rssi": -62,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 610,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6320,
+     "dups": 1,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 24,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 152,
+     "fixes_applied": 31,
+     "temp_c": 87.6,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "8",
+     "mac": "D4:05:92:49:8D:68",
+     "health": "alive",
+     "last_seen_ms": 3602,
+     "rssi": -61,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 585,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6320,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 18,
+     "round": 8,
+     "hellos_lost": 0,
+     "reboots": 0,
+     "fixes": 142,
+     "fixes_applied": 25,
+     "temp_c": 71.5,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "9",
+     "mac": "90:DA:72:74:13:F0",
+     "health": "alive",
+     "last_seen_ms": 1633,
+     "rssi": -65,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 565,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6120,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 31,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 147,
+     "fixes_applied": 30,
+     "temp_c": 79.5,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "10",
+     "mac": "90:DA:72:73:A1:20",
+     "health": "alive",
+     "last_seen_ms": 426,
+     "rssi": -56,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 545,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6120,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 31,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 159,
+     "fixes_applied": 35,
+     "temp_c": 76.4,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "11",
+     "mac": "48:F6:EE:16:9F:4C",
+     "health": "alive",
+     "last_seen_ms": 1101,
+     "rssi": -48,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 525,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6120,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 35,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 88,
+     "fixes_applied": 33,
+     "temp_c": 59.3,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "12",
+     "mac": "30:ED:A0:5B:6B:78",
+     "health": "alive",
+     "last_seen_ms": 2042,
+     "rssi": -56,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 505,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6120,
+     "dups": 3,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 29,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 102,
+     "fixes_applied": 33,
+     "temp_c": 57.6,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "13",
+     "mac": "48:F6:EE:16:98:9C",
+     "health": "alive",
+     "last_seen_ms": 1284,
+     "rssi": -55,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 485,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6119,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 25,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 107,
+     "fixes_applied": 40,
+     "temp_c": 58.1,
+     "reset_reason": "power_on"
+    },
+    {
+     "id": "14",
+     "mac": "48:F6:EE:16:A0:88",
+     "health": "alive",
+     "last_seen_ms": 317,
+     "rssi": -57,
+     "press_mbps": 12,
+     "fw": "0.10.0",
+     "uptime_s": 465,
+     "channel": 1,
+     "battery_mv": null,
+     "presses": 6120,
+     "dups": 0,
+     "lost": 0,
+     "retried": 0,
+     "tx_retries": 0,
+     "tx_drops": 0,
+     "tx_slow": 19,
+     "round": 8,
+     "hellos_lost": 2,
+     "reboots": 0,
+     "fixes": 85,
+     "fixes_applied": 21,
+     "temp_c": 55.7,
+     "reset_reason": "power_on"
+    }
+   ],
+   "ready": true
+  }
+ },
+ "results": [
+  {
+   "test": "preflight",
+   "pass": true,
+   "criteria": "ready, >= 2 controllers alive, all on the host's channel, host fw >= 0.6.1",
+   "stats": {
+    "alive": 14,
+    "labelled": 14,
+    "channel": 1,
+    "ready": true
+   },
+   "notes": ""
+  },
+  {
+   "test": "serial",
+   "pass": true,
+   "criteria": "12 bad lines + 10 port re-opens: no reset, replies every time",
+   "stats": {
+    "bad_lines": 12,
+    "reopens": 10,
+    "replies": 10,
+    "uptime_before_s": 428,
+    "uptime_after_s": 432,
+    "usb_round_trip_ms": {
+     "n": 50,
+     "min": 2.2870999528095126,
+     "p50": 2.6340499753132463,
+     "p95": 3.196419996675104,
+     "p99": 3.4433890099171545,
+     "max": 3.5531000467017293,
+     "mean": 2.698173997923732
+    }
+   },
+   "notes": ""
+  },
+  {
+   "test": "soak",
+   "pass": true,
+   "criteria": "0 of 42000 presses lost",
+   "stats": {
+    "controllers": 14,
+    "per_controller": 3000,
+    "interval_ms": 10,
+    "sent": 42000,
+    "received": 42000,
+    "lost": 0,
+    "loss_upper95": 7.142857142857143e-05,
+    "retried": 2,
+    "max_attempt": 1,
+    "age_max_us": 15014,
+    "rssi_min": -79,
+    "controller_drops": 0,
+    "press_mbps": {
+     "1": 12,
+     "2": 12,
+     "3": 12,
+     "4": 12,
+     "5": 12,
+     "6": 12,
+     "7": 12,
+     "8": 12,
+     "9": 12,
+     "10": 12,
+     "11": 12,
+     "12": 12,
+     "13": 12,
+     "14": 12
+    },
+    "raw": [
+     {
+      "id": "1",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 239,
+      "age_max_us": 7054,
+      "rssi_avg": -62,
+      "rssi_min": -65
+     },
+     {
+      "id": "2",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 248,
+      "age_max_us": 11055,
+      "rssi_avg": -60,
+      "rssi_min": -66
+     },
+     {
+      "id": "3",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 236,
+      "age_max_us": 9320,
+      "rssi_avg": -61,
+      "rssi_min": -64
+     },
+     {
+      "id": "4",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 234,
+      "age_max_us": 8019,
+      "rssi_avg": -60,
+      "rssi_min": -64
+     },
+     {
+      "id": "5",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 2,
+      "max_attempt": 1,
+      "age_avg_us": 262,
+      "age_max_us": 15014,
+      "rssi_avg": -77,
+      "rssi_min": -79
+     },
+     {
+      "id": "6",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 238,
+      "age_max_us": 7020,
+      "rssi_avg": -62,
+      "rssi_min": -66
+     },
+     {
+      "id": "7",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 234,
+      "age_max_us": 7026,
+      "rssi_avg": -62,
+      "rssi_min": -64
+     },
+     {
+      "id": "8",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 236,
+      "age_max_us": 9055,
+      "rssi_avg": -60,
+      "rssi_min": -62
+     },
+     {
+      "id": "9",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 240,
+      "age_max_us": 11054,
+      "rssi_avg": -64,
+      "rssi_min": -69
+     },
+     {
+      "id": "10",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 239,
+      "age_max_us": 6309,
+      "rssi_avg": -55,
+      "rssi_min": -61
+     },
+     {
+      "id": "11",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 48,
+      "age_max_us": 5203,
+      "rssi_avg": -48,
+      "rssi_min": -52
+     },
+     {
+      "id": "12",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 45,
+      "age_max_us": 5149,
+      "rssi_avg": -55,
+      "rssi_min": -60
+     },
+     {
+      "id": "13",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 47,
+      "age_max_us": 5228,
+      "rssi_avg": -54,
+      "rssi_min": -56
+     },
+     {
+      "id": "14",
+      "sent": 3000,
+      "received": 3000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 46,
+      "age_max_us": 6073,
+      "rssi_avg": -56,
+      "rssi_min": -59
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "burst",
+   "pass": true,
+   "criteria": "0 of 14000 presses lost (every controller ~2 ms apart, all at once)",
+   "stats": {
+    "controllers": 14,
+    "per_controller": 1000,
+    "interval_ms": 2,
+    "sent": 14000,
+    "received": 14000,
+    "lost": 0,
+    "loss_upper95": 0.00021428571428571427,
+    "retried": 1,
+    "max_attempt": 1,
+    "age_max_us": 29998,
+    "rssi_min": -79,
+    "controller_drops": 0,
+    "press_mbps": {
+     "1": 12,
+     "2": 12,
+     "3": 12,
+     "4": 12,
+     "5": 12,
+     "6": 12,
+     "7": 12,
+     "8": 12,
+     "9": 12,
+     "10": 12,
+     "11": 12,
+     "12": 12,
+     "13": 12,
+     "14": 12
+    },
+    "raw": [
+     {
+      "id": "1",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 346,
+      "age_max_us": 9978,
+      "rssi_avg": -62,
+      "rssi_min": -63
+     },
+     {
+      "id": "2",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 499,
+      "age_max_us": 21147,
+      "rssi_avg": -60,
+      "rssi_min": -61
+     },
+     {
+      "id": "3",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 393,
+      "age_max_us": 10026,
+      "rssi_avg": -61,
+      "rssi_min": -63
+     },
+     {
+      "id": "4",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 324,
+      "age_max_us": 7055,
+      "rssi_avg": -60,
+      "rssi_min": -61
+     },
+     {
+      "id": "5",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 1,
+      "max_attempt": 1,
+      "age_avg_us": 769,
+      "age_max_us": 29998,
+      "rssi_avg": -77,
+      "rssi_min": -79
+     },
+     {
+      "id": "6",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 515,
+      "age_max_us": 25025,
+      "rssi_avg": -62,
+      "rssi_min": -63
+     },
+     {
+      "id": "7",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 672,
+      "age_max_us": 26243,
+      "rssi_avg": -62,
+      "rssi_min": -64
+     },
+     {
+      "id": "8",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 376,
+      "age_max_us": 13024,
+      "rssi_avg": -61,
+      "rssi_min": -62
+     },
+     {
+      "id": "9",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 508,
+      "age_max_us": 23027,
+      "rssi_avg": -64,
+      "rssi_min": -66
+     },
+     {
+      "id": "10",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 465,
+      "age_max_us": 15255,
+      "rssi_avg": -55,
+      "rssi_min": -62
+     },
+     {
+      "id": "11",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 72,
+      "age_max_us": 7253,
+      "rssi_avg": -48,
+      "rssi_min": -50
+     },
+     {
+      "id": "12",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 127,
+      "age_max_us": 10010,
+      "rssi_avg": -55,
+      "rssi_min": -59
+     },
+     {
+      "id": "13",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 111,
+      "age_max_us": 9213,
+      "rssi_avg": -54,
+      "rssi_min": -58
+     },
+     {
+      "id": "14",
+      "sent": 1000,
+      "received": 1000,
+      "lost": 0,
+      "retried": 0,
+      "max_attempt": 0,
+      "age_avg_us": 173,
+      "age_max_us": 15159,
+      "rssi_avg": -56,
+      "rssi_min": -62
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "e2e",
+   "pass": true,
+   "criteria": "every one of 14000 presses -> exactly one controllerId line, no strays",
+   "stats": {
+    "sent": 14000,
+    "controllerId_lines": 14000,
+    "per_controller": {
+     "1": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "2": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "3": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "4": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "5": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "6": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "7": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "8": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "9": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "10": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "11": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "12": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "13": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     },
+     "14": {
+      "sent": 1000,
+      "radio_received": 1000,
+      "lines": 1000
+     }
+    },
+    "unexpected_ids": [],
+    "windows": 3033,
+    "multi_press_windows": 2981,
+    "latency_first_ms": {
+     "n": 3033,
+     "min": 14.304,
+     "p50": 15.612,
+     "p95": 16.7548,
+     "p99": 17.961799999999997,
+     "max": 25.514,
+     "mean": 15.737597757995383
+    },
+    "latency_all_ms": {
+     "n": 14000,
+     "min": 0.093,
+     "p50": 10.152999999999999,
+     "p95": 16.05,
+     "p99": 16.89801,
+     "max": 25.514,
+     "mean": 9.674070357142856
+    },
+    "missing_upper95": 0.00021428571428571427
+   },
+   "notes": ""
+  },
+  {
+   "test": "lockout",
+   "pass": true,
+   "criteria": "locked 1: 0 lines, all 300 dropped; others all through; after RESET locked controller passes again",
+   "stats": {
+    "locked_id": "1",
+    "sent": {
+     "1": 300,
+     "2": 300,
+     "3": 300,
+     "4": 300,
+     "5": 300,
+     "6": 300,
+     "7": 300,
+     "8": 300,
+     "9": 300,
+     "10": 300,
+     "11": 300,
+     "12": 300,
+     "13": 300,
+     "14": 300
+    },
+    "lines": {
+     "9": 300,
+     "7": 300,
+     "2": 300,
+     "6": 300,
+     "10": 300,
+     "13": 300,
+     "3": 300,
+     "5": 300,
+     "4": 300,
+     "8": 300,
+     "14": 300,
+     "11": 300,
+     "12": 300
+    },
+    "dropped_failed": {
+     "1": 300
+    },
+    "locked_lines_after_reset": 20
+   },
+   "notes": ""
+  },
+  {
+   "test": "order",
+   "pass": true,
+   "criteria": "first press reported first in >= 99 % of rounds at >= 2 ms spacing",
+   "stats": {
+    "controllers": 14,
+    "rows": [
+     {
+      "spacing_us": 5000,
+      "controllers": 3,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 200,
+      "first_rate": 1.0,
+      "first_ci95": [
+       0.9811539940816792,
+       1.0
+      ],
+      "order_correct": 200,
+      "order_rate": 1.0,
+      "order_ci95": [
+       0.9811539940816792,
+       1.0
+      ],
+      "host_correct": 200,
+      "err_avg_us": 121,
+      "err_max_us": 770,
+      "pico_first_rate": 0.7447,
+      "pico_order_rate": 0.4956
+     },
+     {
+      "spacing_us": 2000,
+      "controllers": 8,
+      "rounds": 200,
+      "complete": 199,
+      "incomplete": 1,
+      "first_correct": 199,
+      "first_rate": 1.0,
+      "first_ci95": [
+       0.9810610841168677,
+       1.0
+      ],
+      "order_correct": 199,
+      "order_rate": 1.0,
+      "order_ci95": [
+       0.9810610841168677,
+       1.0
+      ],
+      "host_correct": 199,
+      "err_avg_us": 68,
+      "err_max_us": 886,
+      "pico_first_rate": 0.4502,
+      "pico_order_rate": 0.0033
+     },
+     {
+      "spacing_us": 1000,
+      "controllers": 14,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 200,
+      "first_rate": 1.0,
+      "first_ci95": [
+       0.9811539940816792,
+       1.0
+      ],
+      "order_correct": 196,
+      "order_rate": 0.98,
+      "order_ci95": [
+       0.9497121344948062,
+       0.9921956998236059
+      ],
+      "host_correct": 200,
+      "err_avg_us": 120,
+      "err_max_us": 928,
+      "pico_first_rate": 0.2944,
+      "pico_order_rate": 0.0
+     },
+     {
+      "spacing_us": 500,
+      "controllers": 14,
+      "rounds": 200,
+      "complete": 200,
+      "incomplete": 0,
+      "first_correct": 198,
+      "first_rate": 0.99,
+      "first_ci95": [
+       0.9642775148038205,
+       0.9972533993962251
+      ],
+      "order_correct": 183,
+      "order_rate": 0.915,
+      "order_ci95": [
+       0.8681031145576462,
+       0.9462547005301476
+      ],
+      "host_correct": 184,
+      "err_avg_us": 131,
+      "err_max_us": 872,
+      "pico_first_rate": 0.1839,
+      "pico_order_rate": 0.0
+     },
+     {
+      "spacing_us": 250,
+      "controllers": 14,
+      "rounds": 200,
+      "complete": 199,
+      "incomplete": 1,
+      "first_correct": 172,
+      "first_rate": 0.864321608040201,
+      "first_ci95": [
+       0.809792241475359,
+       0.9050512620268811
+      ],
+      "order_correct": 36,
+      "order_rate": 0.18090452261306533,
+      "order_ci95": [
+       0.1336294254176993,
+       0.2402662646182697
+      ],
+      "host_correct": 36,
+      "err_avg_us": 175,
+      "err_max_us": 1366,
+      "pico_first_rate": 0.1279,
+      "pico_order_rate": 0.0
+     }
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "state",
+   "pass": true,
+   "criteria": "every controller reports the host's round within 15 s (HELLO is every 5 s, so this bounds reporting, not the < 0.5 s beacon catch-up)",
+   "stats": {
+    "trials": 5,
+    "seconds": [
+     5.282239900087006,
+     4.760295399930328,
+     4.761021599988453,
+     4.763983099954203,
+     3.7156423999695107
+    ],
+    "max_s": 5.282239900087006
+   },
+   "notes": ""
+  },
+  {
+   "test": "clock",
+   "pass": true,
+   "criteria": "10x CLOCK_START 2000 ms -> CLOCK_EXPIRED within +/- 20 ms (laptop-measured, incl. USB)",
+   "stats": {
+    "trials": 10,
+    "error_ms": {
+     "n": 10,
+     "min": 1.3488000258803368,
+     "p50": 1.624200027436018,
+     "p95": 2.165149932261557,
+     "p99": 2.2987099434249103,
+     "max": 2.332099946215749,
+     "mean": 1.6978399944491684
+    },
+    "raw_ms": [
+     2.332099946215749,
+     1.959300017915666,
+     1.4597999397665262,
+     1.6804999904707074,
+     1.4682000037282705,
+     1.6125000547617674,
+     1.5202000504359603,
+     1.9610999152064323,
+     1.3488000258803368,
+     1.6359000001102686
+    ]
+   },
+   "notes": ""
+  },
+  {
+   "test": "channel",
+   "pass": true,
+   "criteria": "ch 1 -> 11 -> 1: every controller back within 20 s (seen via HELLO, every 5 s), 0 lost on the new channel",
+   "stats": {
+    "from": 1,
+    "to": 11,
+    "move_s": 7.872540100011975,
+    "back_s": 7.354421800002456,
+    "soak_on_new_channel": {
+     "sent": 2800,
+     "lost": 0
+    }
+   },
+   "notes": ""
+  },
+  {
+   "test": "stability",
+   "pass": true,
+   "criteria": "no BuzzAirHost or controller reboot during the run",
+   "stats": {
+    "host_uptime_s": 804,
+    "controller_reboots": 0,
+    "lost_total": 0,
+    "dups_total": 8
+   },
+   "notes": ""
+  }
+ ]
+}

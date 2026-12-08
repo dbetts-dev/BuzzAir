@@ -86,9 +86,9 @@ numbers would be lower.
 
 ## Results
 
-**Latest: 11 / 11 with 14 controllers, fw 0.9.0, Dec 7** — see
-"Dec 7, night" below and
-[`test-reports/2026-12-07-integrity-2121.md`](test-reports/2026-12-07-integrity-2121.md).
+**Latest: 11 / 11 with 14 controllers, fw 0.10.0, Dec 8** — see
+"Dec 8: 0.10.0" below and
+[`test-reports/2026-12-08-integrity.md`](test-reports/2026-12-08-integrity.md).
 The runs are listed oldest first.
 
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
@@ -353,6 +353,18 @@ state test's error (fixed in the suite). The 4 tests passed on a rerun
 ([`-2119`](test-reports/2026-12-07-integrity-2119.md)) and the full suite passed after it (`-2121`). Cause not
 found; the run came right after 15 boards re-enumerated on the USB
 hubs. Watch for it on the next runs.
+
+### Dec 8: 0.10.0 — rename to BuzzAir
+
+Report: [`2026-12-08-integrity.md`](test-reports/2026-12-08-integrity.md).
+All 15 boards flashed to 0.10.0 (rename only; radio unchanged).
+**11 / 11 on the first full run after flashing** (the Dec 7 misses
+did not recur): soak 0 / 42 000, burst 0 / 14 000, e2e
+14 000 / 14 000, order 200 / 200 at 1 and 5 ms, 199 / 199 at 2 ms
+(1 round incomplete), 198 / 200 at 0.5 ms, 172 / 199 at 0.25 ms.
+BuzzAirHost kept its labels, channel and rate (NVS namespace
+unchanged). The suite's preflight compared firmware versions as text
+(`"0.10.0" < "0.6.1"`) and failed; fixed to compare numbers.
 
 ## What this does not prove (yet)
 
