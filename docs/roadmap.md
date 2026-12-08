@@ -9,9 +9,8 @@ in direction but not scheduled. What is already done: `history.md`.
    `PICO_PORT=/dev/ttyACM0`): boot, server restart, `kill -9` of the
    server, USB unplug and replug. Main risk: the USB stall seen on
    Windows after force-killing the port's owner.
-2. **Agree with Brian** the 320-LED perimeter strip plan (the Buzz
-   Pico drives it on GP20; BuzzAirHost does not) and the controller
-   numbering.
+2. **Agree with Brian** the controller numbering. (The LED strip is
+   on hold (Dec 8, 2026): see Open questions.)
 3. **Range at show distance**, in the housings and in a crowded room,
    at the 12 Mbps press rate (faster rates trade range for airtime).
    Run `soak` and `order` from `integrity-tests.md`.
@@ -60,8 +59,6 @@ Smaller items:
   Cooler on battery (less to drop). To try: 80 MHz CPU (saves an
   estimated 10–20 mA; rerun the suite), and later sleep between rounds.
   A board too hot to hold, or hotter than the others, may be faulty.
-- Rename the code to BuzzAir (env names, CLI, JSON key). It changes
-  CI, so it needs Dave's OK.
 - Setup tooling: save and restore the label map from a file, and an
   option to stop BuzzAirHost handing out numbers to new MACs on its
   own.
@@ -69,7 +66,10 @@ Smaller items:
 
 ## Open questions
 
-- **LED strip:** who drives the 320-LED strip if the Buzz Pico goes.
+- **LED strip — on hold (Dec 8, 2026):** who drives the 320-LED strip if
+  the Buzz Pico goes (BuzzAirHost does not). A plan was sketched
+  (a separate output-only LED board fed one-way by BuzzAirHost);
+  not to be built until taken off hold.
 - **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
@@ -82,12 +82,12 @@ otherwise.
 
 ## R1 — Soft power latch: no power switch (option B)
 
-Decided Dec 4, 2026 (Dave): move towards removing the power switch,
+Decided Dec 4, 2026 (Dave): move toward removing the power switch,
 using a latching power circuit. Roadmap item, not v1.
 
 ### Problem
 
-Today a power switch sits in series between the LiPo and the board's
+Today a power switch sits in series between the battery and the board's
 B+ pad (`plan.md`, "Controller core module"). The on-board charger
 also charges through B+, so the switch must be **ON to charge** —
 and a controller left ON off the charger drains the battery in
@@ -108,7 +108,7 @@ and will get it wrong.
 | --- | --- | --- |
 | Extra parts | none | ~4–6 through-hole parts, or a small module |
 | Off current | whole board's sleep draw — power LED (~1–3 mA), WS2812 (~0.5–1 mA), LDO quiescent; unmeasured | ≈0 (MOSFET leakage only) |
-| Storage life (700 mAh) | days to months, depends on the measurement | months; limited by LiPo self-discharge |
+| Storage life (700 mAh) | days to months, depends on the measurement | months; limited by the cell's self-discharge |
 | C3 bench boards | BOOT (GPIO9) can't wake a C3 | works — the button switches power, not a wake pin |
 | Firmware | sleep/wake, RTC channel cache | hold pin, auto-off, USB detect |
 
@@ -137,7 +137,7 @@ OR-ed with diodes or small NPNs:
 A small RC on the gate holds power ~1 s, so a quick tap survives the
 boot time before HOLD is driven.
 
-**B-2: charger off the board.** A separate through-hole LiPo charger
+**B-2: charger off the board.** A separate through-hole Li-ion charger
 module sits on the battery permanently (fed from the USB-C / dock
 contacts), and an off-the-shelf pushbutton power-switch module
 (pushbutton on, MCU pin off) sits between battery and the SuperMini.
@@ -181,7 +181,7 @@ charger output goes?). B-1 depends on this.
 - Power-off paths, each releasing HOLD:
   - idle timeout off the charger (length to decide — longer than any
     gap in a show);
-  - low battery (from `read_battery_mv()`), before the LiPo
+  - low battery (from `read_battery_mv()`), before the cell
     protection cuts out;
   - **`POWER_OFF` broadcast from BuzzAirHost** at the end of a show
     (new packet type → reflash all boards together; needs a way for
@@ -248,7 +248,8 @@ winner, red penalty and a color per team (`brian-integration.md`).
   each controller's look — effect (off, solid, blink, pulse, spin,
   rainbow, fill), color, speed, brightness — and repeats it on the
   radio like today's game state, in its own packet (the beacon is
-  near the 250-byte ESP-NOW limit). Only what to show is sent, never
+  already ~130 of ESP-NOW's 250 bytes, too little room for a
+  per-controller table). Only what to show is sent, never
   animation frames, so a lost packet costs nothing visible.
 - Each controller draws its own animation, on a clock shared from
   the host's broadcasts, so rings spin or count down in step.
@@ -260,7 +261,7 @@ winner, red penalty and a color per team (`brian-integration.md`).
 
 ### To check first
 
-- **Battery:** a controller draws ~105 mA today (6.6 h on 700 mAh).
+- **Battery:** a controller draws ~90 mA today (~6.6 h on 700 mAh).
   Each WS2812 draws ~1 mA dark and up to ~60 mA full white. A dim
   single-color ring of 16 adds roughly 100 mA (about half the
   runtime); full white is ~1 A, too much for the cell. Needs a

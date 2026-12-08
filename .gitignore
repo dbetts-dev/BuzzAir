@@ -8,7 +8,10 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 
-# Build artefacts
+# Python
+__pycache__/
+
+# Build artifacts
 *.elf
 *.bin
 *.map

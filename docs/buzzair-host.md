@@ -4,8 +4,8 @@ BuzzAirHost replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
 (`pico/buzz_pico/main.py` and `server/src/shared/buzzer/inputs/hardwareInput.ts`
 in `brianncunningham/game-show` @ `0dc27d3`), so **nothing changes on
-Brian's side**. Source: `src/airbuzz_host/main.cpp`; PlatformIO env
-`airbuzz_host`. 115200 baud, one JSON object per line.
+Brian's side**. Source: `src/buzzair_host/main.cpp`; PlatformIO env
+`buzzair_host`. 115200 baud, one JSON object per line.
 
 ## The game protocol (what Brian's Pi uses)
 
@@ -42,33 +42,33 @@ Behavior:
   per-controller LEDs, so this is new). The state rides in the beacon,
   so a controller that missed a change catches up within 0.5 s
   (`radio-reliability.md`).
-- **Not done:** the 320-LED perimeter strip (GP20 on the Pico) — see
-  `roadmap.md`.
+- **Not done, on hold (Dec 8, 2026):** the 320-LED perimeter strip
+  (GP20 on the Pico) — see `roadmap.md`.
 
-## Setup and diagnostic commands (`"airbuzz"`)
+## Setup and diagnostic commands (`"buzzair"`)
 
-Lines with an `"airbuzz"` key, both ways. Brian's parser ignores JSON
+Lines with an `"buzzair"` key, both ways. Brian's parser ignores JSON
 that has neither `controllerId` nor `event`, so these are harmless on
-the Pi. `tools/airbuzz_cli.py` sends the common ones:
-`python tools/airbuzz_cli.py PORT status|labels|survey|channel N|soak|tie|stop|listen`,
+the Pi. `tools/buzzair_cli.py` sends the common ones:
+`python tools/buzzair_cli.py PORT status|labels|survey|channel N|soak|tie|stop|listen`,
 or any line with `raw '<json>'`.
 
 ### Numbers (labels)
 
 | Send | Reply |
 | --- | --- |
-| `{"airbuzz":"labels"}` | `{"airbuzz":"labels","map":{"1":"90:DA:…",…}}` — number → MAC |
-| `{"airbuzz":"set_label","mac":"AA:BB:CC:DD:EE:01","id":"3"}` | `{"airbuzz":"label","mac":…,"id":"3","why":"set"}`; `error` if the MAC or id (1–20) is bad. The MAC's old number is freed, and a MAC that had `"3"` loses it |
-| `{"airbuzz":"forget","id":"3"}` | `{"airbuzz":"forgot","id":"3"}` — frees the number |
-| `{"airbuzz":"clear_labels"}` | `{"airbuzz":"labels_cleared"}` |
+| `{"buzzair":"labels"}` | `{"buzzair":"labels","map":{"1":"90:DA:…",…}}` — number → MAC |
+| `{"buzzair":"set_label","mac":"AA:BB:CC:DD:EE:01","id":"3"}` | `{"buzzair":"label","mac":…,"id":"3","why":"set"}`; `error` if the MAC or id (1–20) is bad. The MAC's old number is freed, and a MAC that had `"3"` loses it |
+| `{"buzzair":"forget","id":"3"}` | `{"buzzair":"forgot","id":"3"}` — frees the number |
+| `{"buzzair":"clear_labels"}` | `{"buzzair":"labels_cleared"}` |
 
 A new MAC gets the lowest free number on its first HELLO or press
-(`{"airbuzz":"label",…,"why":…}`). With all 20 taken, its presses are
-dropped: `{"airbuzz":"dropped","mac":…,"reason":"no_free_label"}`.
+(`{"buzzair":"label",…,"why":…}`). With all 20 taken, its presses are
+dropped: `{"buzzair":"dropped","mac":…,"reason":"no_free_label"}`.
 
 ### Health
 
-`{"airbuzz":"status"}` → one `{"airbuzz":"status",…}` line:
+`{"buzzair":"status"}` → one `{"buzzair":"status",…}` line:
 
 | Top level | Meaning |
 | --- | --- |
@@ -88,36 +88,36 @@ battery sense exists), `presses`, `dups`, `lost`, `retried`,
 (`null` for controllers before fw 0.9.0). Meanings:
 `radio-reliability.md`.
 
-`{"airbuzz":"clear_stats"}` → `{"airbuzz":"stats_cleared"}`; zeroes
+`{"buzzair":"clear_stats"}` → `{"buzzair":"stats_cleared"}`; zeroes
 every counter.
 
 Unprompted lines:
 
 | Line | When |
 | --- | --- |
-| `{"airbuzz":"ready","role":"AirBuzzHost","fw":…,"channel":…,"window_ms":15}` | boot |
-| `{"airbuzz":"health","id":"3","state":"stale"}` | a controller changes health |
-| `{"airbuzz":"window","presses":[{"id","delta_us","age_us","lat_us"},…]}` | after each fairness window: every press, its gap from the first, and press → line latency |
-| `{"airbuzz":"dropped","id":"1","reason":"failed"}` | a press from a locked-out controller |
-| `{"airbuzz":"fatal","error":"esp_now_init failed"}` | the radio did not start |
+| `{"buzzair":"ready","role":"BuzzAirHost","fw":…,"channel":…,"window_ms":15}` | boot |
+| `{"buzzair":"health","id":"3","state":"stale"}` | a controller changes health |
+| `{"buzzair":"window","presses":[{"id","delta_us","age_us","lat_us"},…]}` | after each fairness window: every press, its gap from the first, and press → line latency |
+| `{"buzzair":"dropped","id":"1","reason":"failed"}` | a press from a locked-out controller |
+| `{"buzzair":"fatal","error":"esp_now_init failed"}` | the radio did not start |
 
 ### Radio
 
 | Send | Reply |
 | --- | --- |
-| `{"airbuzz":"survey"}` | `survey_started`, then `{"airbuzz":"survey","channel":…,…,"recommend":N}` with each AP's `ssid`, `ch`, `rssi`; the radio is off-air ~3 s |
-| `{"airbuzz":"set_channel","channel":11}` | `{"airbuzz":"channel","channel":11}`; stored in NVS, controllers follow within seconds |
-| `{"airbuzz":"set_rate","mbps":12}` | `{"airbuzz":"rate","press_rate":12}`; press PHY rate 1, 2, 11, 6, 9, 12, 18, 24, 36, 48 or 54; stored in NVS, sent in the beacon |
+| `{"buzzair":"survey"}` | `survey_started`, then `{"buzzair":"survey","channel":…,…,"recommend":N}` with each AP's `ssid`, `ch`, `rssi`; the radio is off-air ~3 s |
+| `{"buzzair":"set_channel","channel":11}` | `{"buzzair":"channel","channel":11}`; stored in NVS, controllers follow within seconds |
+| `{"buzzair":"set_rate","mbps":12}` | `{"buzzair":"rate","press_rate":12}`; press PHY rate 1, 2, 11, 6, 9, 12, 18, 24, 36, 48 or 54; stored in NVS, sent in the beacon |
 
 ### Test mode (bench only, never on show day)
 
 | Send | Does |
 | --- | --- |
-| `{"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}` | every alive controller sends `count` synthetic presses |
-| `{"airbuzz":"test","mode":"tie","rounds":100,"spacing_us":1000}` | tie rounds; optional `"ids":["1","5"]` limits them to those controllers |
-| `{"airbuzz":"test","mode":"stop"}` | ends a test |
+| `{"buzzair":"test","mode":"soak","count":500,"interval_ms":40}` | every alive controller sends `count` synthetic presses |
+| `{"buzzair":"test","mode":"tie","rounds":100,"spacing_us":1000}` | tie rounds; optional `"ids":["1","5"]` limits them to those controllers |
+| `{"buzzair":"test","mode":"stop"}` | ends a test |
 
-Reply `test_started`, then `{"airbuzz":"test_result",…}`: per
+Reply `test_started`, then `{"buzzair":"test_result",…}`: per
 controller `sent`, `received`, `lost`, `retried`, `max_attempt`,
 `age_avg_us`, `age_max_us`, `rssi_avg`, `rssi_min` for soak; `complete`,
 `correct`, `wrong`, `incomplete`, `err_avg_us`, `err_max_us` for tie
@@ -140,9 +140,9 @@ Brian's judge messages verbatim. `<` = host → Pi, `>` = Pi → host.
 ```
 > {"type":"WINDOW_STATE","timestamp":1764806460000,"payload":{"windowId":"ntt-1","windowState":"ARMED","isSteal":false,"earlyBuzzPenalty":false,"failedControllers":[]}}
 < {"controllerId":"2"}                       board 23 pressed first
-< {"airbuzz":"window","presses":[{"id":"2","delta_us":0,"age_us":703}]}
+< {"buzzair":"window","presses":[{"id":"2","delta_us":0,"age_us":703}]}
 < {"controllerId":"1"}                       board 25, 250 ms later
-< {"airbuzz":"window","presses":[{"id":"1","delta_us":0,"age_us":451}]}
+< {"buzzair":"window","presses":[{"id":"1","delta_us":0,"age_us":451}]}
 > {"type":"BUZZ_ACCEPTED","timestamp":1764806520000,"payload":{"windowId":"ntt-1","controllerId":"2","elapsedMs":15100},"teamColor":[0,255,100]}
 > {"type":"WINDOW_STATE","timestamp":1764806520001,"payload":{"windowId":"ntt-1","windowState":"LOCKED","isSteal":false,"earlyBuzzPenalty":false,"failedControllers":[]}}
                                              board 23 fast-blinks, board 25 dark
@@ -151,7 +151,7 @@ Brian's judge messages verbatim. `<` = host → Pi, `>` = Pi → host.
 < {"controllerId":"1"}                       board 25 pressed while LOCKED (clock vote) — forwarded
 > {"type":"WINDOW_STATE",...,"payload":{"windowId":"ntt-2","windowState":"ARMED","isSteal":true,"earlyBuzzPenalty":true,"failedControllers":["1","3",...,"15"]}}
                                              board 23 solid, board 25 slow-blink
-< {"airbuzz":"dropped","id":"1","reason":"failed"}   board 25 locked out
+< {"buzzair":"dropped","id":"1","reason":"failed"}   board 25 locked out
 < {"controllerId":"2"}                       board 23
 ```
 
@@ -178,7 +178,7 @@ The integrity suite now covers these continuously
    `kill -9` of the server, USB unplug and replug. The force-kill
    stall above is the main risk; if it reproduces on Linux, add
    USB recovery in firmware.
-2. The 320-LED strip plan, with Brian.
+2. The 320-LED strip plan, with Brian (on hold (Dec 8, 2026)).
 3. A reboot of the host emits ROM boot text on USB; Brian's parser
    logs it as malformed and carries on (as with the Pico's plain-text
    banner).

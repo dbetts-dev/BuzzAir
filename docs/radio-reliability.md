@@ -2,7 +2,7 @@
 
 What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured. Current as of
-fw 0.9.0; the latest measurements are in `integrity-tests.md`.
+fw 0.10.0; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
@@ -19,7 +19,7 @@ fw 0.9.0; the latest measurements are in `integrity-tests.md`.
 ### Press rate (fw 0.7)
 
 Presses go out at the PHY rate BuzzAirHost announces in its beacon
-(`{"airbuzz":"set_rate","mbps":12}`, stored in NVS, default 12). From
+(`{"buzzair":"set_rate","mbps":12}`, stored in NVS, default 12). From
 the 3rd attempt a press drops to 1 Mbps, the most robust rate. Older
 controllers always send at 1 Mbps.
 
@@ -80,8 +80,8 @@ the host is known, so the radio retries it like a press (broadcast
 HELLOs from some S3s were lost 15–28 % of the time). Every packet
 from a controller marks it alive. After 12 s of silence
 it is `stale`, after 30 s `offline`; each change prints
-`{"airbuzz":"health","id":"3","state":"offline"}`.
-`{"airbuzz":"status"}` lists every labelled controller with:
+`{"buzzair":"health","id":"3","state":"offline"}`.
+`{"buzzair":"status"}` lists every labeled controller with:
 
 | Field | Meaning |
 | --- | --- |
@@ -101,8 +101,8 @@ BuzzAirHost's own counters, all 0 when healthy: `rx_drops` and
 on USB — lost to the Pi) and `diag_skipped` (`window` diagnostics
 skipped to keep USB room for game lines).
 
-`"ready": true` when every labelled controller is alive. Use
-`{"airbuzz":"forget","id":"N"}` for a label that should not count.
+`"ready": true` when every labeled controller is alive. Use
+`{"buzzair":"forget","id":"N"}` for a label that should not count.
 
 ## Channel choice matters most
 
@@ -122,8 +122,8 @@ the 15 ms window can rank a press behind a later one.
 So at every venue: **survey, then pick the quietest channel.**
 
 ```
-python tools/airbuzz_cli.py COM18 survey       # APs per channel + recommendation
-python tools/airbuzz_cli.py COM18 channel 1    # stored on BuzzAirHost (NVS)
+python tools/buzzair_cli.py COM18 survey       # APs per channel + recommendation
+python tools/buzzair_cli.py COM18 channel 1    # stored on BuzzAirHost (NVS)
 ```
 
 The survey takes the radio off-air ~3 s — setup only. Controllers
@@ -141,7 +141,7 @@ Started from the laptop; while a test runs BuzzAirHost sends **nothing**
 to the Pi (no `controllerId` lines). Only alive controllers take part.
 
 - **Soak** — every controller sends `count` synthetic presses,
-  `interval_ms` apart on average (randomised, so controllers collide).
+  `interval_ms` apart on average (randomized, so controllers collide).
   Result per controller: received, lost, retried, press→send delay,
   RSSI.
 - **Tie** — each round, BuzzAirHost broadcasts one frame listing the
@@ -158,9 +158,9 @@ read can be checked; `tools/integrity_suite.py` uses this
 (`integrity-tests.md`).
 
 ```
-python tools/airbuzz_cli.py COM18 soak --count 2000 --interval-ms 10
-python tools/airbuzz_cli.py COM18 tie --rounds 200 --spacing-us 1000
-python tools/airbuzz_cli.py COM18 stop
+python tools/buzzair_cli.py COM18 soak --count 2000 --interval-ms 10
+python tools/buzzair_cli.py COM18 tie --rounds 200 --spacing-us 1000
+python tools/buzzair_cli.py COM18 stop
 ```
 
 ## Bench results, Dec 4, 2026 (fw 0.5.0, 3× C3, channel 1)
@@ -184,7 +184,7 @@ Since then the press rate went up to 12 Mbps, which cut the average
 timing error to 0.2–0.5 ms, and the late-press correction (0.8.0)
 removed the rare large errors (above).
 
-After fw 0.6.0 (beacon ~140 bytes, boards 24 + 26 on 0.6.0, 23 + 25
+After fw 0.6.0 (beacon ~130 bytes, boards 24 + 26 on 0.6.0, 23 + 25
 on 0.5.0 — the press format did not change): soak 3 × 2000, 0 lost;
 tie 2 ms apart 197 / 198 correct (1 wrong, from a slow ack).
 

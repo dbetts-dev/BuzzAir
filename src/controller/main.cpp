@@ -1,21 +1,21 @@
-// AirBuzz controller — C3 SuperMini HW-466AB (prototype) or
+// BuzzAir controller — C3 SuperMini HW-466AB (prototype) or
 // S3 SuperMini HW-747 (production). Role: wait for ARM, timestamp
 // the BOOT-button press in the ISR, send the press over ESP-NOW to
-// AirBuzzHost (unicast, acknowledged, retried — see pump_tx). Nothing
+// BuzzAirHost (unicast, acknowledged, retried — see pump_tx). Nothing
 // else decides anything here.
 //
 // Button: onboard BOOT, active-low. Press AFTER boot only.
 //   C3: GPIO9. S3: GPIO0. Production customer button: GPIO4 + GND.
 // LED: C3: blue, GPIO8, active-low — blink patterns only.
-//   S3: WS2812 RGB, GPIO48 — placeholder colour mapping (see below);
-//   per-state colours are game-configured in production.
+//   S3: WS2812 RGB, GPIO48 — placeholder color mapping (see below);
+//   per-state colors are game-configured in production.
 //   slow blink = IDLE, solid = ARMED, fast blink = winner/LOCKED,
 //   off = locked-out (someone else won).
 //
 // All controllers flash the SAME binary. Identity is the MAC address;
-// AirBuzzHost maps MAC -> controller number ("1".."20") in its NVS.
+// BuzzAirHost maps MAC -> controller number ("1".."20") in its NVS.
 //
-// Test mode (PKT_TEST from AirBuzzHost): synthetic presses through the
+// Test mode (PKT_TEST from BuzzAirHost): synthetic presses through the
 // same send path, flagged PRESS_FLAG_TEST, so delivery and ranking can
 // be measured without pressing buttons. See packet.h TestPacket.
 
@@ -27,7 +27,7 @@
 #include <esp_mac.h>
 #include <esp_wifi.h>
 
-#ifdef AIRBUZZ_S3
+#ifdef BUZZAIR_S3
 #include <Adafruit_NeoPixel.h>
 #endif
 
@@ -139,11 +139,11 @@ static bool tie_pending = false;
 static uint32_t tie_fire_us = 0;
 static uint16_t tie_round = 0;
 
-#ifdef AIRBUZZ_S3
+#ifdef BUZZAIR_S3
 // S3 WS2812 on GPIO48, GRB pixel order (the usual WS2812 order):
 // checked byte by byte on a DWEII S3 SuperMini, Dec 5, 2026 (byte 1
 // lit green, byte 2 red, byte 3 blue).
-// Placeholder colour mapping (per-state / team colours from the game
+// Placeholder color mapping (per-state / team colors from the game
 // are an open item; this mapping is only so the bench test has
 // something visible): idle = blue, armed = white, winner = green,
 // locked-out = off. Brightness 80/255 keeps it visible without
@@ -252,7 +252,7 @@ static void send_hello() {
   pkt.press_count = press_seq;
   pkt.channel = espnow_channel;
   pkt.battery_mv = read_battery_mv();
-  strncpy(pkt.fw_version, AIRBUZZ_FW_VERSION, sizeof(pkt.fw_version) - 1);
+  strncpy(pkt.fw_version, BUZZAIR_FW_VERSION, sizeof(pkt.fw_version) - 1);
   pkt.boot_id = boot_id;
   pkt.press_retries = press_retries;
   pkt.press_drops = press_drops;
@@ -352,7 +352,7 @@ static void pump_tx() {
     // Send -> acknowledgement time. Over PRESS_LOG_SLOW_US means the
     // radio waited for the air or retried on its own, time that age_us
     // does not include. Log it, with the tie round, to match against
-    // the host's {"airbuzz":"tie_round","result":"wrong"} lines.
+    // the host's {"buzzair":"tie_round","result":"wrong"} lines.
     uint32_t ack_us = send_done ? send_cb_us - in_flight_us : micros() - in_flight_us;
     if (ack_us > PRESS_LOG_SLOW_US || !ok) {
       Serial.printf("[slow] seq=%lu test_round=%u attempt=%u age_us=%lu ack_us=%lu ok=%d rate=%u\n",
@@ -444,7 +444,7 @@ static void update_host_peer() {
   peer_rate_applied = 0xFF;
   char m[18];
   mac_to_str(host_mac, m, sizeof(m));
-  Serial.printf("[airbuzz] host %s, presses unicast=%d\n", m,
+  Serial.printf("[buzzair] host %s, presses unicast=%d\n", m,
                 (int)host_peer_added);
 }
 
@@ -640,17 +640,17 @@ static void scan_for_host() {
   espnow_channel = beacon_seen ? beacon_channel_seen : ESPNOW_CHANNEL;
   esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   if (beacon_seen) {
-    Serial.printf("[airbuzz] host beacon on ch=%u\n", espnow_channel);
+    Serial.printf("[buzzair] host beacon on ch=%u\n", espnow_channel);
   } else {
-    Serial.printf("[airbuzz] no host beacon, staying on ch %u\n", espnow_channel);
+    Serial.printf("[buzzair] no host beacon, staying on ch %u\n", espnow_channel);
   }
 }
 
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("\n[airbuzz] controller starting"
-#ifdef AIRBUZZ_S3
+  Serial.println("\n[buzzair] controller starting"
+#ifdef BUZZAIR_S3
                    " — S3 SuperMini HW-747"
 #else
                    " — C3 SuperMini HW-466AB"
@@ -660,7 +660,7 @@ void setup() {
   // on native USB the ROM's own reset banner is usually lost.
   // (The C3's RST button pulls CHIP_EN, so it reports POWERON.)
   esp_reset_reason_t rr = esp_reset_reason();
-  Serial.printf("[airbuzz] reset reason=%d (%s)\n", (int)rr,
+  Serial.printf("[buzzair] reset reason=%d (%s)\n", (int)rr,
                 rr == ESP_RST_POWERON    ? "POWERON/RST button"
                 : rr == ESP_RST_SW       ? "SW"
                 : rr == ESP_RST_PANIC    ? "PANIC"
@@ -671,7 +671,7 @@ void setup() {
                 : rr == ESP_RST_USB      ? "USB"
                                          : "other");
 
-#ifdef AIRBUZZ_S3
+#ifdef BUZZAIR_S3
   rgb_led.begin();
   rgb_led.setBrightness(80);
   rgb_led.show();
@@ -693,7 +693,7 @@ void setup() {
   temp_begin();
   // Read the station MAC from eFuse, not WiFi.macAddress(): that one
   // returns 00:00:00:00:00:00 until the STA interface is up (still
-  // the case here on the S3), and AirBuzzHost keys labels by MAC.
+  // the case here on the S3), and BuzzAirHost keys labels by MAC.
   esp_read_mac(my_mac, ESP_MAC_WIFI_STA);
   boot_id = (uint16_t)esp_random();
   char mac_str[18];
@@ -701,7 +701,7 @@ void setup() {
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {
-    Serial.println("[airbuzz] FATAL: esp_now_init failed");
+    Serial.println("[buzzair] FATAL: esp_now_init failed");
     led_pattern = LedPattern::FAST_BLINK;
     return;
   }
@@ -713,17 +713,17 @@ void setup() {
   peer.channel = 0;  // follow the radio's current channel
   peer.encrypt = false;
   if (esp_now_add_peer(&peer) != ESP_OK) {
-    Serial.println("[airbuzz] FATAL: broadcast peer add failed");
+    Serial.println("[buzzair] FATAL: broadcast peer add failed");
   }
 
   scan_for_host();
-  Serial.printf("[airbuzz] MAC=%s channel=%u boot_id=%u\n", mac_str,
+  Serial.printf("[buzzair] MAC=%s channel=%u boot_id=%u\n", mac_str,
                 espnow_channel, boot_id);
   update_host_peer();  // host heard during the scan
 
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
   send_hello();
-  Serial.println("[airbuzz] controller ready — waiting for ARM");
+  Serial.println("[buzzair] controller ready — waiting for ARM");
 }
 
 void loop() {
@@ -775,7 +775,7 @@ void loop() {
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   }
   if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active) {
-    Serial.println("[airbuzz] host beacon lost, re-scanning");
+    Serial.println("[buzzair] host beacon lost, re-scanning");
     scan_for_host();
     last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
   }

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Talk to AirBuzzHost over USB serial from a laptop (not on show day).
+"""Talk to BuzzAirHost over USB serial from a laptop (not on show day).
 
-Sends one JSON line, prints every line AirBuzzHost sends back until
+Sends one JSON line, prints every line BuzzAirHost sends back until
 --wait seconds pass (or a test finishes). Needs pyserial.
 
-  python tools/airbuzz_cli.py COM18 status
-  python tools/airbuzz_cli.py COM18 labels
-  python tools/airbuzz_cli.py COM18 survey          # Wi-Fi per channel
-  python tools/airbuzz_cli.py COM18 channel 11      # move AirBuzz to ch 11
-  python tools/airbuzz_cli.py COM18 soak --count 500 --interval-ms 40
-  python tools/airbuzz_cli.py COM18 tie --rounds 100 --spacing-us 1000
-  python tools/airbuzz_cli.py COM18 raw '{"airbuzz":"clear_stats"}'
-  python tools/airbuzz_cli.py COM18 listen --wait 60
+  python tools/buzzair_cli.py COM18 status
+  python tools/buzzair_cli.py COM18 labels
+  python tools/buzzair_cli.py COM18 survey          # Wi-Fi per channel
+  python tools/buzzair_cli.py COM18 channel 11      # move BuzzAir to ch 11
+  python tools/buzzair_cli.py COM18 soak --count 500 --interval-ms 40
+  python tools/buzzair_cli.py COM18 tie --rounds 100 --spacing-us 1000
+  python tools/buzzair_cli.py COM18 raw '{"buzzair":"clear_stats"}'
+  python tools/buzzair_cli.py COM18 listen --wait 60
 
-The port is opened without toggling DTR/RTS, so AirBuzzHost is not
+The port is opened without toggling DTR/RTS, so BuzzAirHost is not
 reset. Lines that are not JSON (controller logs, boot ROM) are shown
 as-is.
 """
@@ -41,25 +41,25 @@ def main():
     a = ap.parse_args()
 
     if a.cmd == "soak":
-        msg = {"airbuzz": "test", "mode": "soak", "count": a.count,
+        msg = {"buzzair": "test", "mode": "soak", "count": a.count,
                "interval_ms": a.interval_ms}
         wait = a.count * a.interval_ms * 1.5 / 1000 + 10
     elif a.cmd == "tie":
-        msg = {"airbuzz": "test", "mode": "tie", "rounds": a.rounds,
+        msg = {"buzzair": "test", "mode": "tie", "rounds": a.rounds,
                "spacing_us": a.spacing_us}
         wait = a.rounds * 0.4 + 10
     elif a.cmd == "stop":
-        msg, wait = {"airbuzz": "test", "mode": "stop"}, 3
+        msg, wait = {"buzzair": "test", "mode": "stop"}, 3
     elif a.cmd == "raw":
         msg, wait = json.loads(a.json), 3
     elif a.cmd == "survey":
-        msg, wait = {"airbuzz": "survey"}, 10
+        msg, wait = {"buzzair": "survey"}, 10
     elif a.cmd == "channel":
-        msg, wait = {"airbuzz": "set_channel", "channel": int(a.json)}, 2
+        msg, wait = {"buzzair": "set_channel", "channel": int(a.json)}, 2
     elif a.cmd == "listen":
         msg, wait = None, 30
     else:
-        msg, wait = {"airbuzz": a.cmd}, 2
+        msg, wait = {"buzzair": a.cmd}, 2
     if a.wait is not None:
         wait = a.wait
 
@@ -82,7 +82,7 @@ def main():
                 print(line)
                 continue
             print(json.dumps(obj, indent=None if "controllerId" in obj else 1))
-            if obj.get("airbuzz") in ("test_result", "survey", "error") and a.cmd in ("soak", "tie", "stop", "survey"):
+            if obj.get("buzzair") in ("test_result", "survey", "error") and a.cmd in ("soak", "tie", "stop", "survey"):
                 break
     finally:
         s.close()

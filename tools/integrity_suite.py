@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """BuzzAir integrity suite: prove BuzzAir can replace the wired Buzz Pico.
 
-Drives AirBuzzHost over USB serial from a laptop that plays Brian's Pi.
+Drives BuzzAirHost over USB serial from a laptop that plays Brian's Pi.
 No button presses needed: controllers fire synthetic presses (test
 mode), and with "e2e" those presses go through the same lockout,
 fairness window and {"controllerId":"N"} output the Pi reads.
@@ -13,13 +13,13 @@ fairness window and {"controllerId":"N"} output the Pi reads.
 Writes tests/results/<timestamp>.json and a Markdown report
 (docs/test-reports/<date>-integrity.md by default; a later run
 the same day adds -HHMM). Needs pyserial,
-AirBuzzHost fw >= 0.6.1 and every labelled controller alive. Bench
+BuzzAirHost fw >= 0.6.1 and every labelled controller alive. Bench
 only: it moves the radio channel and floods the Pi path.
 
 Tests (see docs/integrity-tests.md for the why and pass criteria):
   preflight  every labelled controller alive, same channel, fw reported
   serial     garbage / malformed / unknown lines and port re-opens do
-             not reset or wedge AirBuzzHost
+             not reset or wedge BuzzAirHost
   soak       radio delivery: every controller x N presses, 0 lost
   burst      all controllers pressing every ~2 ms at once, 0 lost
   e2e        end to end: every synthetic press arrives as exactly one
@@ -28,7 +28,7 @@ Tests (see docs/integrity-tests.md for the why and pass criteria):
   order      tie rounds at 5 / 2 / 1 / 0.5 / 0.25 ms: is the Pi's first
              line the first press? Compared with a model of the wired
              Pico's 10 ms polling loop
-  state      controllers converge on AirBuzzHost's game round
+  state      controllers converge on BuzzAirHost's game round
   clock      CLOCK_START -> CLOCK_EXPIRED timing
   channel    move channel, time until every controller is back, 0 lost
              on the new channel, move back
@@ -115,7 +115,7 @@ def pico_model(n_ctrl, spacing_us, rounds=20000, loop_ms=10.0, seed=1):
 # --- Serial link ---------------------------------------------------------
 
 class Host:
-    """AirBuzzHost over USB serial; a reader thread timestamps lines."""
+    """BuzzAirHost over USB serial; a reader thread timestamps lines."""
 
     def __init__(self, port):
         self.port = port
@@ -204,11 +204,11 @@ class Host:
     def cmd(self, obj, reply_key, timeout=3):
         self.drain()
         self.send(obj)
-        hit, _ = self.wait_for(lambda o: isinstance(o, dict) and o.get("airbuzz") == reply_key, timeout)
+        hit, _ = self.wait_for(lambda o: isinstance(o, dict) and o.get("buzzair") == reply_key, timeout)
         return hit[1] if hit else None
 
     def status(self):
-        return self.cmd({"airbuzz": "status"}, "status")
+        return self.cmd({"buzzair": "status"}, "status")
 
 
 def judge(type_, payload):
@@ -250,12 +250,12 @@ class Suite:
         self.h.drain()
         self.h.send(body)
         hit, lines = self.h.wait_for(
-            lambda o: isinstance(o, dict) and o.get("airbuzz") in ("test_result", "error"),
+            lambda o: isinstance(o, dict) and o.get("buzzair") in ("test_result", "error"),
             timeout)
         if hit is None:
-            self.h.send({"airbuzz": "test", "mode": "stop"})
+            self.h.send({"buzzair": "test", "mode": "stop"})
             hit, more = self.h.wait_for(
-                lambda o: isinstance(o, dict) and o.get("airbuzz") == "test_result", 5)
+                lambda o: isinstance(o, dict) and o.get("buzzair") == "test_result", 5)
             lines += more
         # Let the last fairness window close and print.
         lines += list(self.h.lines(0.3))
@@ -286,7 +286,7 @@ class Suite:
         print("[serial]")
         before = self.h.status()["uptime_s"]
         junk = [b"\n", b"hello\n", b"{not json\n", b"{}\n", b'{"type":"NOPE"}\n',
-                b'{"event":"NOPE"}\n', b'{"airbuzz":"nope"}\n', b"x" * 2000 + b"\n",
+                b'{"event":"NOPE"}\n', b'{"buzzair":"nope"}\n', b"x" * 2000 + b"\n",
                 b"\x00\xff\xfe garbage\n", b'{"type":"WINDOW_STATE","payload":null}\n',
                 b'{"event":"CLOCK_START","durationMs":"abc"}\n',
                 b'{"event":"CLOCK_STOP"}\n']
@@ -303,12 +303,12 @@ class Suite:
             replies_ok += st is not None
         after = self.h.status()
         no_reset = after is not None and after["uptime_s"] >= before
-        # USB round trip: laptop write -> AirBuzzHost reply line.
+        # USB round trip: laptop write -> BuzzAirHost reply line.
         rtt = []
         for _ in range(50):
             self.h.drain()
-            t0 = self.h.send({"airbuzz": "labels"})
-            hit, _ = self.h.wait_for(lambda o: isinstance(o, dict) and o.get("airbuzz") == "labels", 2)
+            t0 = self.h.send({"buzzair": "labels"})
+            hit, _ = self.h.wait_for(lambda o: isinstance(o, dict) and o.get("buzzair") == "labels", 2)
             if hit:
                 rtt.append((hit[0] - t0) * 1000)
         ok = no_reset and replies_ok == reopen_n
@@ -322,10 +322,10 @@ class Suite:
     # radio soak --------------------------------------------------------
     def _soak(self, name, count, interval, criteria_extra=""):
         before = {c["id"]: c for c in self.h.status()["controllers"]}
-        res, _ = self.run_test({"airbuzz": "test", "mode": "soak", "count": count,
+        res, _ = self.run_test({"buzzair": "test", "mode": "soak", "count": count,
                                 "interval_ms": interval},
                                count * interval * 1.6 / 1000 + 20)
-        if not res or res.get("airbuzz") != "test_result":
+        if not res or res.get("buzzair") != "test_result":
             return self.record(name, False, "test ran", {"result": res})
         ctrls = res["controllers"]
         # Controller-side drops (send queue full / out of attempts) come
@@ -369,7 +369,7 @@ class Suite:
         self.h.send(RESET)
         self.h.send(armed("suite-e2e"))
         time.sleep(0.3)
-        res, lines = self.run_test({"airbuzz": "test", "mode": "soak", "count": count,
+        res, lines = self.run_test({"buzzair": "test", "mode": "soak", "count": count,
                                     "interval_ms": 60, "e2e": True},
                                    count * 60 * 1.6 / 1000 + 20)
         self.h.send(RESET)
@@ -380,13 +380,13 @@ class Suite:
                 continue
             if "controllerId" in o:
                 got[o["controllerId"]] = got.get(o["controllerId"], 0) + 1
-            elif o.get("airbuzz") == "window":
+            elif o.get("buzzair") == "window":
                 ps = o["presses"]
                 win_sizes.append(len(ps))
                 if ps and "lat_us" in ps[0]:
                     lat_first.append(ps[0]["lat_us"] / 1000)
                     lat_all += [p["lat_us"] / 1000 for p in ps]
-        if not res or res.get("airbuzz") != "test_result":
+        if not res or res.get("buzzair") != "test_result":
             return self.record("e2e", False, "test ran", {"result": res})
         ctrls = {c["id"]: c for c in res["controllers"]}
         per = {i: {"sent": c["sent"], "radio_received": c["received"],
@@ -412,19 +412,19 @@ class Suite:
         self.h.send(RESET)
         self.h.send(armed("suite-lock", failed=[locked]))
         time.sleep(0.3)
-        res, lines = self.run_test({"airbuzz": "test", "mode": "soak", "count": count,
+        res, lines = self.run_test({"buzzair": "test", "mode": "soak", "count": count,
                                     "interval_ms": 60, "e2e": True},
                                    count * 60 * 1.6 / 1000 + 20)
         got, dropped = {}, {}
         for _, o in lines:
             if isinstance(o, dict) and "controllerId" in o:
                 got[o["controllerId"]] = got.get(o["controllerId"], 0) + 1
-            elif isinstance(o, dict) and o.get("airbuzz") == "dropped" and o.get("reason") == "failed":
+            elif isinstance(o, dict) and o.get("buzzair") == "dropped" and o.get("reason") == "failed":
                 dropped[o["id"]] = dropped.get(o["id"], 0) + 1
         # After RESET the locked controller must get through again.
         self.h.send(RESET)
         time.sleep(0.3)
-        res2, lines2 = self.run_test({"airbuzz": "test", "mode": "soak", "count": 20,
+        res2, lines2 = self.run_test({"buzzair": "test", "mode": "soak", "count": 20,
                                       "interval_ms": 60, "e2e": True}, 20)
         after = sum(1 for _, o in lines2 if isinstance(o, dict) and o.get("controllerId") == locked)
         self.h.send(RESET)
@@ -454,7 +454,7 @@ class Suite:
             # Everyone in a tie must fit in the 15 ms fairness window, so
             # wide spacings use the first k controllers instead of skipping.
             k = min(n, (15000 - 1) // sp + 1)
-            res, lines = self.run_test({"airbuzz": "test", "mode": "tie", "rounds": rounds,
+            res, lines = self.run_test({"buzzair": "test", "mode": "tie", "rounds": rounds,
                                         "spacing_us": sp, "ids": self.ids[:k], "e2e": True},
                                        rounds * 0.5 + 20)
             # Rebuild each round from what the Pi would read.
@@ -462,7 +462,7 @@ class Suite:
             for _, o in lines:
                 if not isinstance(o, dict):
                     continue
-                if o.get("airbuzz") == "tie_fire":
+                if o.get("buzzair") == "tie_fire":
                     cur = {"order": o["order"], "lines": []}
                     per_round.append(cur)
                 elif "controllerId" in o and cur is not None:
@@ -540,7 +540,7 @@ class Suite:
 
     # channel move ------------------------------------------------------
     def _move(self, ch):
-        self.h.cmd({"airbuzz": "set_channel", "channel": ch}, "channel")
+        self.h.cmd({"buzzair": "set_channel", "channel": ch}, "channel")
         t0 = time.perf_counter()
         while time.perf_counter() - t0 < 40:
             st = self.h.status()
@@ -557,7 +557,7 @@ class Suite:
         t_out = self._move(other)
         soak = None
         if t_out is not None:
-            res, _ = self.run_test({"airbuzz": "test", "mode": "soak", "count": 200,
+            res, _ = self.run_test({"buzzair": "test", "mode": "soak", "count": 200,
                                     "interval_ms": 10}, 30)
             soak = res and {"sent": sum(c["sent"] for c in res["controllers"]),
                             "lost": sum(max(0, c["lost"]) for c in res["controllers"])}
@@ -577,7 +577,7 @@ class Suite:
         self.meta["final_status"] = st
         ok = st["uptime_s"] >= self.meta["host_uptime_s"] and reboots == 0
         return self.record("stability", ok,
-                           "no AirBuzzHost or controller reboot during the run",
+                           "no BuzzAirHost or controller reboot during the run",
                            {"host_uptime_s": st["uptime_s"], "controller_reboots": reboots,
                             "lost_total": sum(c.get("lost", 0) for c in st["controllers"]),
                             "dups_total": sum(c.get("dups", 0) for c in st["controllers"])})
@@ -642,7 +642,7 @@ def report_md(suite, started, elapsed):
             L.append(f"| `{i}` | {p['sent']} | {p['radio_received']} | {p['lines']} |")
         d = s["latency_first_ms"]
         if d:
-            L.append("\nPress → `controllerId` line written (AirBuzzHost clock; includes radio, "
+            L.append("\nPress → `controllerId` line written (BuzzAirHost clock; includes radio, "
                      "the 15 ms fairness window and serial queueing), ms:\n")
             L.append("| | min | p50 | p95 | p99 | max |\n| --- | --- | --- | --- | --- | --- |")
             L.append(f"| first press of a window | {fmt(d['min'])} | {fmt(d['p50'])} | "
@@ -699,7 +699,7 @@ def report_md(suite, started, elapsed):
     sec("serial", lambda s: [f"{s['bad_lines']} malformed / unknown lines, {s['reopens']} port "
                              f"re-opens: {s['replies']} / {s['reopens']} status replies, uptime "
                              f"{s['uptime_before_s']} → {s['uptime_after_s']} s (no reset). "
-                             f"USB round trip (laptop → AirBuzzHost → laptop, 50 runs): p50 "
+                             f"USB round trip (laptop → BuzzAirHost → laptop, 50 runs): p50 "
                              f"{fmt(s['usb_round_trip_ms'].get('p50'))} ms, max "
                              f"{fmt(s['usb_round_trip_ms'].get('max'))} ms."])
     sec("stability", lambda s: [f"Host uptime {s['host_uptime_s']} s at the end, controller reboots "
@@ -724,9 +724,9 @@ def main():
     h = Host(a.port)
     s = Suite(h, a.quick)
     try:
-        h.send({"airbuzz": "test", "mode": "stop"})
+        h.send({"buzzair": "test", "mode": "stop"})
         time.sleep(0.5)
-        h.cmd({"airbuzz": "clear_stats"}, "stats_cleared", 2)
+        h.cmd({"buzzair": "clear_stats"}, "stats_cleared", 2)
         if not s.t_preflight()["pass"]:
             print("preflight failed; fix it before running the suite")
         else:
@@ -739,7 +739,7 @@ def main():
     finally:
         try:
             h.send(RESET)
-            h.send({"airbuzz": "test", "mode": "stop"})
+            h.send({"buzzair": "test", "mode": "stop"})
         finally:
             h.close()
     elapsed = time.perf_counter() - t0

@@ -1,13 +1,13 @@
-// AirBuzzHost — drop-in replacement for Brian's Buzz Pico.
+// BuzzAirHost — drop-in replacement for Brian's Buzz Pico.
 // Plugs into the venue Pi over native USB (ttyACM*) and speaks the
 // Buzz Pico's USB-serial JSON-lines protocol exactly, so the Pi's
 // game server (server/src/shared/buzzer/inputs/hardwareInput.ts in
 // brianncunningham/game-show) needs no change. ESP-NOW only, no Wi-Fi.
 //
-// Up (AirBuzzHost -> Pi), same as pico/buzz_pico/main.py:
+// Up (BuzzAirHost -> Pi), same as pico/buzz_pico/main.py:
 //   {"controllerId":"N"}          one line per press, N = "1".."20"
 //   {"event":"CLOCK_EXPIRED"}     clock countdown ran out
-// Down (Pi -> AirBuzzHost): judge events {type, timestamp, payload} and
+// Down (Pi -> BuzzAirHost): judge events {type, timestamp, payload} and
 // flat LED commands {"event": ...}. Used here: WINDOW_STATE
 // (windowState, failedControllers), BUZZ_ACCEPTED (controllerId),
 // RESET, CLOCK_START / CLOCK_STOP, LED_EFFECT clock / other. Every
@@ -18,7 +18,7 @@
 //   age_us, see PressPacket) and held for FAIRNESS_WINDOW_MS after the
 //   first one; then every press in the window is sent, earliest
 //   first. The Pi's judge accepts the first line it reads, so it
-//   agrees with AirBuzz's ranking. Cost: <= 15 ms on the winner.
+//   agrees with BuzzAir's ranking. Cost: <= 15 ms on the winner.
 // - Delivery: controllers send presses unicast and retry until this
 //   board's radio acknowledges them. Repeats (same boot_id + seq) are
 //   dropped here; gaps in seq are counted as lost presses.
@@ -26,8 +26,8 @@
 //   GP pin -> "N" on the Pico. Unknown MACs get the lowest free label.
 // - Health: every packet from a controller marks it alive; it goes
 //   stale / offline after STALE_AFTER_MS / OFFLINE_AFTER_MS of silence
-//   ({"airbuzz":"health",...} line on each change).
-// - Diagnostics go out as JSON lines with an "airbuzz" key. The Pi's
+//   ({"buzzair":"health",...} line on each change).
+// - Diagnostics go out as JSON lines with an "buzzair" key. The Pi's
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
 // - The 320-LED strip is NOT driven here (open item, see
@@ -36,36 +36,36 @@
 //   in the beacon so a controller that missed a change catches up.
 //
 // Pi-side extension commands (ignored by Brian's code, for setup):
-//   {"airbuzz":"labels"}                          list MAC -> label
-//   {"airbuzz":"set_label","mac":"AA:..","id":"3"}
-//   {"airbuzz":"forget","id":"3"}                 free one label
-//   {"airbuzz":"clear_labels"}
-//   {"airbuzz":"status"}        health + delivery stats; "ready" = all
+//   {"buzzair":"labels"}                          list MAC -> label
+//   {"buzzair":"set_label","mac":"AA:..","id":"3"}
+//   {"buzzair":"forget","id":"3"}                 free one label
+//   {"buzzair":"clear_labels"}
+//   {"buzzair":"status"}        health + delivery stats; "ready" = all
 //                               labelled controllers alive; "rx_drops" =
 //                               presses lost to a full receive queue;
 //                               "serial_short" = lines cut short on USB
 //                               (lost to the Pi), "diag_skipped" =
 //                               "window" lines skipped to keep room
-//   {"airbuzz":"clear_stats"}
-//   {"airbuzz":"survey"}        list nearby Wi-Fi per channel and
+//   {"buzzair":"clear_stats"}
+//   {"buzzair":"survey"}        list nearby Wi-Fi per channel and
 //                               recommend a quiet one (radio off-air ~3 s)
-//   {"airbuzz":"set_rate","mbps":12}  press PHY rate (1, 2, 11, 6, 9,
+//   {"buzzair":"set_rate","mbps":12}  press PHY rate (1, 2, 11, 6, 9,
 //                               12, 18, 24, 36, 48, 54), stored in NVS,
 //                               sent in the beacon; 0.7.0+ controllers
 //                               use it (older ones stay at 1 Mbps)
-//   {"airbuzz":"set_channel","channel":11}   stored in NVS; controllers
+//   {"buzzair":"set_channel","channel":11}   stored in NVS; controllers
 //                               find the new channel within a few seconds
-//   {"airbuzz":"test","mode":"soak","count":500,"interval_ms":40}
-//   {"airbuzz":"test","mode":"tie","rounds":100,"spacing_us":1000}
+//   {"buzzair":"test","mode":"soak","count":500,"interval_ms":40}
+//   {"buzzair":"test","mode":"tie","rounds":100,"spacing_us":1000}
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
-//   {"airbuzz":"test","mode":"stop"}
+//   {"buzzair":"test","mode":"stop"}
 // While a test runs, NO controllerId lines are sent (the Pi sees
-// nothing); results come as {"airbuzz":"test_result",...}.
+// nothing); results come as {"buzzair":"test_result",...}.
 // Add "e2e":true to soak or tie and the synthetic presses ALSO go
 // through the real path (lockout, fairness window, controllerId
 // lines), so the laptop can check what the Pi would see; tie rounds
-// then print {"airbuzz":"tie_fire","round":N,"order":["2","1",...]}
+// then print {"buzzair":"tie_fire","round":N,"order":["2","1",...]}
 // first. Real button presses are still not forwarded during a test.
 // Bench only (tools/integrity_suite.py) — never on show day.
 
@@ -117,7 +117,7 @@ static void serial_put(const char *p, size_t n) {
   if (Serial.write(reinterpret_cast<const uint8_t *>(p), n) != n) serial_short++;
 }
 
-// diag = a line only for the laptop ({"airbuzz":...} the Pi ignores):
+// diag = a line only for the laptop ({"buzzair":...} the Pi ignores):
 // skipped if it would eat into the room game lines need.
 static void send_line(JsonDocument &doc, bool diag = false) {
   String out;
@@ -134,7 +134,7 @@ static void log_label(uint8_t idx, const char *why) {
   JsonDocument doc;
   char m[18];
   mac_to_str(labels[idx], m, sizeof(m));
-  doc["airbuzz"] = "label";
+  doc["buzzair"] = "label";
   doc["mac"] = m;
   doc["id"] = String(idx + 1);
   doc["why"] = why;
@@ -434,7 +434,7 @@ static void close_window() {
   }
   // Then the diagnostic (ignored by the Pi).
   JsonDocument doc;
-  doc["airbuzz"] = "window";
+  doc["buzzair"] = "window";
   JsonArray arr = doc["presses"].to<JsonArray>();
   for (uint8_t i = 0; i < win_count; i++) {
     JsonObject o = arr.add<JsonObject>();
@@ -524,7 +524,7 @@ static void tie_press(uint8_t label, const QueuedPress &q) {
 
 static void test_report_soak() {
   JsonDocument doc;
-  doc["airbuzz"] = "test_result";
+  doc["buzzair"] = "test_result";
   doc["mode"] = "soak";
   doc["test_id"] = test_id;
   doc["count"] = soak_count;
@@ -549,7 +549,7 @@ static void test_report_soak() {
 
 static void test_report_tie() {
   JsonDocument doc;
-  doc["airbuzz"] = "test_result";
+  doc["buzzair"] = "test_result";
   doc["mode"] = "tie";
   doc["rounds"] = tie_round;
   doc["spacing_us"] = tie_spacing_us;
@@ -578,7 +578,7 @@ static void test_stop(bool report) {
 
 static void test_error(const char *msg) {
   JsonDocument doc;
-  doc["airbuzz"] = "error";
+  doc["buzzair"] = "error";
   doc["error"] = msg;
   send_line(doc);
 }
@@ -605,7 +605,7 @@ static void test_start(JsonDocument &in) {
   }
 
   JsonDocument ack;
-  ack["airbuzz"] = "test_started";
+  ack["buzzair"] = "test_started";
   ack["test_id"] = test_id;
   ack["mode"] = mode;
   ack["controllers"] = n_alive;
@@ -683,7 +683,7 @@ static void tie_evaluate() {
   if (tie_got_n < tie_n) {
     tie_incomplete++;
     JsonDocument doc;
-    doc["airbuzz"] = "tie_round";
+    doc["buzzair"] = "tie_round";
     doc["round"] = tie_round;
     doc["result"] = "incomplete";
     doc["got"] = tie_got_n;
@@ -727,7 +727,7 @@ static void tie_evaluate() {
   // match against the controllers' "[slow]" USB lines (bench only).
   if (!correct || round_err_max > TIE_LATE_LOG_US) {
     JsonDocument doc;
-    doc["airbuzz"] = "tie_round";
+    doc["buzzair"] = "tie_round";
     doc["round"] = tie_round;
     doc["result"] = correct ? "late" : "wrong";
     doc["err_us"] = round_err_max;
@@ -813,7 +813,7 @@ static void test_tick() {
     tie_deadline_ms = millis() + (tie_n * tie_spacing_us) / 1000 + 200;
     if (test_e2e) {
       JsonDocument doc;
-      doc["airbuzz"] = "tie_fire";
+      doc["buzzair"] = "tie_fire";
       doc["round"] = tie_round;
       JsonArray ord = doc["order"].to<JsonArray>();
       for (uint8_t i = 0; i < tie_n; i++) ord.add(String(tie_order[i] + 1));
@@ -829,7 +829,7 @@ static void handle_press(const QueuedPress &q) {
     JsonDocument doc;
     char m[18];
     mac_to_str(q.mac, m, sizeof(m));
-    doc["airbuzz"] = "dropped";
+    doc["buzzair"] = "dropped";
     doc["mac"] = m;
     doc["reason"] = "no_free_label";
     send_line(doc);
@@ -864,7 +864,7 @@ static void handle_press(const QueuedPress &q) {
   if (failed[label]) {
     // Same as the Pico: a locked-out controller's press is not sent.
     JsonDocument doc;
-    doc["airbuzz"] = "dropped";
+    doc["buzzair"] = "dropped";
     doc["id"] = String(label + 1);
     doc["reason"] = "failed";
     send_line(doc);
@@ -929,7 +929,7 @@ static void health_tick() {
     if (h != s.health) {
       s.health = h;
       JsonDocument doc;
-      doc["airbuzz"] = "health";
+      doc["buzzair"] = "health";
       doc["id"] = String(i + 1);
       doc["state"] = HEALTH_NAMES[h];
       send_line(doc);
@@ -958,8 +958,8 @@ static float rate_code_mbps(uint8_t code) {
 
 static void send_status() {
   JsonDocument doc;
-  doc["airbuzz"] = "status";
-  doc["fw"] = AIRBUZZ_FW_VERSION;
+  doc["buzzair"] = "status";
+  doc["fw"] = BUZZAIR_FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
   doc["channel"] = channel;
   doc["press_rate"] = press_rate;
@@ -1117,14 +1117,14 @@ static int label_from_id(const char *id) {
 // signal power of every AP within 4 channels, weighted by overlap.
 static void survey_channels() {
   JsonDocument start;
-  start["airbuzz"] = "survey_started";
+  start["buzzair"] = "survey_started";
   send_line(start);
   int n = WiFi.scanNetworks(false, true);
   esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);  // back on air
 
   double score[14] = {0};
   JsonDocument doc;
-  doc["airbuzz"] = "survey";
+  doc["buzzair"] = "survey";
   doc["channel"] = channel;
   JsonArray aps = doc["aps"].to<JsonArray>();
   for (int i = 0; i < n; i++) {
@@ -1156,7 +1156,7 @@ static void set_rate(uint8_t mbps) {
   prefs.putUChar("rate", mbps);
   send_beacon();  // controllers switch on this beacon
   JsonDocument doc;
-  doc["airbuzz"] = "rate";
+  doc["buzzair"] = "rate";
   doc["press_rate"] = press_rate;
   send_line(doc);
 }
@@ -1166,16 +1166,16 @@ static void set_channel(uint8_t ch) {
   prefs.putUChar("channel", ch);
   esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
   JsonDocument doc;
-  doc["airbuzz"] = "channel";
+  doc["buzzair"] = "channel";
   doc["channel"] = channel;
   send_line(doc);
 }
 
-static void handle_airbuzz_cmd(JsonDocument &in) {
-  const char *cmd = in["airbuzz"];
+static void handle_buzzair_cmd(JsonDocument &in) {
+  const char *cmd = in["buzzair"];
   if (strcmp(cmd, "labels") == 0) {
     JsonDocument doc;
-    doc["airbuzz"] = "labels";
+    doc["buzzair"] = "labels";
     JsonObject map = doc["map"].to<JsonObject>();
     for (uint8_t i = 0; i < MAX_LABELS; i++) {
       if (mac_is_zero(labels[i])) continue;
@@ -1191,7 +1191,7 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     if (idx < 0 || sscanf(s, "%02x:%02x:%02x:%02x:%02x:%02x", &b[0], &b[1],
                           &b[2], &b[3], &b[4], &b[5]) != 6) {
       JsonDocument doc;
-      doc["airbuzz"] = "error";
+      doc["buzzair"] = "error";
       doc["error"] = "set_label needs mac and id 1..20";
       send_line(doc);
       return;
@@ -1219,7 +1219,7 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     clear_label_stats(idx);
     save_labels();
     JsonDocument doc;
-    doc["airbuzz"] = "forgot";
+    doc["buzzair"] = "forgot";
     doc["id"] = String(idx + 1);
     send_line(doc);
   } else if (strcmp(cmd, "clear_labels") == 0) {
@@ -1227,7 +1227,7 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     memset(stats, 0, sizeof(stats));
     save_labels();
     JsonDocument doc;
-    doc["airbuzz"] = "labels_cleared";
+    doc["buzzair"] = "labels_cleared";
     send_line(doc);
   } else if (strcmp(cmd, "status") == 0) {
     send_status();
@@ -1242,7 +1242,7 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
     portEXIT_CRITICAL(&q_mux);
     serial_short = diag_skipped = 0;
     JsonDocument doc;
-    doc["airbuzz"] = "stats_cleared";
+    doc["buzzair"] = "stats_cleared";
     send_line(doc);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
@@ -1271,8 +1271,12 @@ static void handle_airbuzz_cmd(JsonDocument &in) {
 static void handle_pi_line(const String &line) {
   JsonDocument in;
   if (deserializeJson(in, line)) return;  // not JSON: ignore
-  if (in["airbuzz"].is<const char *>()) {
-    handle_airbuzz_cmd(in);
+  // Before fw 0.10.0 the key was "airbuzz" (the old name); still accepted.
+  if (!in["buzzair"].is<const char *>() && in["airbuzz"].is<const char *>()) {
+    in["buzzair"] = in["airbuzz"];
+  }
+  if (in["buzzair"].is<const char *>()) {
+    handle_buzzair_cmd(in);
     return;
   }
   // Judge protocol uses "type" + nested "payload"; LED commands use a
@@ -1330,6 +1334,8 @@ void setup() {
   // reading (or not plugged in), drop output instead of stalling.
   Serial.setTxTimeoutMs(0);
 
+  // NVS namespace keeps the old name: renaming it would lose the
+  // stored labels, channel and rate on every BuzzAirHost.
   prefs.begin("airbuzz", false);
   memset(labels, 0, sizeof(labels));
   prefs.getBytes("labels", labels, sizeof(labels));
@@ -1352,13 +1358,13 @@ void setup() {
   esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
 
   JsonDocument doc;
-  doc["airbuzz"] = "ready";
-  doc["role"] = "AirBuzzHost";
-  doc["fw"] = AIRBUZZ_FW_VERSION;
+  doc["buzzair"] = "ready";
+  doc["role"] = "BuzzAirHost";
+  doc["fw"] = BUZZAIR_FW_VERSION;
   doc["channel"] = channel;
   doc["window_ms"] = FAIRNESS_WINDOW_MS;
   if (esp_now_init() != ESP_OK) {
-    doc["airbuzz"] = "fatal";
+    doc["buzzair"] = "fatal";
     doc["error"] = "esp_now_init failed";
     send_line(doc);
     return;
