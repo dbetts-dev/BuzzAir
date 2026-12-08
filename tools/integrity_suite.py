@@ -13,11 +13,11 @@ fairness window and {"controllerId":"N"} output the Pi reads.
 Writes tests/results/<timestamp>.json and a Markdown report
 (docs/test-reports/<date>-integrity.md by default; a later run
 the same day adds -HHMM). Needs pyserial,
-BuzzAirHost fw >= 0.6.1 and every labelled controller alive. Bench
+BuzzAirHost fw >= 0.6.1 and every labeled controller alive. Bench
 only: it moves the radio channel and floods the Pi path.
 
 Tests (see docs/integrity-tests.md for the why and pass criteria):
-  preflight  every labelled controller alive, same channel, fw reported
+  preflight  every labeled controller alive, same channel, fw reported
   serial     garbage / malformed / unknown lines and port re-opens do
              not reset or wedge BuzzAirHost
   soak       radio delivery: every controller x N presses, 0 lost
@@ -46,6 +46,14 @@ import threading
 import time
 
 import serial
+
+
+def fw_tuple(v):
+    """"0.10.0" -> (0, 10, 0), so versions compare as numbers, not text."""
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        return (0,)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -275,7 +283,7 @@ class Suite:
                      "controllers": [{k: c.get(k) for k in ("id", "mac", "fw", "rssi", "channel")}
                                      for c in labelled]}
         ok = (st.get("ready") and len(alive) >= 2 and chans == {st["channel"]}
-              and st["fw"] >= "0.6.1")
+              and fw_tuple(st["fw"]) >= (0, 6, 1))
         return self.record("preflight", ok,
                            "ready, >= 2 controllers alive, all on the host's channel, host fw >= 0.6.1",
                            {"alive": len(alive), "labelled": len(labelled),
