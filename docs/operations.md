@@ -25,21 +25,21 @@ and reflash. Brian's game maps numbers to players in roster order, so
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.10.0 | BuzzAirHost | COM18 |
-| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.10.0 | `"1"` | COM17 |
-| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.10.0 | `"2"` | COM19 |
-| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.10.0 | `"3"` | COM27 |
-| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.10.0 | `"4"` | COM26 |
-| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.10.0 | `"5"` | COM25 |
-| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.10.0 | `"6"` | COM24 |
-| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.10.0 | `"7"` — weak receiver, replace before a show | COM21 |
-| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.10.0 | `"8"` | COM20 |
-| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.10.0 | `"9"` | COM23 |
-| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.10.0 | `"10"` | COM22 |
-| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.10.0 | `"11"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.10.0 | `"12"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.10.0 | `"13"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.10.0 | `"14"` | COM13 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.11.0 | BuzzAirHost | COM18 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.11.0 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.11.0 | `"2"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.11.0 | `"3"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.11.0 | `"4"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.11.0 | `"5"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.11.0 | `"6"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.11.0 | `"7"` — weak receiver, replace before a show | COM21 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.11.0 | `"8"` | COM20 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.11.0 | `"9"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.11.0 | `"10"` | COM22 |
+| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.11.0 | `"11"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.11.0 | `"12"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.11.0 | `"13"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.11.0 | `"14"` | COM13 |
 
 BuzzAirHost is on **channel 1** (the home router is on 6) at press
 rate **12 Mbps**. Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
@@ -180,6 +180,25 @@ pio run -t upload -e buzzair_host  --upload-port COM18  # BuzzAirHost
 - On native USB the boot log is lost unless the monitor is open
   before reset — press RST *after* opening it. RST and BOOT sit side
   by side on the SuperMini.
+
+### LED shows (bench and demo)
+
+Not during a game: arming stops a show, and BuzzAirHost will not start
+one while the game is armed. Run from the laptop (BuzzAirHost on USB):
+
+```
+python tools/buzzair_cli.py COM18 show demo                     # 2 min, every effect
+python tools/buzzair_cli.py COM18 show wave --secs 30
+python tools/buzzair_cli.py COM18 show bounce --color FF0080 --period-ms 1500
+python tools/buzzair_cli.py COM18 show count                    # each blinks its number
+python tools/buzzair_cli.py COM18 show sync --secs 30           # measure the sync
+python tools/buzzair_cli.py COM18 show stop
+```
+
+`--ids 1,2,3,…` limits a show to those controllers, in that order:
+list them in their physical row so wave, chase, bounce and fill move
+along it. The S3s show colors; the C3s have one blue LED and show
+brightness only. All commands: `buzzair-host.md`, "LED shows".
 
 ### Health checks
 

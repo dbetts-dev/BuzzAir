@@ -18,6 +18,10 @@
 // Test mode (PKT_TEST from BuzzAirHost): synthetic presses through the
 // same send path, flagged PRESS_FLAG_TEST, so delivery and ranking can
 // be measured without pressing buttons. See packet.h TestPacket.
+//
+// LED shows (PKT_SHOW from BuzzAirHost, fw 0.11.0): while the game is
+// IDLE, every controller draws the same effect from a shared show
+// time and its position in the row. See packet.h ShowPacket.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -139,6 +143,19 @@ static bool tie_pending = false;
 static uint32_t tie_fire_us = 0;
 static uint16_t tie_round = 0;
 
+// --- LED show (see packet.h ShowPacket) -----------------------------------
+static volatile bool show_rx = false;
+static ShowPacket show_pkt_rx;
+static volatile uint32_t show_rx_us = 0;
+static bool show_on = false;
+static ShowPacket show;           // the show being drawn
+static uint8_t show_pos = 0;      // this controller's position in it
+static uint32_t show_anchor_us = 0;  // micros() at show time 0
+static uint32_t show_last_rx_ms = 0;
+static uint32_t show_last_rgb = 0xFFFFFFFF;  // last color written
+static uint32_t show_last_write_ms = 0;
+static uint32_t sync_last_flash = 0xFFFFFFFF;
+
 #ifdef BUZZAIR_S3
 // S3 WS2812 on GPIO48, GRB pixel order (the usual WS2812 order):
 // checked byte by byte on a DWEII S3 SuperMini, Dec 5, 2026 (byte 1
@@ -150,7 +167,10 @@ static uint16_t tie_round = 0;
 // blinding anyone or wasting battery.
 static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 
+static constexpr uint8_t LED_GAME_BRIGHTNESS = 80;
+
 static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b) {
+  rgb_led.setBrightness(LED_GAME_BRIGHTNESS);  // a show may have changed it
   rgb_led.setPixelColor(0, rgb_led.Color(r, g, b));
   rgb_led.show();
 }
@@ -177,10 +197,12 @@ static void led_write(bool on) {
   }
 }
 #else
-static void led_write(bool on) {
-  // Active-low: LOW = on.
-  digitalWrite(LED_PIN, on ? LOW : HIGH);
-}
+// Driven by PWM (analogWrite), so a show can dim it. Active-low:
+// 0 = full on, 255 = off. (digitalWrite would no longer work on the
+// pin once PWM is attached, so everything goes through here.)
+static void led_level(uint8_t level) { analogWrite(LED_PIN, 255 - level); }
+
+static void led_write(bool on) { led_level(on ? 255 : 0); }
 #endif
 
 static void led_update() {
@@ -516,6 +538,283 @@ static void run_tests() {
   }
 }
 
+// --- LED show drawing (see packet.h ShowPacket) -----------------------
+struct Rgb {
+  uint8_t r, g, b;
+};
+
+static Rgb rgb_scale(Rgb c, float v) {
+  if (v <= 0) return {0, 0, 0};
+  if (v > 1) v = 1;
+  return {(uint8_t)(c.r * v), (uint8_t)(c.g * v), (uint8_t)(c.b * v)};
+}
+
+// Full saturation. h in turns (any value; only the fraction counts).
+static Rgb hue(float h) {
+  h -= floorf(h);
+  const float x = h * 6;
+  const int i = (int)x;
+  const float f = x - i;
+  const uint8_t up = (uint8_t)(255 * f), down = (uint8_t)(255 * (1 - f));
+  switch (i) {
+    case 0: return {255, up, 0};
+    case 1: return {down, 255, 0};
+    case 2: return {0, 255, up};
+    case 3: return {0, down, 255};
+    case 4: return {up, 0, 255};
+    default: return {255, 0, down};
+  }
+}
+
+// Same value on every controller for the same inputs (random-looking
+// but repeatable), 0..1.
+static float rand01(uint32_t a, uint32_t b, uint32_t c) {
+  uint32_t h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du;
+  h ^= h >> 15;
+  h *= 0x2C1B3C6Du;
+  h ^= h >> 12;
+  return (h & 0xFFFF) / 65535.0f;
+}
+
+static uint16_t show_default_period(uint8_t effect) {
+  switch (effect) {
+    case SHOW_RAINBOW: return 4000;
+    case SHOW_WAVE: return 3000;
+    case SHOW_CHASE: return 1500;  // one lap
+    case SHOW_BOUNCE: return 2000;  // there and back
+    case SHOW_BREATHE: return 3000;
+    case SHOW_POLICE: return 1000;
+    case SHOW_FILL: return 4000;
+    default: return 1000;  // strobe, sync
+  }
+}
+
+// The color for this controller at show time t_ms.
+static Rgb show_color(uint32_t t_ms) {
+  const uint32_t P = show.period_ms ? show.period_ms : show_default_period(show.effect);
+  const float ph = (float)(t_ms % P) / P;  // phase in the cycle, 0..1
+  const uint32_t cycle = t_ms / P;
+  const int k = show_pos;
+  const int n = show.count ? show.count : 1;
+  const bool custom = show.rgb[0] || show.rgb[1] || show.rgb[2];
+  const Rgb c = {show.rgb[0], show.rgb[1], show.rgb[2]};
+  const Rgb white = {255, 255, 255};
+
+  switch (show.effect) {
+    case SHOW_RAINBOW:
+      return hue((float)t_ms / P);
+    case SHOW_WAVE:  // controller 1 leads, the colors roll down the row
+      return hue((float)t_ms / P - (float)k / n);
+    case SHOW_CHASE: {
+      // d = how far the head has passed this position; tail of 3.
+      float d = ph * n - k;
+      if (d < 0) d += n;
+      float v = d < 3 ? 1 - d / 3 : 0;
+      return rgb_scale(custom ? c : hue(cycle * 0.13f), v * v);
+    }
+    case SHOW_BOUNCE: {
+      float p = (ph < 0.5f ? ph * 2 : 2 - ph * 2) * (n - 1);
+      float d = fabsf(p - k);
+      float v = d < 1.5f ? 1 - d / 1.5f : 0;
+      return rgb_scale(custom ? c : Rgb{255, 0, 0}, v * v);
+    }
+    case SHOW_BREATHE: {
+      float v = (1 - cosf(2 * PI * ph)) / 2;
+      return rgb_scale(custom ? c : hue(cycle * 0.17f), v * v);
+    }
+    case SHOW_STROBE:
+      return (t_ms % P) < 40 ? (custom ? c : white) : Rgb{0, 0, 0};
+    case SHOW_SYNC:
+      return (t_ms % P) < 50 ? white : Rgb{0, 0, 0};
+    case SHOW_SPARKLE: {
+      // Dim background; each 60 ms slot a controller may twinkle,
+      // fading over 3 slots.
+      const uint32_t slot = t_ms / 60;
+      float v = 0;
+      for (uint32_t j = 0; j < 3 && j <= slot; j++) {
+        if (rand01(show.show_id, k, slot - j) < 0.07f) {
+          float f = 1 - (float)(t_ms - (slot - j) * 60) / 180;
+          if (f > v) v = f;
+        }
+      }
+      Rgb bg = rgb_scale(custom ? c : Rgb{0, 40, 255}, 0.15f);
+      Rgb sp = rgb_scale(white, v);
+      return {max(bg.r, sp.r), max(bg.g, sp.g), max(bg.b, sp.b)};
+    }
+    case SHOW_FIRE: {
+      // Smoothed random flicker, its own on every controller.
+      const uint32_t slot = t_ms / 80;
+      const float a = rand01(show.show_id, k, slot);
+      const float b = rand01(show.show_id, k, slot + 1);
+      float v = a + (b - a) * (t_ms % 80) / 80.0f;
+      v = 0.3f + 0.7f * v;
+      return {(uint8_t)(255 * v), (uint8_t)(255 * v * v * 0.45f), 0};
+    }
+    case SHOW_POLICE: {
+      // Even positions flash red twice, then odd ones blue twice.
+      const bool first_half = ph < 0.5f;
+      const float in = (first_half ? ph : ph - 0.5f) * 2;
+      const bool flash = in < 0.15f || (in > 0.25f && in < 0.4f);
+      const bool even = (k % 2) == 0;
+      if (!flash || even != first_half) return {0, 0, 0};
+      return even ? Rgb{255, 0, 0} : Rgb{0, 0, 255};
+    }
+    case SHOW_FILL: {
+      // Light up one by one, then all flash, then dark.
+      const float step = ph * (n + 3);
+      const Rgb col = custom ? c : hue(cycle * 0.21f);
+      if (step < n) {
+        if (k < (int)step) return col;
+        if (k == (int)step) return rgb_scale(col, step - k);
+        return {0, 0, 0};
+      }
+      if (step < n + 2) return ((int)((step - n) * 6) % 2) ? col : white;
+      return {0, 0, 0};
+    }
+    case SHOW_COUNT: {
+      // Blink this controller's number: a long white blink per ten,
+      // a short green blink per one, then a pause. Not in step with
+      // the others on purpose — it is for finding a controller.
+      const uint8_t id = show.ids[k];
+      const uint32_t tens = id / 10, ones = id % 10;
+      const uint32_t L = tens * 900 + ones * 500 + 1500;
+      uint32_t t = t_ms % L;
+      if (t < tens * 900) return (t % 900) < 600 ? white : Rgb{0, 0, 0};
+      t -= tens * 900;
+      if (t < ones * 500) return (t % 500) < 200 ? Rgb{0, 255, 0} : Rgb{0, 0, 0};
+      return {0, 0, 0};
+    }
+  }
+  return {0, 0, 0};
+}
+
+static void show_end(const char *why) {
+  show_on = false;
+  show_last_rgb = 0xFFFFFFFF;
+  led_last_toggle_ms = 0;  // game LED pattern redraws at once
+  led_on = false;
+  Serial.printf("[show] end (%s)\n", why);
+}
+
+static void show_draw() {
+  const uint32_t t_ms = (micros() - show_anchor_us) / 1000;
+  Rgb c = show_color(t_ms);
+
+  // A real press during the show: a white pulse spreading out from
+  // that controller, 70 ms per position.
+  if (show.ripple_pos != SHOW_NO_RIPPLE) {
+    const int dist = abs((int)show_pos - (int)show.ripple_pos);
+    const int32_t rt = (int32_t)(t_ms - show.ripple_us / 1000) - dist * 70;
+    if (rt >= 0 && rt < 300) {
+      const uint8_t w = (uint8_t)(255 * (1 - rt / 300.0f));
+      c = {max(c.r, w), max(c.g, w), max(c.b, w)};
+    }
+  }
+
+  const uint32_t key = (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
+  const uint32_t draw_us = micros();
+  if (key != show_last_rgb || millis() - show_last_write_ms > 200) {
+    show_last_rgb = key;
+    show_last_write_ms = millis();
+#ifdef BUZZAIR_S3
+    rgb_led.setBrightness(show.brightness ? show.brightness : LED_GAME_BRIGHTNESS);
+    rgb_led.setPixelColor(0, rgb_led.Color(c.r, c.g, c.b));
+    rgb_led.show();
+#else
+    led_level(max(c.r, max(c.g, c.b)));  // one blue LED: brightness only
+#endif
+  }
+
+  // SYNC: report the moment this flash lit, as a test press; the host
+  // compares the controllers' flashes on its own clock.
+  // Only forward: a small anchor correction must not repeat a flash.
+  if (show.effect == SHOW_SYNC) {
+    const uint32_t P = show.period_ms ? show.period_ms : show_default_period(SHOW_SYNC);
+    const uint32_t flash = t_ms / P;
+    if ((t_ms % P) < 50 &&
+        (sync_last_flash == 0xFFFFFFFF || flash > sync_last_flash)) {
+      sync_last_flash = flash;
+      const uint32_t lit_us = micros();
+      send_press(lit_us, PRESS_FLAG_TEST, (uint16_t)flash);
+      // How late after the flash's exact time it lit, and how long
+      // the LED write took.
+      Serial.printf("[show] sync flash %lu late_us=%ld write_us=%lu\n",
+                    (unsigned long)flash,
+                    (long)(int32_t)(lit_us - show_anchor_us - flash * P * 1000),
+                    (unsigned long)(lit_us - draw_us));
+    }
+  }
+}
+
+// STROBE / SYNC: loop() runs about once a millisecond, so a flash
+// drawn from loop would start up to ~1 ms late, differently on every
+// board. When a flash is due within SHOW_EDGE_US, wait for it here and
+// draw it on the microsecond.
+static constexpr uint32_t SHOW_EDGE_US = 1500;
+static constexpr int32_t SHOW_CREEP_US = 10;
+
+static void show_edge_wait() {
+  if (!show_on || game_state != GameState::IDLE) return;
+  if (show.effect != SHOW_STROBE && show.effect != SHOW_SYNC) return;
+  const uint32_t P_us =
+      (uint32_t)(show.period_ms ? show.period_ms : show_default_period(show.effect)) * 1000;
+  const uint32_t t_us = micros() - show_anchor_us;
+  const uint32_t edge_in = P_us - t_us % P_us;  // to the next flash
+  if (edge_in > SHOW_EDGE_US) return;
+  const uint32_t edge = micros() + edge_in;
+  while ((int32_t)(micros() - edge) < 0) {
+  }
+  show_draw();
+}
+
+// Start / follow / stop a show from a received PKT_SHOW.
+static void handle_show_packet() {
+  if (!show_rx) return;
+  ShowPacket p;
+  memcpy(&p, &show_pkt_rx, sizeof(p));
+  const uint32_t rx_us = show_rx_us;
+  show_rx = false;
+
+  if (p.effect == SHOW_STOP || p.effect >= SHOW_EFFECTS) {
+    if (show_on) show_end("stop");
+    return;
+  }
+  int pos = -1;
+  for (uint8_t i = 0; i < p.count && i < SHOW_MAX_MACS; i++) {
+    if (mac_equal(p.macs[i], my_mac)) { pos = i; break; }
+  }
+  if (pos < 0) {
+    if (show_on) show_end("not in this show");
+    return;
+  }
+  const uint32_t anchor = rx_us - p.elapsed_us;
+  const bool fresh = !show_on || p.show_id != show.show_id;
+  if (fresh) {
+    show_anchor_us = anchor;
+    sync_last_flash = 0xFFFFFFFF;
+    Serial.printf("[show] %s id=%u position %d of %u\n", SHOW_NAMES[p.effect],
+                  p.show_id, pos + 1, p.count);
+  } else {
+    // Each resend gives the start again, but late by however long the
+    // packet waited (host send queue, radio, Wi-Fi task) — never early.
+    // So the earliest start seen is the best: take any earlier one at
+    // once, and move later only by SHOW_CREEP_US per packet (40 us/s,
+    // twice the crystals' worst drift). A big jump means a new start.
+    const int32_t d = (int32_t)(anchor - show_anchor_us);
+    if (d > 20000 || d < -20000) {
+      show_anchor_us = anchor;
+    } else if (d < 0) {
+      show_anchor_us = anchor;
+    } else {
+      show_anchor_us += d < SHOW_CREEP_US ? d : SHOW_CREEP_US;
+    }
+  }
+  memcpy(&show, &p, sizeof(show));
+  show_pos = (uint8_t)pos;
+  show_on = true;
+  show_last_rx_ms = millis();
+}
+
 // Apply the game state from a beacon. Runs in the Wi-Fi task.
 static void apply_state(const BeaconPacket *b) {
   current_round = b->round_id;
@@ -523,6 +822,7 @@ static void apply_state(const BeaconPacket *b) {
   switch (b->cmd) {
     case CMD_ARM: {
       game_state = GameState::ARMED;
+      show_on = false;  // the game always wins over a show
       // Individual arming: mac_count == 0 means all.
       armed_for_this_round = (n == 0);
       for (uint8_t i = 0; i < n; i++) {
@@ -540,6 +840,7 @@ static void apply_state(const BeaconPacket *b) {
     }
     case CMD_LOCK:
       game_state = GameState::LOCKED;
+      show_on = false;
       // Winner blinks fast, everyone else goes dark.
       if (n > 0 && mac_equal(b->macs[0], my_mac)) {
         led_pattern = LedPattern::FAST_BLINK;
@@ -598,6 +899,16 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     test_rx_us = micros();
     memcpy(&test_pkt_rx, data, sizeof(TestPacket));
     test_rx = true;
+    return;
+  }
+  if (data[0] == PKT_SHOW && len >= (int)sizeof(ShowPacket)) {
+    // Time first: the show clock is set from this instant. Drop the
+    // packet if loop has not taken the last one yet (another comes
+    // within SHOW_RESEND_MS).
+    if (show_rx) return;
+    show_rx_us = micros();
+    memcpy(&show_pkt_rx, data, sizeof(ShowPacket));
+    show_rx = true;
     return;
   }
 }
@@ -673,10 +984,9 @@ void setup() {
 
 #ifdef BUZZAIR_S3
   rgb_led.begin();
-  rgb_led.setBrightness(80);
+  rgb_led.setBrightness(LED_GAME_BRIGHTNESS);
   rgb_led.show();
 #else
-  pinMode(LED_PIN, OUTPUT);
   led_write(false);
 #endif
   pinMode(BUTTON_PIN, INPUT_PULLUP);
@@ -727,7 +1037,14 @@ void setup() {
 }
 
 void loop() {
-  if (!soak_active) led_update();
+  if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
+    show_end("host silent");
+  }
+  if (show_on && game_state == GameState::IDLE) {
+    show_draw();
+  } else if (!soak_active) {
+    led_update();
+  }
 
   // Held-at-arm release: this must be polled every loop, NOT only
   // when a press interrupt fires. The button interrupt is FALLING
@@ -761,6 +1078,7 @@ void loop() {
   }
 
   handle_test_packet();
+  handle_show_packet();
   run_tests();
   update_host_peer();
   pump_tx();
@@ -787,5 +1105,6 @@ void loop() {
     last_hello_ms = millis();
     send_hello();
   }
+  show_edge_wait();
   delay(1);
 }

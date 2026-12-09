@@ -16,6 +16,7 @@ inline constexpr uint8_t PKT_HELLO = 2;
 inline constexpr uint8_t PKT_BEACON = 4;
 inline constexpr uint8_t PKT_TEST = 5;
 inline constexpr uint8_t PKT_PRESS_FIX = 6;  // fw 0.8.0, see PressFixPacket
+inline constexpr uint8_t PKT_SHOW = 7;       // fw 0.11.0, see ShowPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -182,6 +183,64 @@ struct TestPacket {
   uint32_t spacing_us;  // TIE only
   uint8_t mac_count;
   uint8_t macs[TEST_MAX_MACS][6];
+} __attribute__((packed));
+
+// Host -> Controllers. Broadcast. LED light show (demo / bench), only
+// while the game is IDLE; never touches the press path.
+// Controllers share no clock, so the packet carries the show time
+// instead: elapsed_us = microseconds since the show started, on the
+// host's clock, stamped just before sending. One broadcast frame
+// reaches every controller at the same instant (the tie test relies
+// on the same thing), so each controller sets
+//   show start = its micros() at receive - elapsed_us
+// and draws the effect from (show time, its position). The host
+// resends every SHOW_RESEND_MS, so a controller that missed the start
+// joins within that, and drift between crystals (~20 ppm) is trimmed.
+// Position k = macs[k], in controller-number order; ids[k] is that
+// controller's number (for SHOW_COUNT). A controller not in macs[]
+// keeps its game LED.
+// Stops: SHOW_STOP, any game state other than IDLE in the beacon, or
+// SHOW_TIMEOUT_MS without a show packet (host gone).
+// ripple_pos / ripple_us: the last real press during the show
+// (position, show time); a white pulse spreads out from it.
+// SHOW_SYNC: a white flash every period, and each controller sends a
+// test press (PRESS_FLAG_TEST, test_round = flash number) the moment
+// it lights, so the host can measure how far apart the flashes are.
+// Older controllers ignore the packet type.
+inline constexpr uint8_t SHOW_STOP = 0;
+inline constexpr uint8_t SHOW_RAINBOW = 1;  // all the same color, cycling
+inline constexpr uint8_t SHOW_WAVE = 2;     // rainbow moving along the row
+inline constexpr uint8_t SHOW_CHASE = 3;    // one light with a tail, laps
+inline constexpr uint8_t SHOW_BOUNCE = 4;   // scanner, end to end and back
+inline constexpr uint8_t SHOW_BREATHE = 5;  // all fade in and out together
+inline constexpr uint8_t SHOW_STROBE = 6;   // all flash together
+inline constexpr uint8_t SHOW_SPARKLE = 7;  // random white twinkles
+inline constexpr uint8_t SHOW_FIRE = 8;     // flickering flames
+inline constexpr uint8_t SHOW_POLICE = 9;   // red / blue, alternate halves
+inline constexpr uint8_t SHOW_FILL = 10;    // light up one by one, flash
+inline constexpr uint8_t SHOW_COUNT = 11;   // blink own number (identify)
+inline constexpr uint8_t SHOW_SYNC = 12;    // flash + measured sync
+inline constexpr uint8_t SHOW_EFFECTS = 13;
+inline const char *const SHOW_NAMES[SHOW_EFFECTS] = {
+    "stop",    "rainbow", "wave",   "chase", "bounce", "breathe", "strobe",
+    "sparkle", "fire",    "police", "fill",  "count",  "sync"};
+inline constexpr uint8_t SHOW_MAX_MACS = 20;
+inline constexpr uint8_t SHOW_NO_RIPPLE = 0xFF;
+inline constexpr uint32_t SHOW_RESEND_MS = 250;
+inline constexpr uint32_t SHOW_TIMEOUT_MS = 2000;
+struct ShowPacket {
+  uint8_t type;         // PKT_SHOW
+  uint8_t effect;       // SHOW_*
+  uint16_t show_id;     // new for every effect started
+  uint32_t elapsed_us;  // show time when sent (host clock)
+  uint16_t period_ms;   // one cycle of the effect; 0 = its default
+  uint8_t rgb[3];       // 0,0,0 = the effect's own colors
+  uint8_t brightness;   // S3 WS2812, 1-255 (the game uses 80)
+  uint8_t ripple_pos;   // SHOW_NO_RIPPLE = none
+  uint32_t ripple_us;   // show time of that press
+  uint8_t count;        // positions in use
+  uint8_t ids[SHOW_MAX_MACS];
+  uint8_t macs[SHOW_MAX_MACS][6];
 } __attribute__((packed));
 
 inline void mac_to_str(const uint8_t mac[6], char *out, size_t out_len) {

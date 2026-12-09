@@ -2,7 +2,7 @@
 
 What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured. Current as of
-fw 0.10.0; the latest measurements are in `integrity-tests.md`.
+fw 0.11.0; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
