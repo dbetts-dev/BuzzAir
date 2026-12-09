@@ -7,7 +7,8 @@ Sends one JSON line, prints every line BuzzAirHost sends back until
   python tools/buzzair_cli.py COM18 status
   python tools/buzzair_cli.py COM18 labels
   python tools/buzzair_cli.py COM18 survey          # Wi-Fi per channel
-  python tools/buzzair_cli.py COM18 channel 11      # move BuzzAir to ch 11
+  python tools/buzzair_cli.py COM18 channel 11      # fix BuzzAir on ch 11
+  python tools/buzzair_cli.py COM18 channel auto    # scan now and at boot
   python tools/buzzair_cli.py COM18 soak --count 500 --interval-ms 40
   python tools/buzzair_cli.py COM18 tie --rounds 100 --spacing-us 1000
   python tools/buzzair_cli.py COM18 show demo        # LED light show
@@ -69,7 +70,8 @@ def main():
     elif a.cmd == "survey":
         msg, wait = {"buzzair": "survey"}, 10
     elif a.cmd == "channel":
-        msg, wait = {"buzzair": "set_channel", "channel": int(a.json)}, 2
+        ch = a.json if a.json == "auto" else int(a.json)
+        msg, wait = {"buzzair": "set_channel", "channel": ch}, 8
     elif a.cmd == "show":
         effect = a.json or "demo"
         msg = {"buzzair": "show", "effect": effect}
@@ -109,7 +111,7 @@ def main():
                 print(line)
                 continue
             print(json.dumps(obj, indent=None if "controllerId" in obj else 1))
-            if obj.get("buzzair") in ("test_result", "survey", "error") and a.cmd in ("soak", "tie", "stop", "survey"):
+            if obj.get("buzzair") in ("test_result", "survey", "channel", "error") and a.cmd in ("soak", "tie", "stop", "survey", "channel"):
                 break
             if obj.get("buzzair") in ("show_done", "error") and a.cmd == "show":
                 break

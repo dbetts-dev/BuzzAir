@@ -14,7 +14,7 @@ in direction but not scheduled. What is already done: `history.md`.
 3. **Range at show distance**, in the housings and in a crowded room,
    at the 12 Mbps press rate (faster rates trade range for airtime).
    Run `soak` and `order` from `integrity-tests.md`.
-4. **Venue setup at a real venue** (survey → `set_channel` → `status`
+4. **Venue setup at a real venue** (boot scan or survey → `status`
    `ready`, `operations.md` phase 2).
 5. **Battery and button (R1 phase B0):** make GPIO4 the game button,
    trace the S3 power path and the `BAT` pad, implement
@@ -30,7 +30,8 @@ Smaller items:
   host's beacon and broadcasts, worst on channel 11
   (`integrity-tests.md`). Other `90:DA:72…` S3s lost broadcast HELLOs
   before 0.7.1 too; worth checking each new board's beacon loss on
-  channels 1, 6 and 11 before it joins the fleet.
+  channels 1, 6 and 11 before it joins the fleet. (C3 board #26 cannot
+  hear channel 11 at all, Dec 9 — moot, the C3s are being retired.)
 - The late-press correction leans on the controller's usual ack time;
   one case in 28 would have been over-corrected by ~4 ms. Watch
   `fixes` and the order test at the venue.

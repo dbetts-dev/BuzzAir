@@ -53,7 +53,10 @@
 //                               12, 18, 24, 36, 48, 54), stored in NVS,
 //                               sent in the beacon; 0.7.0+ controllers
 //                               use it (older ones stay at 1 Mbps)
-//   {"buzzair":"set_channel","channel":11}   stored in NVS; controllers
+//   {"buzzair":"set_channel","channel":11}   fixed channel, stored in
+//                               NVS; "channel":"auto" = scan now and at
+//                               every boot, move only to a clearly
+//                               quieter channel (default); controllers
 //                               find the new channel within a few seconds
 //   {"buzzair":"test","mode":"soak","count":500,"interval_ms":40}
 //   {"buzzair":"test","mode":"tie","rounds":100,"spacing_us":1000}
@@ -101,6 +104,8 @@ static Preferences prefs;
 static uint8_t press_rate = PRESS_RATE_DEFAULT_MBPS;
 // ESP-NOW channel in use (NVS "channel", default ESPNOW_CHANNEL).
 static uint8_t channel = ESPNOW_CHANNEL;
+// Scan at boot and move to a clearly quieter channel (see boot_channel).
+static bool channel_auto = true;
 
 static bool mac_is_zero(const uint8_t mac[6]) {
   for (int i = 0; i < 6; i++) if (mac[i]) return false;
@@ -1217,12 +1222,16 @@ static float rate_code_mbps(uint8_t code) {
   return 0;
 }
 
+static void add_boot_scan(JsonDocument &doc);
+
 static void send_status() {
   JsonDocument doc;
   doc["buzzair"] = "status";
   doc["fw"] = BUZZAIR_FW_VERSION;
   doc["uptime_s"] = millis() / 1000;
   doc["channel"] = channel;
+  doc["channel_auto"] = channel_auto;
+  add_boot_scan(doc);
   doc["press_rate"] = press_rate;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
@@ -1302,6 +1311,7 @@ static void send_beacon() {
   beacon.round_id = led_round;
   beacon.flags = BEACON_FLAG_FORWARD_ALL;
   beacon.press_rate = press_rate;
+  beacon.host_us = micros();  // stamp last: controllers' blink clock
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
                sizeof(beacon));
   last_beacon_ms = millis();
@@ -1375,44 +1385,118 @@ static int label_from_id(const char *id) {
 }
 
 // --- Channel survey / selection ----------------------------------------
-// Scan for Wi-Fi access points (the radio leaves the ESP-NOW channel for
-// ~3 s — setup only, never during a game), report them per channel and
-// recommend the quietest of 1 / 6 / 11. Interference score per channel:
-// signal power of every AP within 4 channels, weighted by overlap.
+// Scan for Wi-Fi access points (the radio leaves the ESP-NOW channel
+// while it scans — setup and boot only, never during a game), score
+// each channel and recommend the quietest of 1 / 6 / 11. Interference
+// score per channel: signal power of every AP within 4 channels,
+// weighted by overlap. It counts networks, not how busy they are, so
+// a walk test and a short soak are still the real check.
+//
+// Channel mode (NVS "ch_auto", default auto, fw 0.12.0):
+// - auto: at every boot, before going on air, scan and move to a
+//   clearly quieter channel (SWITCH_MARGIN_DB). The margin keeps a
+//   host that reboots mid-show on the same channel unless the venue
+//   really changed, so controllers rarely have to search.
+// - fixed: set_channel N; no scan at boot.
+static double ch_score[14];  // mW, from the last scan
+// Below -90 dBm counts as quiet, so two near-empty channels never
+// look 6 dB apart.
+static constexpr double SCORE_FLOOR_MW = 1e-9;
+static constexpr double SWITCH_MARGIN_DB = 6;  // 4x less interference
+// Boot scan: 13 channels x 100 ms, ~1.5 s off air. Controllers only
+// start searching after BEACON_LOST_MS (3 s) without beacons.
+static constexpr uint32_t BOOT_SCAN_MS_PER_CHAN = 100;
+// The boot scan's result, also in status (the "ready" line is often
+// sent before anyone has the port open).
+static bool boot_scanned = false;
+static uint8_t boot_was = 0, boot_chose = 0;
+static int boot_dbm[3];  // channels 1, 6, 11
+
+static int score_dbm(uint8_t c) {
+  // In dBm for reading; -100 = nothing heard.
+  return ch_score[c] > 0 ? (int)lround(10 * log10(ch_score[c])) : -100;
+}
+
+// Scan and score; list each AP in aps if given. Returns the quietest
+// of 1 / 6 / 11.
+static uint8_t scan_channels(JsonArray *aps, uint32_t ms_per_chan) {
+  memset(ch_score, 0, sizeof(ch_score));
+  int n = WiFi.scanNetworks(false, true, false, ms_per_chan);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);  // back on air
+  for (int i = 0; i < n; i++) {
+    int ch = WiFi.channel(i);
+    int rssi = WiFi.RSSI(i);
+    if (aps) {
+      JsonObject o = aps->add<JsonObject>();
+      o["ssid"] = WiFi.SSID(i);
+      o["ch"] = ch;
+      o["rssi"] = rssi;
+    }
+    for (int c = 1; c <= 13; c++) {
+      int d = abs(c - ch);
+      if (d <= 4) ch_score[c] += pow(10.0, rssi / 10.0) * (5 - d) / 5.0;
+    }
+  }
+  WiFi.scanDelete();
+  uint8_t best = 1;
+  for (uint8_t c : {1, 6, 11}) {
+    if (ch_score[c] < ch_score[best]) best = c;
+  }
+  return best;
+}
+
+static void add_scores(JsonDocument &doc) {
+  JsonObject sc = doc["score_dbm"].to<JsonObject>();
+  for (uint8_t c : {1, 6, 11}) sc[String(c)] = score_dbm(c);
+}
+
+static void add_boot_scan(JsonDocument &doc) {
+  if (!boot_scanned) return;
+  JsonObject b = doc["boot_scan"].to<JsonObject>();
+  b["channel_was"] = boot_was;
+  b["channel"] = boot_chose;
+  JsonObject sc = b["score_dbm"].to<JsonObject>();
+  sc["1"] = boot_dbm[0];
+  sc["6"] = boot_dbm[1];
+  sc["11"] = boot_dbm[2];
+}
+
 static void survey_channels() {
   JsonDocument start;
   start["buzzair"] = "survey_started";
   send_line(start);
-  int n = WiFi.scanNetworks(false, true);
-  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);  // back on air
-
-  double score[14] = {0};
   JsonDocument doc;
   doc["buzzair"] = "survey";
   doc["channel"] = channel;
   JsonArray aps = doc["aps"].to<JsonArray>();
-  for (int i = 0; i < n; i++) {
-    int ch = WiFi.channel(i);
-    int rssi = WiFi.RSSI(i);
-    JsonObject o = aps.add<JsonObject>();
-    o["ssid"] = WiFi.SSID(i);
-    o["ch"] = ch;
-    o["rssi"] = rssi;
-    for (int c = 1; c <= 13; c++) {
-      int d = abs(c - ch);
-      if (d <= 4) score[c] += pow(10.0, rssi / 10.0) * (5 - d) / 5.0;
-    }
-  }
-  WiFi.scanDelete();
-  JsonObject sc = doc["score_dbm"].to<JsonObject>();
-  uint8_t best = 1;
-  for (uint8_t c : {1, 6, 11}) {
-    // In dBm for reading; -100 = nothing heard.
-    sc[String(c)] = score[c] > 0 ? (int)(10 * log10(score[c])) : -100;
-    if (score[c] < score[best]) best = c;
-  }
-  doc["recommend"] = best;
+  doc["recommend"] = scan_channels(&aps, 300);
+  add_scores(doc);
   send_line(doc);
+}
+
+static void use_channel(uint8_t ch) {
+  channel = ch;
+  prefs.putUChar("channel", ch);
+  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+}
+
+// Boot, auto mode: scan before the first beacon; move only if another
+// channel is at least SWITCH_MARGIN_DB quieter. Reported in "ready".
+static void boot_channel(JsonDocument &ready) {
+  ready["channel_auto"] = channel_auto;
+  if (!channel_auto) return;
+  const uint8_t was = channel;
+  const uint8_t best = scan_channels(nullptr, BOOT_SCAN_MS_PER_CHAN);
+  const double cur = max(ch_score[was], SCORE_FLOOR_MW);
+  const double alt = max(ch_score[best], SCORE_FLOOR_MW);
+  if (best != was && 10 * log10(cur / alt) >= SWITCH_MARGIN_DB) use_channel(best);
+  boot_scanned = true;
+  boot_was = was;
+  boot_chose = channel;
+  boot_dbm[0] = score_dbm(1);
+  boot_dbm[1] = score_dbm(6);
+  boot_dbm[2] = score_dbm(11);
+  add_boot_scan(ready);
 }
 
 static void set_rate(uint8_t mbps) {
@@ -1425,15 +1509,45 @@ static void set_rate(uint8_t mbps) {
   send_line(doc);
 }
 
-static void set_channel(uint8_t ch) {
-  show_stop("channel");
-  channel = ch;
-  prefs.putUChar("channel", ch);
-  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+static void set_channel_auto(bool on) {
+  channel_auto = on;
+  prefs.putBool("ch_auto", on);
+}
+
+static void reply_channel() {
   JsonDocument doc;
   doc["buzzair"] = "channel";
   doc["channel"] = channel;
+  doc["channel_auto"] = channel_auto;
   send_line(doc);
+}
+
+// {"buzzair":"set_channel","channel":11}      fixed on 11 (no boot scan)
+// {"buzzair":"set_channel","channel":"auto"}  auto: scan now, move to the
+//                                             quietest of 1 / 6 / 11
+// "keep_mode":true with a number: move, keep auto / fixed as it was
+// (the integrity suite's channel test).
+static void set_channel_cmd(JsonDocument &in) {
+  show_stop("channel");
+  if (in["channel"].is<const char *>() && strcmp(in["channel"], "auto") == 0) {
+    set_channel_auto(true);
+    use_channel(scan_channels(nullptr, 300));
+    JsonDocument doc;
+    doc["buzzair"] = "channel";
+    doc["channel"] = channel;
+    doc["channel_auto"] = true;
+    add_scores(doc);
+    send_line(doc);
+    return;
+  }
+  int ch = in["channel"] | 0;
+  if (ch < 1 || ch > 13) {
+    test_error("set_channel needs channel 1..13 or \"auto\"");
+    return;
+  }
+  if (!(in["keep_mode"] | false)) set_channel_auto(false);
+  use_channel((uint8_t)ch);
+  reply_channel();
 }
 
 static void handle_buzzair_cmd(JsonDocument &in) {
@@ -1518,12 +1632,8 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     show_stop("survey");
     survey_channels();
   } else if (strcmp(cmd, "set_channel") == 0) {
-    int ch = in["channel"] | 0;
-    if (ch < 1 || ch > 13) {
-      test_error("set_channel needs channel 1..13");
-      return;
-    }
-    set_channel((uint8_t)ch);
+    if (test_mode != TEST_STOP) test_stop(false);
+    set_channel_cmd(in);
   } else if (strcmp(cmd, "set_rate") == 0) {
     int mbps = in["mbps"] | -1;
     wifi_phy_mode_t m;
@@ -1608,6 +1718,7 @@ void setup() {
   memset(labels, 0, sizeof(labels));
   prefs.getBytes("labels", labels, sizeof(labels));
   channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
+  channel_auto = prefs.getBool("ch_auto", true);
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
@@ -1629,6 +1740,7 @@ void setup() {
   doc["buzzair"] = "ready";
   doc["role"] = "BuzzAirHost";
   doc["fw"] = BUZZAIR_FW_VERSION;
+  boot_channel(doc);  // auto mode: scan, maybe move, before going on air
   doc["channel"] = channel;
   doc["window_ms"] = FAIRNESS_WINDOW_MS;
   if (esp_now_init() != ESP_OK) {

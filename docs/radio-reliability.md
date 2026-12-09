@@ -2,7 +2,7 @@
 
 What BuzzAir does so no press is silently lost, how to measure it
 without pressing buttons, and what the bench measured. Current as of
-fw 0.11.0; the latest measurements are in `integrity-tests.md`.
+fw 0.12.0; the latest measurements are in `integrity-tests.md`.
 
 ## How a press is delivered
 
@@ -119,17 +119,28 @@ the 15 ms window can rank a press behind a later one.
 | worst | 77 ms | 2.3 ms | 4.1 ms |
 | sends acked slower than 5 ms | ~8 % | 0.4 % | 0.5 % |
 
-So at every venue: **survey, then pick the quietest channel.**
+So at every venue: **the quietest channel.** Since fw 0.12.0
+BuzzAirHost picks it itself at every boot (auto mode): it scans before
+its first beacon and moves to the quietest of 1 / 6 / 11 only if that
+is at least 6 dB quieter than the stored channel, so a mid-show reboot
+almost always comes back on the same channel. By hand:
 
 ```
 python tools/buzzair_cli.py COM18 survey       # APs per channel + recommendation
-python tools/buzzair_cli.py COM18 channel 1    # stored on BuzzAirHost (NVS)
+python tools/buzzair_cli.py COM18 channel 1    # fixed on 1 (NVS), no boot scan
+python tools/buzzair_cli.py COM18 channel auto # scan now, then at every boot
 ```
 
-The survey takes the radio off-air ~3 s — setup only. Controllers
-follow a channel change on their own: they re-scan after 3 s without
-a beacon (scan listens > one beacon interval per channel; it used to
-listen 300 ms and could miss a 500 ms beacon).
+The survey takes the radio off-air ~3 s, the boot scan ~1.5 s.
+Controllers follow a channel change on their own: they re-scan after
+3 s without a beacon (scan listens > one beacon interval per channel;
+it used to listen 300 ms and could miss a 500 ms beacon). If a scan
+hears nothing they stay on the channel they were on (fw 0.12.0;
+before, they went to 6), where a rebooting host most likely returns.
+
+The beacon also carries BuzzAirHost's clock (`host_us`, fw 0.12.0):
+controllers run their blink patterns on it, so blinks are in step on
+every controller.
 
 Wi-Fi modem sleep is off on both roles (Arduino turns it on by default
 on C3/S3). It did not explain the delays, but a dozing radio delays
