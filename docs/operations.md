@@ -23,6 +23,19 @@ and reflash. Brian's game maps numbers to players in roster order, so
   so the new S3s take `"11"`–`"20"`. Plug them in one at a time, in
   their physical row, so the numbers follow the row.
 
+### BuzzAir Console (laptop)
+
+`py tools/buzzair_console.py COM18` opens a live web page on
+http://localhost:8765 (this laptop only): Monitor (fleet tiles,
+fairness windows, live lines), Setup (channel, survey, rate, numbers,
+**number by pressing**: press each button in row order and each takes
+the next number), Controller detail, Tests (soak, tie), LED shows and a
+raw Console. Every control sends a `buzzair` line from
+`buzzair-host.md`. It holds the port, so stop it before running the
+CLI or the integrity suite. Housing tags (#30…) per MAC are kept in
+`tools/console_tags.json`; BuzzAirHost only knows MACs and numbers.
+Bench and setup only: on show day Brian's Pi owns the port.
+
 ### Bench boards (Dec 7, 2026)
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
@@ -38,10 +51,10 @@ and reflash. Brian's game maps numbers to players in roster order, so
 | 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.12.0 | `"8"` | COM20 |
 | 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.12.0 | `"9"` | COM23 |
 | 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.12.0 | `"10"` | COM22 |
-| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.12.0 | `"11"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.12.0 | `"12"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.12.0 | `"13"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.12.0 | `"14"` | COM13 |
+| 23 (C3 HW-466AB) | `30:ED:A0:5B:6B:78` | `controller` 0.12.0 | `"11"` | COM12 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.12.0 | `"12"` | COM13 |
+| 25 | `48:F6:EE:16:9F:4C` | `controller` 0.12.0 | `"13"` | COM14 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.12.0 | `"14"` | COM15 |
 
 BuzzAirHost is on **channel 1** (the home router is on 6) at press
 rate **12 Mbps**, in auto channel mode (its boot scan keeps 1: 1 and
