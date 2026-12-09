@@ -48,7 +48,7 @@ them.
 
 ## Status (Dec 9, 2026)
 
-- Firmware **0.11.0** on BuzzAirHost and all 14 bench controllers
+- Firmware **0.12.0** on BuzzAirHost and all 14 bench controllers
   (10 S3 SuperMinis, 4 C3 SuperMinis).
 - Integrity suite **11 / 11** with 14 controllers: 0 presses lost in
   42 000, every press reaches the Pi exactly once, and the first press
@@ -59,6 +59,9 @@ them.
   demo run in step on all controllers; measured flashes 1–1.5 ms
   apart (median). See [operations](docs/operations.md) and
   [BuzzAirHost commands](docs/buzzair-host.md).
+- **Channel picked at every boot** (0.12.0): BuzzAirHost scans and
+  moves only for a clear gain; or fix one by hand. **Blinks in step**
+  on every controller, from the host's clock.
 - **S3s only for production controllers** (Dec 9); 10 more on order.
   The 4 C3s stay as bench boards.
 - **Not yet done:** a test on a real Pi with Brian's server, range at

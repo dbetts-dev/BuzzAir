@@ -86,10 +86,11 @@ numbers would be lower.
 
 ## Results
 
-**Latest: fw 0.11.0, Dec 9, 14 controllers** — 10 / 11 on the full
-run (channel move slow, 0 lost), channel passed on a rerun; see
-"Dec 9: 0.11.0" below and
-[`test-reports/2026-12-09-integrity.md`](test-reports/2026-12-09-integrity.md).
+**Latest: fw 0.12.0, Dec 9, 14 controllers** — 10 / 11: everything
+but the channel move, which C3 board #26 (controller `"13"`) slows
+because it cannot hear channel 11; every S3 followed in ≤ 8 s. See
+"Dec 9: 0.12.0" below and
+[`test-reports/2026-12-09-integrity-1011.md`](test-reports/2026-12-09-integrity-1011.md).
 The runs are listed oldest first.
 
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
@@ -377,10 +378,27 @@ lockout, state, clock and stability pass; the first press was reported
 first in 200 / 200 rounds at 5, 2, 1 **and 0.5 ms**, 171 / 200 at
 0.25 ms. **Channel failed on time only:** every controller was back on
 channel 11 after 38.8 s (limit 20 s, usually ~8 s), 0 lost of 2800
-there. The suite does not say which controller was slow; controller
-`"7"` (board 36, weak receiver) is the likely one — its USB port had
-also dropped off the laptop. The channel test alone passed straight
-after (7.9 s, 0 lost).
+there. The suite does not say which controller was slow; the 0.12.0
+runs below found it: C3 board #26 (controller `"13"`). The channel
+test alone passed straight after (7.9 s, 0 lost).
+
+### Dec 9: 0.12.0 — channel picked at boot, blinks in step
+
+Report: [`2026-12-09-integrity-1011.md`](test-reports/2026-12-09-integrity-1011.md).
+**10 / 11:** soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000,
+lockout, order, state, clock and stability pass. **Channel failed:**
+back on 11 after 31.5 s, 200 of 2800 lost there. Timing each
+controller through a move (laptop polling `status`): all 10 S3s and
+3 C3s followed in ≤ 8 s (HELLO every 5 s bounds this); **C3 board
+#26 (controller `"13"`) did not hear BuzzAirHost on channel 11 at
+all** — its log shows scan after scan finding nothing; it got there
+after 32.5 s on a later try. On channel 1 it is fine. Board fault, not
+firmware; the C3s are being retired (S3-only production, Dec 9). The
+lost 200 are its soak presses.
+
+The boot scan, on the bench: channels 1 and 11 at about −82 dBm, 6 at
+−42 dBm (the home router); BuzzAirHost kept 1. All 14 controllers were
+`alive` again 12 s after the host rebooted (scan included).
 
 ## What this does not prove (yet)
 

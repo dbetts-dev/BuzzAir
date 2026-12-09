@@ -122,6 +122,12 @@ Superseded by the decision above; kept for the reasoning.
   Update Dec 7: done — 12 Mbps presses (0.7.1) and the late-press
   correction (0.8.0) give the first press right in 200 / 200 rounds at
   1–5 ms and 198 / 199 at 0.5 ms (`integrity-tests.md`).
+- Dec 9 (Dave): BuzzAirHost scans and picks the channel at **every
+  boot** (fw 0.12.0, auto mode, default), so no laptop step is needed
+  at the venue. Guard: it moves only to a channel ≥ 6 dB quieter, so
+  a mid-show reboot (USB glitch, Pi restart) almost always comes back
+  on the same channel and costs ~1.5 s of scan, not a fleet-wide
+  search. A fixed channel (`set_channel N`) turns the scan off.
 
 ## LED shows: idle only, show time from the host (Dec 9, 2026)
 

@@ -52,7 +52,7 @@ Behavior:
 Lines with an `"buzzair"` key, both ways. Brian's parser ignores JSON
 that has neither `controllerId` nor `event`, so these are harmless on
 the Pi. `tools/buzzair_cli.py` sends the common ones:
-`python tools/buzzair_cli.py PORT status|labels|survey|channel N|soak|tie|stop|show EFFECT|listen`,
+`python tools/buzzair_cli.py PORT status|labels|survey|channel N|channel auto|soak|tie|stop|show EFFECT|listen`,
 or any line with `raw '<json>'`.
 
 ### Numbers (labels)
@@ -74,7 +74,8 @@ dropped: `{"buzzair":"dropped","mac":…,"reason":"no_free_label"}`.
 
 | Top level | Meaning |
 | --- | --- |
-| `fw`, `uptime_s`, `channel`, `press_rate`, `round` | BuzzAirHost's own state |
+| `fw`, `uptime_s`, `channel`, `channel_auto`, `press_rate`, `round` | BuzzAirHost's own state |
+| `boot_scan` | auto mode (fw 0.12.0+): the boot scan — `channel_was`, the `channel` it chose, `score_dbm` for 1 / 6 / 11 |
 | `ready` | every numbered controller is alive (and there is at least one) |
 | `rx_drops`, `hello_drops` | presses / HELLOs lost to a full receive queue |
 | `serial_short` | lines cut short on USB — lost to the Pi |
@@ -97,7 +98,7 @@ Unprompted lines:
 
 | Line | When |
 | --- | --- |
-| `{"buzzair":"ready","role":"BuzzAirHost","fw":…,"channel":…,"window_ms":15}` | boot |
+| `{"buzzair":"ready","role":"BuzzAirHost","fw":…,"channel_auto":true,"boot_scan":{…},"channel":…,"window_ms":15}` | boot (often before anyone has the port open — `status` repeats `boot_scan`) |
 | `{"buzzair":"health","id":"3","state":"stale"}` | a controller changes health |
 | `{"buzzair":"window","presses":[{"id","delta_us","age_us","lat_us"},…]}` | after each fairness window: every press, its gap from the first, and press → line latency |
 | `{"buzzair":"dropped","id":"1","reason":"failed"}` | a press from a locked-out controller |
@@ -108,7 +109,18 @@ Unprompted lines:
 | Send | Reply |
 | --- | --- |
 | `{"buzzair":"survey"}` | `survey_started`, then `{"buzzair":"survey","channel":…,…,"recommend":N}` with each AP's `ssid`, `ch`, `rssi`; the radio is off-air ~3 s |
-| `{"buzzair":"set_channel","channel":11}` | `{"buzzair":"channel","channel":11}`; stored in NVS, controllers follow within seconds |
+| `{"buzzair":"set_channel","channel":11}` | `{"buzzair":"channel","channel":11,"channel_auto":false}`; **fixed** on 11 (no scan at boot), stored in NVS; controllers follow within seconds |
+| `{"buzzair":"set_channel","channel":"auto"}` | scans now (~3 s off air) and moves to the quietest of 1 / 6 / 11; **auto** from then on (the default): every boot scans again |
+| `{"buzzair":"set_channel","channel":11,"keep_mode":true}` | moves without changing auto / fixed (the integrity suite) |
+
+**Auto mode** (fw 0.12.0+, the default): at every boot, before its
+first beacon, BuzzAirHost scans (~1.5 s) and moves only if another of
+1 / 6 / 11 is at least **6 dB quieter** (4× less interference) than
+the stored channel. The margin keeps a host that reboots mid-show on
+the same channel unless the venue really changed, so the controllers
+need not search. The scan counts nearby networks and their signal, not
+how busy they are: the walk test and a short soak are still the real
+check. Use a fixed channel when the venue gives you one.
 | `{"buzzair":"set_rate","mbps":12}` | `{"buzzair":"rate","press_rate":12}`; press PHY rate 1, 2, 11, 6, 9, 12, 18, 24, 36, 48 or 54; stored in NVS, sent in the beacon |
 
 ### Test mode (bench only, never on show day)

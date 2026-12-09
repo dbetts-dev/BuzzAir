@@ -27,36 +27,39 @@ and reflash. Brian's game maps numbers to players in roster order, so
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.11.0 | BuzzAirHost | COM18 |
-| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.11.0 | `"1"` | COM17 |
-| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.11.0 | `"2"` | COM19 |
-| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.11.0 | `"3"` | COM27 |
-| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.11.0 | `"4"` | COM26 |
-| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.11.0 | `"5"` | COM25 |
-| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.11.0 | `"6"` | COM24 |
-| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.11.0 | `"7"` — weak receiver, replace before a show | COM21 |
-| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.11.0 | `"8"` | COM20 |
-| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.11.0 | `"9"` | COM23 |
-| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.11.0 | `"10"` | COM22 |
-| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.11.0 | `"11"` | COM14 |
-| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.11.0 | `"12"` | COM12 |
-| 26 | `48:F6:EE:16:98:9C` | `controller` 0.11.0 | `"13"` | COM15 |
-| 24 | `48:F6:EE:16:A0:88` | `controller` 0.11.0 | `"14"` | COM13 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.12.0 | BuzzAirHost | COM18 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.12.0 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.12.0 | `"2"` | COM19 |
+| 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.12.0 | `"3"` | COM27 |
+| 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.12.0 | `"4"` | COM26 |
+| 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.12.0 | `"5"` | COM25 |
+| 35 | `90:DA:72:73:4C:9C` | `controller_s3` 0.12.0 | `"6"` | COM24 |
+| 36 | `90:DA:72:74:0D:30` | `controller_s3` 0.12.0 | `"7"` — weak receiver, replace before a show | COM21 |
+| 37 | `D4:05:92:49:8D:68` | `controller_s3` 0.12.0 | `"8"` | COM20 |
+| 38 | `90:DA:72:74:13:F0` | `controller_s3` 0.12.0 | `"9"` | COM23 |
+| 39 | `90:DA:72:73:A1:20` | `controller_s3` 0.12.0 | `"10"` | COM22 |
+| 25 (C3 HW-466AB) | `48:F6:EE:16:9F:4C` | `controller` 0.12.0 | `"11"` | COM14 |
+| 23 | `30:ED:A0:5B:6B:78` | `controller` 0.12.0 | `"12"` | COM12 |
+| 26 | `48:F6:EE:16:98:9C` | `controller` 0.12.0 | `"13"` | COM15 |
+| 24 | `48:F6:EE:16:A0:88` | `controller` 0.12.0 | `"14"` | COM13 |
 
 BuzzAirHost is on **channel 1** (the home router is on 6) at press
-rate **12 Mbps**. Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
+rate **12 Mbps**, in auto channel mode (its boot scan keeps 1: 1 and
+11 read about −82 dBm, 6 about −42). Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
 Windows keeps each board's COM number (keyed by its MAC) whichever
 USB port or hub it is on.
 
 ### Moving BuzzAirHost to another board
 
-A new host board starts with empty NVS: channel 6, rate 12, and
-numbers handed out in the order it hears controllers. Re-apply:
+A new host board starts with empty NVS: auto channel (it scans at
+its first boot), rate 12, and numbers handed out in the order it hears
+controllers. Re-apply:
 
 1. `{"buzzair":"clear_labels"}`, then one `set_label` per MAC from the
    table above.
 2. `set_rate` if not 12.
-3. `set_channel` last, on its own line, after the others have settled.
+3. `set_channel` last, on its own line, after the others have
+   settled — only if you want a fixed channel.
 
 ## Phase 1 — Charge (before the show)
 
@@ -77,8 +80,12 @@ numbers handed out in the order it hears controllers. Re-apply:
    `PICO_PORT` = BuzzAirHost's port, e.g. `/dev/ttyACM0`).
    BuzzAirHost prints `{"buzzair":"ready",…}` at boot; Brian's server
    ignores it.
-2. Pick a quiet channel: `survey` lists the venue's Wi-Fi per channel
-   and recommends 1, 6 or 11; `set_channel` stores it. A busy channel
+2. Channel: BuzzAirHost picks one itself at every boot (auto mode,
+   the default) — the quietest of 1, 6 and 11, moving only for a
+   clear gain. Check its choice in `status` (`channel`, `boot_scan`).
+   To choose by hand: `survey` lists the venue's Wi-Fi per channel,
+   `channel N` fixes it (no more boot scans), `channel auto` goes
+   back to auto. A busy channel
    delays presses inside the radio, which hurts fairness
    (`radio-reliability.md`).
 3. Power the controllers. They find BuzzAirHost's channel from its
@@ -119,8 +126,11 @@ Controller LEDs:
 | Someone else won | off | off |
 | Idle, LED show running (laptop, not in a game) | the show's effect | its brightness |
 
-The colors are placeholders until Brian's game sends its own (see
-`roadmap.md`, R2). Any game state other than idle ends a show at
+Blinks are in step on every controller, whenever each was powered on
+(fw 0.12.0): they run on BuzzAirHost's clock, sent in every beacon. A
+controller that cannot hear the host blinks on its own clock, so one
+out of step with the rest has lost the host. The colors are
+placeholders until Brian's game sends its own (see `roadmap.md`, R2). Any game state other than idle ends a show at
 once, so a show can never hide who is armed or who won.
 
 ## Failure modes

@@ -62,8 +62,10 @@ static uint32_t hello_seq = 0;
 static bool button_was_down_at_arm = false;
 static uint8_t my_mac[6] = {0};
 static LedPattern led_pattern = LedPattern::SLOW_BLINK;
-static uint32_t led_last_toggle_ms = 0;
 static bool led_on = false;
+// Pattern last drawn; NO_PATTERN forces a redraw.
+static constexpr uint8_t NO_PATTERN = 0xFF;
+static uint8_t led_drawn = NO_PATTERN;
 // ESP-NOW channel actually in use. Default 6; at boot the controller
 // scans for the host's beacon and follows the channel it is on, so
 // no manual channel config is needed.
@@ -205,30 +207,41 @@ static void led_level(uint8_t level) { analogWrite(LED_PIN, 255 - level); }
 static void led_write(bool on) { led_level(on ? 255 : 0); }
 #endif
 
-static void led_update() {
-  uint32_t now = millis();
-  switch (led_pattern) {
-    case LedPattern::OFF:
-      led_write(false);
-      break;
-    case LedPattern::SOLID:
-      led_write(true);
-      break;
-    case LedPattern::SLOW_BLINK:
-      if (now - led_last_toggle_ms >= 500) {
-        led_last_toggle_ms = now;
-        led_on = !led_on;
-        led_write(led_on);
-      }
-      break;
-    case LedPattern::FAST_BLINK:
-      if (now - led_last_toggle_ms >= 100) {
-        led_last_toggle_ms = now;
-        led_on = !led_on;
-        led_write(led_on);
-      }
-      break;
+// Blink patterns run on BuzzAirHost's clock (beacon host_us, fw
+// 0.12.0), so every controller blinks in step, whenever each was
+// powered on. host_offset_us = this board's micros() - the host's,
+// set in the receive callback (see on_espnow_recv). Without a host
+// clock (no beacon for BEACON_LOST_MS, or a host before 0.12.0) the
+// board blinks on its own clock. The host's micros() wraps every
+// ~71 min: every controller then jumps phase at the same moment.
+static volatile bool host_clock_ok = false;
+static volatile uint32_t host_offset_us = 0;
+// Each beacon gives the offset again, late by however long it waited
+// in the radio — never early. Keep the earliest; move later by at most
+// this per beacon (2 / s = 50 us/s, above the crystals' ~40 ppm).
+static constexpr int32_t HOST_CLOCK_CREEP_US = 25;
+
+static uint32_t blink_ms() {
+  if (host_clock_ok && millis() - last_beacon_ms < BEACON_LOST_MS) {
+    return (micros() - host_offset_us) / 1000;
   }
+  return millis();
+}
+
+static void led_update() {
+  const uint32_t t = blink_ms();
+  bool on = false;
+  switch (led_pattern) {
+    case LedPattern::OFF: on = false; break;
+    case LedPattern::SOLID: on = true; break;
+    case LedPattern::SLOW_BLINK: on = (t % 1000) < 500; break;
+    case LedPattern::FAST_BLINK: on = (t % 200) < 100; break;
+  }
+  // Write only on a change (the S3's WS2812 needs a ~100 us transfer).
+  if (on == led_on && (uint8_t)led_pattern == led_drawn) return;
+  led_on = on;
+  led_drawn = (uint8_t)led_pattern;
+  led_write(on);
 }
 
 // Battery — STUB on both boards, returns BATTERY_MV_NOT_PRESENT (-1).
@@ -691,8 +704,7 @@ static Rgb show_color(uint32_t t_ms) {
 static void show_end(const char *why) {
   show_on = false;
   show_last_rgb = 0xFFFFFFFF;
-  led_last_toggle_ms = 0;  // game LED pattern redraws at once
-  led_on = false;
+  led_drawn = NO_PATTERN;  // game LED pattern redraws at once
   Serial.printf("[show] end (%s)\n", why);
 }
 
@@ -865,11 +877,23 @@ static void apply_state(const BeaconPacket *b) {
 // packets. Runs in the Wi-Fi task, not the ISR.
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
+  const uint32_t rx_us = micros();  // first: the blink clock is set from it
   if (len < 1) return;
   if (data[0] == PKT_BEACON && len >= BEACON_V3_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
     // v3 beacon (host < 0.7.0): no press_rate field, stay at 1 Mbps.
-    beacon_press_rate = len >= (int)sizeof(BeaconPacket) ? b->press_rate : 1;
+    beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
+    // v5 (host 0.12.0+): the host's clock, for the blink patterns.
+    if (len >= (int)sizeof(BeaconPacket)) {
+      const uint32_t cand = rx_us - b->host_us;
+      const int32_t d = (int32_t)(cand - host_offset_us);
+      if (!host_clock_ok || d < 0 || d > 20000) {
+        host_offset_us = cand;  // earlier, first, or a new host clock
+      } else {
+        host_offset_us += d < HOST_CLOCK_CREEP_US ? d : HOST_CLOCK_CREEP_US;
+      }
+      host_clock_ok = true;
+    }
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
       beacon_seen = true;
@@ -933,7 +957,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
 // Find the host: listen on each channel for its beacon (every
 // BEACON_INTERVAL_MS) for one interval + margin, so a beacon cannot
 // fall between listens. 1, 6, 11 first (the usual 2.4 GHz channels),
-// then the rest. If none is heard, stay on ESPNOW_CHANNEL; loop()
+// then the rest. If none is heard, stay on the last channel; loop()
 // scans again while beacons are missing. Peers use channel 0 (= the
 // radio's current channel), so nothing needs re-adding after a move.
 static void scan_for_host() {
@@ -948,7 +972,9 @@ static void scan_for_host() {
     }
     if (beacon_seen) break;
   }
-  espnow_channel = beacon_seen ? beacon_channel_seen : ESPNOW_CHANNEL;
+  // None heard: stay on the channel the host was last on (it most
+  // likely comes back there, e.g. after a reboot); ESPNOW_CHANNEL at boot.
+  if (beacon_seen) espnow_channel = beacon_channel_seen;
   esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   if (beacon_seen) {
     Serial.printf("[buzzair] host beacon on ch=%u\n", espnow_channel);

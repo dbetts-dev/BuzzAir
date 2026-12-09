@@ -548,7 +548,7 @@ class Suite:
 
     # channel move ------------------------------------------------------
     def _move(self, ch):
-        self.h.cmd({"buzzair": "set_channel", "channel": ch}, "channel")
+        self.h.cmd({"buzzair": "set_channel", "channel": ch, "keep_mode": True}, "channel")
         t0 = time.perf_counter()
         while time.perf_counter() - t0 < 40:
             st = self.h.status()

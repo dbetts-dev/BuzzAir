@@ -117,6 +117,10 @@ inline constexpr uint8_t RESET_REASON_NOT_PRESENT = 0xFF;
 // v4 (fw 0.7.0): press_rate appended. Older controllers accept the
 // longer beacon and ignore it; 0.7.0 controllers accept a v3 beacon
 // (no press_rate = 1 Mbps).
+// v5 (fw 0.12.0): host_us appended — the host's micros() when sent.
+// Controllers run their blink patterns on it, so idle / locked-out /
+// winner blinks are in step on every controller, whenever each was
+// powered on. Older controllers ignore it.
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
@@ -127,8 +131,10 @@ struct BeaconPacket {
   uint8_t mac_count;  // ARM: eligible (0 = all); LOCK: winner in macs[0]
   uint8_t macs[STATE_MAX_MACS][6];
   uint8_t press_rate;  // Mbps for unicast presses (0 = 1); see espnow_rate
+  uint32_t host_us;    // v5: host micros() at send
 } __attribute__((packed));
 inline constexpr int BEACON_V3_LEN = (int)offsetof(BeaconPacket, press_rate);
+inline constexpr int BEACON_V4_LEN = (int)offsetof(BeaconPacket, host_us);
 
 // ESP-NOW PHY rate for presses. The default (1 Mbps, 802.11b) has the
 // longest range but ~1 ms of airtime per press; with 14 controllers
