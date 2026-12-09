@@ -143,7 +143,11 @@ def make_handler(link, tags_path):
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
+            # The port's state first: its "open" line may have left the log.
+            state = {"console": "open" if link.ser is not None else "closed", "port": link.port}
+            now = {"seq": 0, "t": time.time(), "dir": "sys", "line": json.dumps(state)}
             try:
+                self.wfile.write(("data: %s\n\n" % json.dumps(now)).encode())
                 while True:
                     for e in link.since(seq):
                         self.wfile.write(("id: %d\ndata: %s\n\n" % (e["seq"], json.dumps(e))).encode())
