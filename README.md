@@ -31,7 +31,13 @@ them.
   **nothing changes on Brian's side**. It has no Wi-Fi, so its radio
   never stalls on scans or reconnects.
 - **Controllers** send each press over ESP-NOW. Every press is
-  acknowledged and resent until it arrives.
+  acknowledged and resent until it arrives. Production controllers
+  are S3 SuperMinis, with an RGB LED that follows the game (armed,
+  winner, locked out).
+- **LED shows** (bench and demo): while the game is idle, BuzzAirHost
+  can run light shows on every controller in step — it broadcasts
+  the show time, and each controller draws its own part. The
+  controllers never talk to each other.
 - **Fairness:** each press is timestamped in the button interrupt and
   placed on BuzzAirHost's clock. Presses within 15 ms of the first are
   sent to the Pi earliest first, and Brian's judge accepts the first
@@ -49,9 +55,12 @@ them.
   is reported first in **every** round at gaps of 1–5 ms (200 / 200
   each), 198 / 200 at 0.5 ms, and in 10 000 / 10 000 rounds at 10 ms
   ([integrity tests](docs/integrity-tests.md)).
-- **LED shows** (0.11.0, bench and demo only): 12 effects run in step
-  on all controllers; measured flashes 1 ms apart (median). See
+- **LED shows** (0.11.0, bench and demo only): 12 effects plus a
+  demo run in step on all controllers; measured flashes 1–1.5 ms
+  apart (median). See [operations](docs/operations.md) and
   [BuzzAirHost commands](docs/buzzair-host.md).
+- **S3s only for production controllers** (Dec 9); 10 more on order.
+  The 4 C3s stay as bench boards.
 - **Not yet done:** a test on a real Pi with Brian's server, range at
   show distance, the battery and the GPIO4 game button, and the
   320-LED perimeter strip. See the [roadmap](docs/roadmap.md).
