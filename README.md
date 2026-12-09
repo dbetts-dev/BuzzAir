@@ -73,6 +73,7 @@ them.
 | Read | For |
 | --- | --- |
 | [docs/operations.md](docs/operations.md) | Running it: the bench fleet and numbers, setting up a show, playing, flashing and maintenance, failure modes |
+| [docs/console.md](docs/console.md) | BuzzAir Console: the live laptop web page for BuzzAirHost, and how to use each screen |
 | [docs/buzzair-host.md](docs/buzzair-host.md) | BuzzAirHost ↔ Pi protocol and every `"buzzair"` command and response |
 | [docs/radio-reliability.md](docs/radio-reliability.md) | How presses are delivered, health, channel and press rate, test mode |
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
