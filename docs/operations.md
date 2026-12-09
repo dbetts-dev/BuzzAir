@@ -34,8 +34,9 @@ raw Console. Every control sends a `buzzair` line from
 `buzzair-host.md`. It holds the port, so stop it before running the
 CLI or the integrity suite. Housing tags (#30…) per MAC are kept in
 `tools/console_tags.json`; BuzzAirHost only knows MACs and numbers.
-Bench and setup only: on show day Brian's Pi owns the port. How to use
-each screen: [console.md](console.md).
+On a laptop it is for bench and setup; on show day Brian's Pi owns the
+port (bridge for running both: [pi-bridge.md](pi-bridge.md), not yet
+installed). How to use each screen: [console.md](console.md).
 
 ### Bench boards (Dec 7, 2026)
 

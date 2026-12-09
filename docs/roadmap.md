@@ -35,7 +35,8 @@ Smaller items:
 - The late-press correction leans on the controller's usual ack time;
   one case in 28 would have been over-corrected by ~4 ms. Watch
   `fixes` and the order test at the venue.
-- **Battery fit:** the 700 mAh cells (arriving Dec 10) are round,
+- **Battery fit:** the 700 mAh cells (arrived Dec 9; one is on board
+  #30 through its switch) are round,
   14.5 × 50.8 mm and 21.3 g, not the flat 6 × 25 × 35 mm pouch first
   planned. Check one fits a housing beside the S3, and choose how to
   connect it: cut the 2-pin plug and solder the leads to B+/B-, or a
@@ -45,8 +46,10 @@ Smaller items:
     (`reset_reason`). Not yet checked: that a real watchdog reset or
     brownout shows as such (every board read `power_on` after
     flashing).
-  - Battery voltage: two 100k resistors, `BAT` → GPIO1 (see step 5).
-    Fit them when the batteries go in.
+  - Battery voltage: two 100k resistors, B+ → GPIO1 (see step 5), and
+    two more from 5V → GPIO2 for "on charger". Wiring and pin picture:
+    `../hardware/esp32-s3-supermini-hw747/README.md`. Firmware to read
+    them is not written.
   - Plugged into a computer: the S3 can tell when USB data is
     connected (not a plain wall charger). Firmware only.
   - Charging / full: the charger's status pin only drives its LED; a

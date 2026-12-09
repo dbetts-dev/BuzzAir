@@ -69,6 +69,33 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | Antenna | ceramic chip antenna |
 | Current (plan estimate) | RX ~88–91 mA; ~6.6 h always-armed on 700 mAh |
 
+## Power: indicators and battery monitoring
+
+| Indicator | What it tells you |
+| --- | --- |
+| Red power LED | The board has 3.3 V (USB, or battery with the switch on). Nothing about charge level |
+| Charge LED (4054-type charger) | Usually lit while charging, off when full (not yet confirmed on our boards). Firmware cannot read it |
+| RGB LED (GPIO48) | Whatever the firmware shows; nothing about power yet |
+
+The power switch is in series with B+, so it must be **on to charge**.
+
+To add battery monitoring (planned, not yet fitted; no firmware yet):
+
+| Reading | Wiring | Gives |
+| --- | --- | --- |
+| Battery voltage | Two 100 kΩ in series from B+ (board side of the switch) to GND, midpoint to **GPIO1**; 100 nF from GPIO1 to GND | `battery_mv` within about 2–3 %. About 20 µA, none with the switch off |
+| On charger | Two 100 kΩ from the **5V** pin to GND, midpoint to **GPIO2** | Plugged into any charger or computer |
+
+Together: on the charger below about 4.15 V = charging, at 4.15 V or
+more = full, off the charger = on battery. No wire to the charge LED
+is needed. The `BAT` label is still unchecked: use B+, or meter `BAT`
+first.
+
+![Back of the board: GPIO1, GPIO2, 5V, GND and B+ marked](photos/pinout-s3-back.png)
+
+Marked on the seller's photo; check the printed numbers on the real
+board before soldering.
+
 ## Files
 
 | File | Source | Downloaded |

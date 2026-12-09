@@ -174,6 +174,21 @@ python tools/buzzair_cli.py COM18 tie --rounds 200 --spacing-us 1000
 python tools/buzzair_cli.py COM18 stop
 ```
 
+## Walk test, Dec 9, 2026 (fw 0.12.0, S3 on battery, 12 Mbps, channel 1)
+
+Board #30 carried through two floors of a house, 51 presses plus 5
+lost. Signal is as BuzzAirHost received it.
+
+| Signal | Result |
+| --- | --- |
+| −50 to −75 dBm | All arrived first try, held by the radio under 1.2 ms |
+| −79 to −89 dBm | All arrived; 5 of 21 needed a retry (18–29 ms) |
+| −83 to −95 dBm (farthest room) | 15 arrived, 5 lost, 2 arrived 2–3 s late |
+
+A venue in one room should stay in the first band. If a spot is weak:
+raise BuzzAirHost into the open; `set_rate 1` buys about 8 dB at the
+cost of air time (rerun the tie test first).
+
 ## Bench results, Dec 4, 2026 (fw 0.5.0, 3× C3, channel 1)
 
 | Test | Result |

@@ -1,0 +1,122 @@
+# BuzzAir on the Pi: bridge and console
+
+**Status: built and bench-tested on the laptop (Dec 9, 2026); not yet
+installed on a Pi.** The virtual-port part runs on Linux only and has
+not been tried yet; see "Before the first show" below.
+
+Brian's server holds BuzzAirHost's port all show long, so the
+[BuzzAir Console](console.md) can't open it alongside. The bridge
+solves that without changing Brian's code: it owns the USB port and
+hands the game a virtual serial port that behaves like the Pico's.
+
+```
+BuzzAirHost ─USB─ /dev/ttyACM0 ── buzzair bridge ──┬── /run/buzzair/game ── Brian's server (code unchanged)
+                                                   └── http://<pi>:8765 ── BuzzAir Console (any browser on the LAN)
+```
+
+## What changes on Brian's side
+
+One line in his service file, using his own `PICO_PORT` setting (his
+`pi-autostart` notes already describe it):
+
+```ini
+# /etc/systemd/system/game-show.service, [Service] section
+Environment=PICO_PORT=/run/buzzair/game
+```
+
+Optional: a "BuzzAir" link to `http://<pi>:8765` in his admin page.
+
+**To undo:** remove that line, `sudo systemctl disable --now
+buzzair-bridge`, restart `game-show`. Everything is as before.
+
+## What the bridge does
+
+- **Game lines pass straight through.** BuzzAirHost → game: every line
+  that is not a `buzzair` diagnostic (`{"controllerId":…}`,
+  `{"event":"CLOCK_EXPIRED"}`), written to the game before anything
+  else. Game → BuzzAirHost: every line, unchanged. The `buzzair`
+  diagnostics (status, window, health…) go to the console only, so
+  Brian's parser sees less than today.
+- **It can't change who won.** The order is fixed on BuzzAirHost
+  (fairness window) before a line reaches the bridge, which only
+  passes lines along in order.
+- **Added delay** (bench, Dec 9, 390 presses): median **0.05 ms**,
+  worst 0.28 ms, 0 out of order, 0 diagnostic lines leaked.
+- **Game-aware lockout.** The bridge reads the judge messages: while a
+  round is in play (WINDOW_STATE ARMED / LOCKED or a BUZZ_ACCEPTED,
+  until RESET / IDLE / WAITING) the console refuses tests, survey,
+  channel and rate changes, numbering and LED shows ("Waiting: a round
+  is in play"). Status, labels and stopping a test or show always work,
+  so monitoring stays live during the show.
+- **Read-only mode:** `--lock` lets the console only watch (status,
+  labels, stop). Use it on show day if the console is open on a shared
+  tablet.
+- **No password.** Anyone on the same network can open the page and,
+  between rounds, change settings. The service file does not set
+  `--lock`; add it to `ExecStart` on any network you don't control.
+- **Late or restarted game.** Lines the game has not read for 2 s are
+  dropped, so a server that starts late never gets old presses. If the
+  game closes and reopens the port, the bridge keeps it ready.
+- **Bridge restart.** systemd restarts it within 1 s. Brian's server
+  retries its port every 3 s after a close, so the game reconnects by
+  itself.
+
+## Install on the Pi
+
+Assumes BuzzAir is cloned at `/home/bcunningham2/BuzzAir` and the game
+runs as `game-show.service` under `bcunningham2`, as in Brian's notes.
+
+```bash
+sudo apt install python3-serial            # pyserial
+cd ~ && git clone https://github.com/dbetts-dev/BuzzAir.git   # private: Brian's account needs read access
+# (or copy just tools/buzzair_console.py, tools/buzzair_console.html and tools/console_tags.json)
+sudo cp ~/BuzzAir/tools/pi/buzzair-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now buzzair-bridge
+ls -l /run/buzzair/game                    # -> /dev/pts/N
+```
+
+Then add the `PICO_PORT` line above to `game-show.service` and:
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl restart game-show
+journalctl -u buzzair-bridge -u game-show -n 50
+```
+
+Open `http://<pi>:8765` from a laptop or tablet on the same network.
+
+**Order matters:** Brian's server opens its port once at startup and
+does not retry, so the bridge must be up first. The service file
+starts it before `game-show` and counts it started only once
+`/run/buzzair/game` exists.
+
+**Port name:** if BuzzAirHost is not `/dev/ttyACM0`, use its stable
+name in `ExecStart`: `ls /dev/serial/by-id/` and pick the Espressif
+entry.
+
+## Before the first show
+
+1. Install as above on a spare SD card or with Brian, and check
+   `journalctl` shows `Game port: /run/buzzair/game`.
+2. Run Brian's game end to end: arm, press, judge, reset. Check the
+   console's Console tab shows his judge lines (⇒) and the presses.
+3. Restart the bridge mid-game (`sudo systemctl restart
+   buzzair-bridge`) and confirm the game reconnects within ~3 s.
+4. Unplug and replug BuzzAirHost: the bridge reopens it; Brian's server
+   keeps its virtual port the whole time.
+
+The integrity suite still runs from the laptop, straight on
+BuzzAirHost's port, not through the bridge.
+
+## Testing it on the laptop
+
+Windows has no virtual serial ports, so the bridge has a test mode: the
+"game" connects over a local socket instead.
+
+```
+py tools\buzzair_console.py COM18 --game-tcp 7001
+```
+
+A stand-in for Brian's server connects to `127.0.0.1:7001`, sends judge
+lines and receives the game lines. That is how the delay and lockout
+figures above were measured.
