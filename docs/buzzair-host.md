@@ -50,7 +50,7 @@ Behavior:
 Lines with an `"buzzair"` key, both ways. Brian's parser ignores JSON
 that has neither `controllerId` nor `event`, so these are harmless on
 the Pi. `tools/buzzair_cli.py` sends the common ones:
-`python tools/buzzair_cli.py PORT status|labels|survey|channel N|soak|tie|stop|listen`,
+`python tools/buzzair_cli.py PORT status|labels|survey|channel N|soak|tie|stop|show EFFECT|listen`,
 or any line with `raw '<json>'`.
 
 ### Numbers (labels)
@@ -130,6 +130,51 @@ button presses are not forwarded. With `"e2e":true` the synthetic
 presses also go through the real lockout / window / `controllerId`
 path (tie rounds then print `tie_fire` with the order first) — for
 `tools/integrity_suite.py`.
+
+### LED shows (bench and demo, fw 0.11.0+)
+
+Light shows on the controllers' LEDs, all in step. **Only while the
+game is idle:** arming, a winner, a test, a survey or a channel change
+stops a show at once, and BuzzAirHost refuses to start one otherwise.
+Presses still go to the Pi as usual during a show; a press also sends
+a white pulse spreading out from that controller.
+
+| Send | Does |
+| --- | --- |
+| `{"buzzair":"show","effect":"demo"}` | steps through rainbow, wave, chase, bounce, breathe, sparkle, fire, police, fill and strobe, `step_secs` (8) each |
+| `{"buzzair":"show","effect":"wave","secs":60}` | one effect: `rainbow`, `wave`, `chase`, `bounce`, `breathe`, `strobe`, `sparkle`, `fire`, `police`, `fill`, `count`, `sync` |
+| `{"buzzair":"show","effect":"stop"}` | ends the show; the LEDs go back to the game state |
+
+Options: `secs` (60, demo 120, at most 3600), `period_ms` (one cycle;
+each effect has its own default), `color` (`"#RRGGBB"` or `[r,g,b]`;
+replaces the effect's own colors where it has one), `brightness`
+(1–255, default 120; the game uses 80), `ids` (`["1","2",…]`: only
+these controllers, in this order — the physical row; default every
+alive controller by number).
+
+- `count` — each controller blinks its own number (a long white blink
+  per ten, a short green one per unit): finds a controller on the
+  bench.
+- `sync` — a white flash every period. Each controller also reports
+  the moment it lit as a test press, and BuzzAirHost compares them on
+  its own clock: `{"buzzair":"sync","flash":N,"spread_us":…,"late_us":{"1":…}}`
+  per flash, totals (`flashes`, `incomplete`, `spread_avg_us`,
+  `spread_max_us`) in the final `show_done`.
+
+Replies: `show_started` (`effect`, `show_id`, `controllers`, `secs`),
+`show_step` per demo effect, `show_done` with `reason` (`done`,
+`stopped`, `game`, `test`, `replaced`, …).
+
+How it stays in step: the controllers share no clock, so every show
+packet carries the show time (microseconds since it started, on
+BuzzAirHost's clock). One broadcast reaches every controller at the
+same instant, so each sets "show start = my time at receive − show
+time" and draws the effect from the show time and its position. The
+packet repeats every 250 ms; a controller keeps the earliest start it
+has seen (a packet can only be late), and drops the show if it hears
+nothing for 2 s. Strobe and sync flashes are started on the
+microsecond, not at the next pass of the main loop. Details:
+`lib/common/packet.h` (`ShowPacket`).
 
 ## Real serial capture (bench, Dec 4, 2026)
 

@@ -10,6 +10,12 @@ Sends one JSON line, prints every line BuzzAirHost sends back until
   python tools/buzzair_cli.py COM18 channel 11      # move BuzzAir to ch 11
   python tools/buzzair_cli.py COM18 soak --count 500 --interval-ms 40
   python tools/buzzair_cli.py COM18 tie --rounds 100 --spacing-us 1000
+  python tools/buzzair_cli.py COM18 show demo        # LED light show
+  python tools/buzzair_cli.py COM18 show wave --secs 30 --period-ms 2000
+  python tools/buzzair_cli.py COM18 show bounce --color FF0080
+  python tools/buzzair_cli.py COM18 show count       # each blinks its number
+  python tools/buzzair_cli.py COM18 show sync        # measure the sync
+  python tools/buzzair_cli.py COM18 show stop
   python tools/buzzair_cli.py COM18 raw '{"buzzair":"clear_stats"}'
   python tools/buzzair_cli.py COM18 listen --wait 60
 
@@ -30,12 +36,20 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
     ap.add_argument("cmd", choices=["status", "labels", "soak", "tie", "stop",
-                                    "raw", "listen", "survey", "channel"])
-    ap.add_argument("json", nargs="?", help="JSON line for 'raw', channel for 'channel'")
+                                    "raw", "listen", "survey", "channel", "show"])
+    ap.add_argument("json", nargs="?",
+                    help="JSON line for 'raw', channel for 'channel', effect for 'show'")
     ap.add_argument("--count", type=int, default=500)
     ap.add_argument("--interval-ms", type=int, default=40)
     ap.add_argument("--rounds", type=int, default=100)
     ap.add_argument("--spacing-us", type=int, default=1000)
+    ap.add_argument("--secs", type=int, default=None, help="show length")
+    ap.add_argument("--period-ms", type=int, default=None, help="show cycle")
+    ap.add_argument("--color", default=None, help="show color, RRGGBB")
+    ap.add_argument("--brightness", type=int, default=None, help="show, 1-255 (S3)")
+    ap.add_argument("--ids", default=None,
+                    help="show: only these, in this order (the physical row), e.g. 1,2,3")
+    ap.add_argument("--step-secs", type=int, default=None, help="demo: per effect")
     ap.add_argument("--wait", type=float, default=None,
                     help="seconds to listen (default depends on command)")
     a = ap.parse_args()
@@ -56,6 +70,19 @@ def main():
         msg, wait = {"buzzair": "survey"}, 10
     elif a.cmd == "channel":
         msg, wait = {"buzzair": "set_channel", "channel": int(a.json)}, 2
+    elif a.cmd == "show":
+        effect = a.json or "demo"
+        msg = {"buzzair": "show", "effect": effect}
+        for key, val in (("secs", a.secs), ("period_ms", a.period_ms),
+                         ("brightness", a.brightness), ("step_secs", a.step_secs)):
+            if val is not None:
+                msg[key] = val
+        if a.ids:
+            msg["ids"] = [x.strip() for x in a.ids.split(",") if x.strip()]
+        if a.color:
+            msg["color"] = "#" + a.color.lstrip("#")
+        default_secs = 120 if effect == "demo" else 60
+        wait = 3 if effect == "stop" else (a.secs or default_secs) + 3
     elif a.cmd == "listen":
         msg, wait = None, 30
     else:
@@ -83,6 +110,8 @@ def main():
                 continue
             print(json.dumps(obj, indent=None if "controllerId" in obj else 1))
             if obj.get("buzzair") in ("test_result", "survey", "error") and a.cmd in ("soak", "tie", "stop", "survey"):
+                break
+            if obj.get("buzzair") in ("show_done", "error") and a.cmd == "show":
                 break
     finally:
         s.close()

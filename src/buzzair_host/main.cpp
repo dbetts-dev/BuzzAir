@@ -60,6 +60,18 @@
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
 //   {"buzzair":"test","mode":"stop"}
+//   {"buzzair":"show","effect":"wave","secs":60}   LED light show on
+//                               the controllers (fw 0.11.0+), game IDLE
+//                               only; effects in packet.h SHOW_NAMES,
+//                               "demo" steps through them, "stop" ends.
+//                               Optional period_ms, color "#RRGGBB",
+//                               brightness, step_secs (demo), ids
+//                               (["1","2",..]: only these, in this
+//                               order = the physical row). "sync"
+//                               measures how far apart the flashes are
+//                               ({"buzzair":"sync"} per flash, totals
+//                               in {"buzzair":"show_done"}). Arming, a
+//                               winner or a test stops a show.
 // While a test runs, NO controllerId lines are sent (the Pi sees
 // nothing); results come as {"buzzair":"test_result",...}.
 // Add "e2e":true to soak or tie and the synthetic presses ALSO go
@@ -584,6 +596,7 @@ static void test_error(const char *msg) {
 }
 
 static int label_from_id(const char *id);
+static void show_stop(const char *reason);
 
 static void test_start(JsonDocument &in) {
   const char *mode = in["mode"] | "";
@@ -592,6 +605,7 @@ static void test_start(JsonDocument &in) {
     return;
   }
   if (test_mode != TEST_STOP) test_stop(false);
+  show_stop("test");
   // Abandon any half-open real window; the Pi gets nothing during tests.
   win_count = 0;
   win_open = false;
@@ -823,6 +837,250 @@ static void test_tick() {
   }
 }
 
+// --- LED shows (see packet.h ShowPacket) --------------------------------
+// Bench / demo only, and only while the game is IDLE: started from the
+// laptop, stopped by "stop", by its time running out, or by any game
+// event (ARMED, a winner) or test. Presses still go to the Pi as
+// usual during a show.
+static bool show_active = false;
+static ShowPacket show_pkt{};
+static uint16_t show_id = 0;
+static uint32_t show_start_us = 0;
+static uint32_t show_ends_ms = 0;
+static uint32_t show_last_send_ms = 0;
+static uint8_t show_burst = 0;       // quick resends after a change
+static uint8_t show_stop_left = 0;   // STOP packets still to send
+static int8_t show_pos[MAX_LABELS];  // label -> position, -1 = not in
+// Optional "ids":["1","2",...]: only those controllers, in that order
+// (the physical row). Default: every alive controller, by number.
+static uint8_t show_order[MAX_LABELS];
+static uint8_t show_order_n = 0;
+// Demo: steps through DEMO_EFFECTS, demo_step_ms each.
+static bool show_demo = false;
+static uint8_t demo_idx = 0;
+static uint32_t demo_step_ms = 0, demo_next_ms = 0;
+static const uint8_t DEMO_EFFECTS[] = {
+    SHOW_RAINBOW, SHOW_WAVE, SHOW_CHASE,  SHOW_BOUNCE, SHOW_BREATHE,
+    SHOW_SPARKLE, SHOW_FIRE, SHOW_POLICE, SHOW_FILL,   SHOW_STROBE};
+// SYNC: the controllers' flash times (test presses) per flash.
+struct SyncFlash {
+  bool used;
+  uint16_t flash;
+  uint8_t n;
+  uint32_t first_us, last_us;
+  uint32_t at_us[MAX_LABELS];  // per label, 0 = not in
+};
+static SyncFlash sync_f[4];
+static uint32_t sync_flashes = 0, sync_incomplete = 0, sync_spread_max = 0;
+static uint64_t sync_spread_sum = 0;
+
+static bool game_idle();
+
+static void show_send() {
+  show_pkt.type = PKT_SHOW;
+  show_pkt.elapsed_us = micros() - show_start_us;  // stamp last
+  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&show_pkt),
+               sizeof(show_pkt));
+  show_last_send_ms = millis();
+}
+
+// Start an effect with the alive controllers, in number order.
+static void show_effect(uint8_t effect) {
+  show_pkt.effect = effect;
+  show_pkt.show_id = ++show_id;
+  show_pkt.ripple_pos = SHOW_NO_RIPPLE;
+  show_pkt.count = 0;
+  for (uint8_t i = 0; i < MAX_LABELS; i++) show_pos[i] = -1;
+  auto add = [](uint8_t i) {
+    if (!is_alive(i) || show_pos[i] >= 0 || show_pkt.count >= SHOW_MAX_MACS) return;
+    show_pos[i] = (int8_t)show_pkt.count;
+    show_pkt.ids[show_pkt.count] = i + 1;
+    memcpy(show_pkt.macs[show_pkt.count++], labels[i], 6);
+  };
+  for (uint8_t j = 0; j < show_order_n; j++) add(show_order[j]);
+  if (show_order_n == 0) {
+    for (uint8_t i = 0; i < MAX_LABELS; i++) add(i);
+  }
+  memset(sync_f, 0, sizeof(sync_f));
+  show_start_us = micros();
+  show_send();
+  show_burst = 2;
+}
+
+static void sync_close(SyncFlash &f) {
+  if (!f.used) return;
+  f.used = false;
+  if (f.n < show_pkt.count) {
+    sync_incomplete++;
+    return;
+  }
+  const uint32_t spread = f.last_us - f.first_us;
+  sync_flashes++;
+  sync_spread_sum += spread;
+  if (spread > sync_spread_max) sync_spread_max = spread;
+  JsonDocument doc;
+  doc["buzzair"] = "sync";
+  doc["flash"] = f.flash;
+  doc["controllers"] = f.n;
+  doc["spread_us"] = spread;
+  // How much later than the first each controller lit, by number.
+  JsonObject late = doc["late_us"].to<JsonObject>();
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (f.at_us[i]) late[String(i + 1)] = f.at_us[i] - f.first_us;
+  }
+  send_line(doc, true);
+}
+
+// A SYNC test press: one controller's flash lit at q.press_us.
+static void show_sync_press(uint8_t label, const QueuedPress &q) {
+  if (!show_active || show_pkt.effect != SHOW_SYNC) return;
+  SyncFlash &f = sync_f[q.test_round % 4];
+  if (f.used && f.flash != q.test_round) sync_close(f);
+  if (!f.used) f = {true, q.test_round, 0, q.press_us, q.press_us, {}};
+  f.n++;
+  f.at_us[label] = q.press_us | 1;  // never 0
+  if ((int32_t)(q.press_us - f.first_us) < 0) f.first_us = q.press_us;
+  if ((int32_t)(q.press_us - f.last_us) > 0) f.last_us = q.press_us;
+}
+
+// A real press during a show: a pulse spreads out from it.
+static void show_ripple(uint8_t label) {
+  if (!show_active || show_pos[label] < 0) return;
+  show_pkt.ripple_pos = (uint8_t)show_pos[label];
+  show_pkt.ripple_us = micros() - show_start_us;
+  show_send();
+  show_burst = 1;
+}
+
+static void show_stop(const char *reason) {
+  if (!show_active) return;
+  for (SyncFlash &f : sync_f) sync_close(f);
+  show_active = false;
+  show_demo = false;
+  show_pkt.effect = SHOW_STOP;
+  show_send();
+  show_stop_left = 2;
+  JsonDocument doc;
+  doc["buzzair"] = "show_done";
+  doc["reason"] = reason;
+  if (sync_flashes || sync_incomplete) {
+    doc["flashes"] = sync_flashes;
+    doc["incomplete"] = sync_incomplete;
+    doc["spread_avg_us"] = sync_flashes ? (uint32_t)(sync_spread_sum / sync_flashes) : 0;
+    doc["spread_max_us"] = sync_spread_max;
+  }
+  send_line(doc);
+}
+
+static void show_tick() {
+  if (!show_active) {
+    if (show_stop_left && millis() - show_last_send_ms >= 20) {
+      show_send();
+      show_stop_left--;
+    }
+    return;
+  }
+  if ((int32_t)(millis() - show_ends_ms) >= 0) {
+    show_stop("done");
+    return;
+  }
+  if (show_demo && (int32_t)(millis() - demo_next_ms) >= 0) {
+    demo_idx = (demo_idx + 1) % sizeof(DEMO_EFFECTS);
+    demo_next_ms = millis() + demo_step_ms;
+    show_effect(DEMO_EFFECTS[demo_idx]);
+    JsonDocument doc;
+    doc["buzzair"] = "show_step";
+    doc["effect"] = SHOW_NAMES[show_pkt.effect];
+    send_line(doc, true);
+    return;
+  }
+  if (millis() - show_last_send_ms >= (show_burst ? 20 : SHOW_RESEND_MS)) {
+    show_send();
+    if (show_burst) show_burst--;
+  }
+}
+
+// {"buzzair":"show","effect":"wave","secs":60,"period_ms":3000,
+//  "color":"#FF8000","brightness":120}; "effect":"demo" steps through
+// the effects ("step_secs", default 8); "effect":"stop".
+static void show_start(JsonDocument &in) {
+  const char *name = in["effect"] | "";
+  if (strcmp(name, "stop") == 0) {
+    if (show_active) {
+      show_stop("stopped");
+    } else {
+      test_error("show: no show running");
+    }
+    return;
+  }
+  uint8_t effect = 0;
+  const bool demo = strcmp(name, "demo") == 0;
+  for (uint8_t e = 1; e < SHOW_EFFECTS && !demo; e++) {
+    if (strcmp(name, SHOW_NAMES[e]) == 0) effect = e;
+  }
+  if (!demo && effect == 0) {
+    test_error("show: effect must be demo, stop, rainbow, wave, chase, bounce, "
+               "breathe, strobe, sparkle, fire, police, fill, count or sync");
+    return;
+  }
+  if (!game_idle()) {
+    test_error("show: the game is not idle");
+    return;
+  }
+  if (test_mode != TEST_STOP) {
+    test_error("show: a test is running");
+    return;
+  }
+  if (show_active) show_stop("replaced");
+
+  uint32_t secs = in["secs"] | (demo ? 120 : 60);
+  if (secs < 1) secs = 1;
+  if (secs > 3600) secs = 3600;
+  show_pkt = {};
+  show_pkt.period_ms = in["period_ms"] | 0;
+  show_pkt.brightness = in["brightness"] | 120;
+  if (show_pkt.brightness == 0) show_pkt.brightness = 1;
+  // "color": "#RRGGBB" or [r, g, b].
+  if (in["color"].is<const char *>()) {
+    const char *c = in["color"];
+    if (*c == '#') c++;
+    const uint32_t v = strtoul(c, nullptr, 16);
+    show_pkt.rgb[0] = v >> 16;
+    show_pkt.rgb[1] = v >> 8;
+    show_pkt.rgb[2] = v;
+  } else if (in["color"].is<JsonArrayConst>()) {
+    for (uint8_t i = 0; i < 3; i++) show_pkt.rgb[i] = in["color"][i] | 0;
+  }
+  show_order_n = 0;
+  for (JsonVariantConst v : in["ids"].as<JsonArrayConst>()) {
+    const int idx = label_from_id(v.as<const char *>());
+    if (idx >= 0 && show_order_n < MAX_LABELS) show_order[show_order_n++] = idx;
+  }
+  sync_flashes = sync_incomplete = sync_spread_max = 0;
+  sync_spread_sum = 0;
+  show_demo = demo;
+  demo_idx = 0;
+  demo_step_ms = (uint32_t)(in["step_secs"] | 8) * 1000;
+  demo_next_ms = millis() + demo_step_ms;
+  show_active = true;
+  show_stop_left = 0;
+  show_ends_ms = millis() + secs * 1000;
+  show_effect(demo ? DEMO_EFFECTS[0] : effect);
+  if (show_pkt.count == 0) {
+    show_active = false;
+    test_error("show: no alive controllers (in ids)");
+    return;
+  }
+
+  JsonDocument ack;
+  ack["buzzair"] = "show_started";
+  ack["effect"] = demo ? "demo" : SHOW_NAMES[effect];
+  ack["show_id"] = show_id;
+  ack["controllers"] = show_pkt.count;
+  ack["secs"] = secs;
+  send_line(ack);
+}
+
 static void handle_press(const QueuedPress &q) {
   int label = label_for(q.mac);
   if (label < 0) {
@@ -856,9 +1114,12 @@ static void handle_press(const QueuedPress &q) {
   if (q.flags & PRESS_FLAG_TEST) {
     soak_press((uint8_t)label, q);
     tie_press((uint8_t)label, q);
+    show_sync_press((uint8_t)label, q);
     if (!test_e2e || test_mode == TEST_STOP) return;
   } else if (test_mode != TEST_STOP) {
     return;  // real presses are not forwarded during tests
+  } else {
+    show_ripple((uint8_t)label);  // and on to the Pi as usual
   }
 
   if (failed[label]) {
@@ -1046,7 +1307,10 @@ static void send_beacon() {
   last_beacon_ms = millis();
 }
 
+static bool game_idle() { return beacon.cmd == CMD_RESET; }
+
 static void set_state(uint8_t cmd, const uint8_t (*macs)[6], uint8_t mac_count) {
+  if (cmd != CMD_RESET) show_stop("game");  // the game always wins
   beacon.state_seq++;
   beacon.cmd = cmd;
   beacon.mac_count = mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : mac_count;
@@ -1162,6 +1426,7 @@ static void set_rate(uint8_t mbps) {
 }
 
 static void set_channel(uint8_t ch) {
+  show_stop("channel");
   channel = ch;
   prefs.putUChar("channel", ch);
   esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
@@ -1246,8 +1511,11 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     send_line(doc);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
+  } else if (strcmp(cmd, "show") == 0) {
+    show_start(in);
   } else if (strcmp(cmd, "survey") == 0) {
     if (test_mode != TEST_STOP) test_stop(false);
+    show_stop("survey");
     survey_channels();
   } else if (strcmp(cmd, "set_channel") == 0) {
     int ch = in["channel"] | 0;
@@ -1412,6 +1680,7 @@ void loop() {
 
   health_tick();
   test_tick();
+  show_tick();
 
   beacon_tick();
   // Up to 1 ms idle (lets lower-priority tasks run), but a press from

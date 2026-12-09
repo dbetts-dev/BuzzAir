@@ -86,9 +86,10 @@ numbers would be lower.
 
 ## Results
 
-**Latest: 11 / 11 with 14 controllers, fw 0.10.0, Dec 8** — see
-"Dec 8: 0.10.0" below and
-[`test-reports/2026-12-08-integrity.md`](test-reports/2026-12-08-integrity.md).
+**Latest: fw 0.11.0, Dec 9, 14 controllers** — 10 / 11 on the full
+run (channel move slow, 0 lost), channel passed on a rerun; see
+"Dec 9: 0.11.0" below and
+[`test-reports/2026-12-09-integrity.md`](test-reports/2026-12-09-integrity.md).
 The runs are listed oldest first.
 
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
@@ -365,6 +366,21 @@ did not recur): soak 0 / 42 000, burst 0 / 14 000, e2e
 BuzzAirHost kept its labels, channel and rate (NVS namespace
 unchanged). The suite's preflight compared firmware versions as text
 (`"0.10.0" < "0.6.1"`) and failed; fixed to compare numbers.
+
+### Dec 9: 0.11.0 — LED shows
+
+Reports: [`2026-12-09-integrity.md`](test-reports/2026-12-09-integrity.md)
+and [`-0833`](test-reports/2026-12-09-integrity-0833.md). Controllers
+gained the LED show code (idle only; no show ran during the suite).
+**10 / 11:** soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000,
+lockout, state, clock and stability pass; the first press was reported
+first in 200 / 200 rounds at 5, 2, 1 **and 0.5 ms**, 171 / 200 at
+0.25 ms. **Channel failed on time only:** every controller was back on
+channel 11 after 38.8 s (limit 20 s, usually ~8 s), 0 lost of 2800
+there. The suite does not say which controller was slow; controller
+`"7"` (board 36, weak receiver) is the likely one — its USB port had
+also dropped off the laptop. The channel test alone passed straight
+after (7.9 s, 0 lost).
 
 ## What this does not prove (yet)
 

@@ -253,7 +253,9 @@ winner, red penalty and a color per team (`brian-integration.md`).
   per-controller table). Only what to show is sent, never
   animation frames, so a lost packet costs nothing visible.
 - Each controller draws its own animation, on a clock shared from
-  the host's broadcasts, so rings spin or count down in step.
+  the host's broadcasts, so rings spin or count down in step. **Done
+  for one LED in fw 0.11.0** (LED shows, `buzzair-host.md`): flashes
+  1 ms apart across 10 S3s; a ring needs only more pixels to draw.
 - **Default stays as today:** if the game sends no LED commands, the
   lights follow the judge. The winner's light stays under BuzzAir's
   control, so a game bug cannot hide who buzzed in. Optional on

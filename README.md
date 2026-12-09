@@ -40,15 +40,18 @@ them.
   MAC), stored on BuzzAirHost, and match the numbers printed on the
   housings.
 
-## Status (Dec 8, 2026)
+## Status (Dec 9, 2026)
 
-- Firmware **0.10.0** on BuzzAirHost and all 14 bench controllers
+- Firmware **0.11.0** on BuzzAirHost and all 14 bench controllers
   (10 S3 SuperMinis, 4 C3 SuperMinis).
 - Integrity suite **11 / 11** with 14 controllers: 0 presses lost in
   42 000, every press reaches the Pi exactly once, and the first press
   is reported first in **every** round at gaps of 1–5 ms (200 / 200
   each), 198 / 200 at 0.5 ms, and in 10 000 / 10 000 rounds at 10 ms
   ([integrity tests](docs/integrity-tests.md)).
+- **LED shows** (0.11.0, bench and demo only): 12 effects run in step
+  on all controllers; measured flashes 1 ms apart (median). See
+  [BuzzAirHost commands](docs/buzzair-host.md).
 - **Not yet done:** a test on a real Pi with Brian's server, range at
   show distance, the battery and the GPIO4 game button, and the
   320-LED perimeter strip. See the [roadmap](docs/roadmap.md).
