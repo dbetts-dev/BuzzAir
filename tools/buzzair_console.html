@@ -4,17 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BuzzAir Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b1020;--bar:#0e1530;--panel:#121a33;--deep:#070c1a;--line:#ffffff14;--text:#e8ecf7;--soft:#b4bbd3;--muted:#8b93ad;--cyan:#56d7ff;--green:#4cff91;--amber:#ffb14a;--red:#ff7a7a;--violet:#b07cff;--mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace}
+:root{--bg:#15110c;--bar:#1f1a14;--panel:#241e16;--deep:#100c08;--line:#ffffff14;--text:#fbf7ee;--soft:#d9cdb8;--muted:#a89c88;--cyan:#f2b630;--green:#4cff91;--amber:#ffb14a;--red:#ff7a7a;--violet:#b07cff;--mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Nunito Sans","Segoe UI",system-ui,sans-serif}
+h1,h2,.big,.tile .n,.brand{font-family:Fredoka,"Segoe UI",sans-serif}
 a{color:var(--cyan)}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:10px 24px;border-bottom:1px solid #ffffff18;background:var(--bar);position:sticky;top:0;z-index:5}
-.brand{font-weight:800;font-size:20px;margin:0}.brand span{color:var(--cyan);font-weight:600}
+.brand{font-weight:700;font-size:22px;margin:0;display:flex;align-items:center;gap:10px}.brand span{color:var(--cyan);font-weight:600}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--cyan);display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1;box-shadow:0 0 0 3px #f2b63033}
 nav{display:flex;flex-wrap:wrap;gap:4px;flex:1 1 480px}
 nav button{font-weight:600;font-size:14px;font-family:inherit;color:var(--soft);background:transparent;border:0;border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer}
 nav button:hover{background:#ffffff0d;color:var(--text)}
-nav button.on{background:#56d7ff1f;color:var(--cyan)}
+nav button.on{background:#f2b6301f;color:var(--cyan)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{font:700 12px var(--mono);padding:5px 9px;border-radius:6px;border:1.5px solid currentColor;white-space:nowrap;display:inline-block}
 main{max-width:1440px;margin:0 auto;padding:20px 24px 48px}
@@ -35,10 +40,10 @@ h2{margin:0;font-size:17px;font-weight:800}
 .split{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .split>.wide{flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:18px}
 .split>.side{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:18px}
-button.btn{font-weight:600;font-size:14px;font-family:inherit;color:var(--text);background:#1b2547;border:1px solid #ffffff22;border-radius:8px;padding:0 14px;min-height:40px;cursor:pointer}
+button.btn{font-weight:600;font-size:14px;font-family:inherit;color:var(--text);background:#3a3024;border:1px solid #ffffff22;border-radius:8px;padding:0 14px;min-height:40px;cursor:pointer}
 button.btn:hover{border-color:var(--cyan)}
 button.btn:disabled{opacity:.45;cursor:not-allowed}
-button.pri{background:var(--cyan);color:#06101f;border-color:var(--cyan)}
+button.pri{background:var(--cyan);color:#1f1a14;border-color:var(--cyan)}
 button.danger{background:transparent;color:var(--red);border-color:#ff5c5c88}
 button.sm{min-height:32px;font-size:12px;padding:0 10px}
 label{font-size:12px;color:var(--soft);font-weight:600}
@@ -50,7 +55,7 @@ input[type=color]{padding:2px;width:56px}
 .check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:var(--soft)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;min-height:140px;cursor:pointer;text-align:left;color:var(--text);font:inherit}
-.tile:hover{border-color:#56d7ff88}
+.tile:hover{border-color:#f2b63088}
 .tile .n{font-size:32px;font-weight:800;line-height:1;margin:0}
 .meter{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden}
 .meter i{display:block;height:6px;border-radius:3px}
@@ -65,7 +70,7 @@ td.num,th.num{text-align:right;font-family:var(--mono)}
 .banner{border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .warn{background:#ffb14a14;border:1px solid #ffb14a66}
 .bad{background:#ff5c5c14;border:1px solid #ff5c5c66}
-.info{background:#56d7ff14;border:1px solid #56d7ff55}
+.info{background:#f2b63014;border:1px solid #f2b63055}
 .bars{display:grid;grid-template-columns:56px 1fr 80px;gap:8px 12px;align-items:center}
 .bars i{display:block;height:12px;border-radius:4px}
 .fx{font:inherit;color:var(--text);background:var(--bar);border:2px solid #ffffff1a;border-radius:12px;padding:12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px}
@@ -77,16 +82,16 @@ td.num,th.num{text-align:right;font-family:var(--mono)}
 .kv .v{font-family:var(--mono);font-weight:700;text-align:right}
 .kv .h{grid-column:1/-1;font-size:11px;color:var(--muted);padding:0 0 6px}
 .filters button{font:700 12px var(--mono);border-radius:999px;padding:0 12px;min-height:32px;border:1.5px solid #ffffff33;background:transparent;color:var(--muted);cursor:pointer}
-.filters button.on{color:var(--text);border-color:var(--cyan);background:#56d7ff14}
+.filters button.on{color:var(--text);border-color:var(--cyan);background:#f2b63014}
 #toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:420px}
-#toasts div{background:#1b2547;border:1px solid #ffffff2a;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 6px 24px #0008}
+#toasts div{background:#3a3024;border:1px solid #ffffff2a;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 6px 24px #0008}
 .empty{color:var(--muted);font-size:13px;margin:0}
-pre{margin:0;font:12px/1.55 var(--mono);color:#cfd6ea;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:560px}
+pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:560px}
 </style>
 </head>
 <body>
 <header class="top">
-<p class="brand">BuzzAir <span>Console</span></p>
+<p class="brand"><span class="logo" role="img" aria-label="BuzzAir bee">🐝</span>BuzzAir <span>Console</span></p>
 <nav id="nav" aria-label="Screens">
 <button data-tab="monitor" class="on">Monitor</button>
 <button data-tab="setup">Setup</button>
@@ -215,7 +220,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#cfd6ea;background:var(--deep);bor
 </div>
 <div class="row" style="align-items:flex-end">
 <label class="check"><input type="checkbox" id="sh-usecolor"> Own color</label>
-<input id="sh-color" type="color" value="#56d7ff">
+<input id="sh-color" type="color" value="#f2b630">
 <div class="field"><label for="sh-step">Demo step, s</label><input id="sh-step" type="number" placeholder="8"></div>
 </div>
 <div class="field"><label for="sh-bri">Brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
@@ -256,7 +261,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#cfd6ea;background:var(--deep);bor
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-const HC = {alive: "#4cff91", stale: "#ffb14a", offline: "#ff7a7a", unknown: "#8b93ad"};
+const HC = {alive: "#4cff91", stale: "#ffb14a", offline: "#ff7a7a", unknown: "#a89c88"};
 const LOADED = Date.now() / 1000;
 
 const S = {
@@ -392,10 +397,10 @@ function draw() {
 function drawChips() {
   const st = S.status;
   let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HOST · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HOST PORT NOT OPEN", "#ff7a7a");
-  if (st) h += chip(`CH ${st.channel} ${st.channel_auto ? "AUTO" : "FIXED"}`, "#56d7ff");
+  if (st) h += chip(`CH ${st.channel} ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
   if (S.test) h += chip(`TEST · ${S.test.mode || ""}`, "#ffb14a");
   if (S.show) h += chip(`SHOW · ${S.show.step}`, "#b07cff");
-  if (S.numbering) h += chip(`NUMBERING · next ${S.numbering.next}`, "#56d7ff");
+  if (S.numbering) h += chip(`NUMBERING · next ${S.numbering.next}`, "#f2b630");
   $("chips").innerHTML = h;
 }
 
@@ -409,7 +414,7 @@ function drawMonitor() {
     const usb = st.serial_short + st.rx_drops + st.hello_drops;
     $("m-cards").innerHTML = `
       <div class="card"><p class="over">Fleet</p><p class="big" style="color:${alive === cs.length && cs.length ? "#4cff91" : "#ffb14a"}">${alive} / ${cs.length} alive</p><p class="cmd">ready: ${st.ready}</p></div>
-      <div class="card"><p class="over">Channel</p><p class="big">${st.channel} ${chip(st.channel_auto ? "AUTO" : "FIXED", "#56d7ff")}</p><p class="cmd">${bs ? `boot scan: was ${bs.channel_was}, chose ${bs.channel}` : "no boot scan (fixed)"}</p></div>
+      <div class="card"><p class="over">Channel</p><p class="big">${st.channel} ${chip(st.channel_auto ? "AUTO" : "FIXED", "#f2b630")}</p><p class="cmd">${bs ? `boot scan: was ${bs.channel_was}, chose ${bs.channel}` : "no boot scan (fixed)"}</p></div>
       <div class="card"><p class="over">Press rate</p><p class="big">${st.press_rate} Mbps</p><p class="cmd">round ${st.round}</p></div>
       <div class="card"><p class="over">USB link</p><p class="big" style="color:${usb ? "#ffb14a" : "#4cff91"}">${usb ? "Losses" : "Clean"}</p><p class="cmd">serial_short ${st.serial_short} · rx_drops ${st.rx_drops} · hello_drops ${st.hello_drops} · diag_skipped ${st.diag_skipped}</p></div>`;
     const byId = Object.fromEntries(cs.map((c) => [c.id, c]));
@@ -417,7 +422,7 @@ function drawMonitor() {
     for (let n = 1; n <= 20; n++) {
       const c = byId[String(n)];
       if (!c) { h += `<div class="tile" style="cursor:default"><p class="n muted">${n}</p><p class="cmd">free</p></div>`; continue; }
-      const col = HC[c.health] || "#8b93ad", pct = c.rssi == null ? 0 : Math.max(4, Math.min(100, (c.rssi + 95) * 2.2));
+      const col = HC[c.health] || "#a89c88", pct = c.rssi == null ? 0 : Math.max(4, Math.min(100, (c.rssi + 95) * 2.2));
       h += `<button class="tile" data-ctrl="${c.id}">
         <div class="row between" style="align-items:flex-start"><p class="n">${n}</p>${chip(c.health.toUpperCase(), col)}</div>
         <p class="cmd">${esc(tag(c.mac) || c.mac.slice(-8))} · fw ${esc(c.fw || "?")}</p>
@@ -429,7 +434,7 @@ function drawMonitor() {
   }
   const w = S.windows[0];
   $("m-window").innerHTML = w ? `<p class="cmd">${fmtT(w.t)}</p>` + w.presses.slice().sort((a, b) => a.delta_us - b.delta_us).map((p, i) =>
-    `<div class="row between" style="padding:5px 0;border-bottom:1px solid #ffffff0d"><span class="mono" style="font-weight:700;color:${i ? "#e8ecf7" : "#4cff91"}">${esc(p.id)} ${i ? "· +" + ms(p.delta_us) : "· first"}</span><span class="cmd">held ${ms(p.age_us)} · line after ${ms(p.lat_us)}</span></div>`).join("")
+    `<div style="padding:5px 0;border-bottom:1px solid #ffffff0d"><p class="mono" style="margin:0;font-weight:700;color:${i ? "#fbf7ee" : "#4cff91"}">${esc(p.id)} ${esc(tag(S.labels[p.id]))} ${i ? "· +" + ms(p.delta_us) : "· first"}</p><p class="cmd">held ${ms(p.age_us)} · line after ${ms(p.lat_us)}</p></div>`).join("")
     : `<p class="empty">No presses yet.</p>`;
   $("m-feed").innerHTML = S.feed.slice(0, 14).map((e) => `<p><span class="muted">${fmtT(e.t)}</span> ${esc(short(e.obj))}</p>`).join("") || `<p class="empty">Nothing yet.</p>`;
 }
@@ -447,11 +452,11 @@ function short(o) {
 function drawSetup() {
   const st = S.status;
   if (st) {
-    $("s-chan").innerHTML = chip(`CHANNEL ${st.channel} · ${st.channel_auto ? "AUTO" : "FIXED"}`, "#56d7ff");
+    $("s-chan").innerHTML = chip(`CHANNEL ${st.channel} · ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
     const bs = st.boot_scan;
     if (bs && bs.score_dbm) {
       const bar = (ch) => { const d = bs.score_dbm[ch], pct = Math.max(4, Math.min(100, (d + 100) * 1.7)); const on = String(st.channel) === ch;
-        return `<p class="mono" style="margin:0;font-weight:700;color:${on ? "#4cff91" : "#e8ecf7"}">ch ${ch}</p><i style="width:${pct}%;background:${on ? "#4cff91" : "#56d7ff"}"></i><p class="cmd">${d <= -100 ? "nothing" : d + " dBm"}</p>`; };
+        return `<p class="mono" style="margin:0;font-weight:700;color:${on ? "#4cff91" : "#fbf7ee"}">ch ${ch}</p><i style="width:${pct}%;background:${on ? "#4cff91" : "#f2b630"}"></i><p class="cmd">${d <= -100 ? "nothing" : d + " dBm"}</p>`; };
       $("s-radio").innerHTML = `<p class="over">Boot scan · interference per channel</p><div class="bars">${["1", "6", "11"].map(bar).join("")}</div><p class="cmd">At boot: was ${bs.channel_was}, chose ${bs.channel}.</p>`;
     } else $("s-radio").innerHTML = `<p class="cmd">${st.channel_auto ? "No boot scan data." : "Fixed channel: no scan at boot."}</p>`;
   }
@@ -470,7 +475,7 @@ function drawSetup() {
     const c = ctrl(n), h = c ? c.health : "unknown";
     return `<tr><td class="mono" style="font-weight:800;font-size:15px">${n}</td>
       <td><input data-tag="${esc(mac)}" value="${esc(tag(mac))}" placeholder="#__" style="width:80px;min-height:32px"></td>
-      <td class="mono muted">${esc(mac)}</td><td>${chip(h.toUpperCase(), HC[h] || "#8b93ad")}</td><td class="num">${c && c.rssi != null ? c.rssi : "—"}</td>
+      <td class="mono muted">${esc(mac)}</td><td>${chip(h.toUpperCase(), HC[h] || "#a89c88")}</td><td class="num">${c && c.rssi != null ? c.rssi : "—"}</td>
       <td><div class="row" style="gap:6px"><button class="btn sm" data-identify="${n}">Identify</button><button class="btn sm" data-renumber="${n}">Renumber</button><button class="btn sm danger" data-forget="${n}">Forget</button></div></td></tr>`;
   }).join("")}</table>` : `<p class="empty">No numbers yet. Reload, or power a controller on.</p>`;
 }
@@ -486,19 +491,19 @@ function drawController() {
   if (!busy(pick)) pick.innerHTML = st.controllers.map((c) => `<option value="${c.id}" ${c.id === sel() ? "selected" : ""}>${c.id} ${esc(tag(c.mac))}</option>`).join("");
   const c = ctrl(sel());
   if (!c) { $("c-body").innerHTML = `<p class="empty">No controllers.</p>`; return; }
-  const col = HC[c.health] || "#8b93ad";
+  const col = HC[c.health] || "#a89c88";
   const warn = c.rssi != null && c.rssi < -80 ? `<div class="banner warn"><p style="margin:0"><b style="color:var(--amber)">Weak signal.</b> ${c.rssi} dBm at the host${c.hellos_lost ? `, ${c.hellos_lost} HELLOs lost` : ""}. Move it closer or swap the board before a show.</p></div>` : "";
   const hist = S.rssi[c.id] || [];
   let svg = `<p class="empty">Collecting signal history from status polls…</p>`;
   if (hist.length > 1) {
     const t0 = hist[0][0], t1 = hist[hist.length - 1][0] || t0 + 1, y = (v) => 150 - Math.max(0, Math.min(150, (v + 100) * 3.75));
     const pts = hist.filter((p) => p[1] != null).map((p) => `${((p[0] - t0) / Math.max(1, t1 - t0) * 600).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
-    svg = `<svg viewBox="0 0 600 160" width="100%" height="160" role="img" aria-label="Signal history"><line x1="0" y1="${y(-60)}" x2="600" y2="${y(-60)}" stroke="#ffffff14"/><line x1="0" y1="${y(-80)}" x2="600" y2="${y(-80)}" stroke="#ffb14a66" stroke-dasharray="6 6"/><text x="4" y="${y(-60) - 4}" fill="#8b93ad" font-size="12">−60</text><text x="4" y="${y(-80) - 4}" fill="#ffb14a" font-size="12">−80</text><polyline fill="none" stroke="#56d7ff" stroke-width="2.5" points="${pts}"/></svg><p class="cmd">${fmtUp(Math.round(t1 - t0))} of status polls</p>`;
+    svg = `<svg viewBox="0 0 600 160" width="100%" height="160" role="img" aria-label="Signal history"><line x1="0" y1="${y(-60)}" x2="600" y2="${y(-60)}" stroke="#ffffff14"/><line x1="0" y1="${y(-80)}" x2="600" y2="${y(-80)}" stroke="#ffb14a66" stroke-dasharray="6 6"/><text x="4" y="${y(-60) - 4}" fill="#a89c88" font-size="12">−60</text><text x="4" y="${y(-80) - 4}" fill="#ffb14a" font-size="12">−80</text><polyline fill="none" stroke="#f2b630" stroke-width="2.5" points="${pts}"/></svg><p class="cmd">${fmtUp(Math.round(t1 - t0))} of status polls</p>`;
   }
   const wins = S.windows.filter((w) => w.presses.some((p) => p.id === c.id)).slice(0, 8);
   $("c-body").innerHTML = `
     <div class="row" style="gap:16px"><p style="margin:0;font-size:56px;font-weight:800;line-height:1">${c.id}</p>
-    <div><div class="row" style="gap:8px">${chip(c.health.toUpperCase(), col)}${chip("fw " + (c.fw || "?"), "#b4bbd3")}</div>
+    <div><div class="row" style="gap:8px">${chip(c.health.toUpperCase(), col)}${chip("fw " + (c.fw || "?"), "#d9cdb8")}</div>
     <p class="mono muted" style="margin:6px 0 0">${esc(c.mac)}${tag(c.mac) ? " · housing " + esc(tag(c.mac)) : ""}</p></div></div>
     ${warn}
     <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${FIELDS.map(([title, fs]) => `<div class="card"><p class="over">${title}</p><div class="kv">${fs.map(([k, help, f]) => {
@@ -506,7 +511,7 @@ function drawController() {
     <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
     <div class="card"><p class="over">Signal history</p>${svg}</div>
     <div class="card"><p class="over">Its presses in recent fairness windows</p>${wins.length ? `<div class="kv">${wins.map((w) => { const sorted = w.presses.slice().sort((a, b) => a.delta_us - b.delta_us); const i = sorted.findIndex((p) => p.id === c.id), p = sorted[i];
-      return `<p>${fmtT(w.t)} · place ${i + 1} of ${sorted.length}</p><p class="v" style="color:${i ? "#e8ecf7" : "#4cff91"}">${i ? "+" + ms(p.delta_us) : "first"} · line after ${ms(p.lat_us)}</p>`; }).join("")}</div>` : `<p class="empty">No presses from it yet.</p>`}</div></div>`;
+      return `<p>${fmtT(w.t)} · place ${i + 1} of ${sorted.length}</p><p class="v" style="color:${i ? "#fbf7ee" : "#4cff91"}">${i ? "+" + ms(p.delta_us) : "first"} · line after ${ms(p.lat_us)}</p>`; }).join("")}</div>` : `<p class="empty">No presses from it yet.</p>`}</div></div>`;
 }
 
 function drawTests() {
@@ -546,19 +551,19 @@ function tieMsg() {
 }
 
 const EFFECTS = [
-  ["demo", "Ten effects in turn.", ["#ff5c5c", "#ffb14a", "#4cff91", "#56d7ff", "#b07cff"]],
-  ["rainbow", "Colors flow along the row.", ["#ff5c5c", "#ffb14a", "#e8e84c", "#4cff91", "#56d7ff"]],
-  ["wave", "A swell travels the row.", ["#1b2547", "#2f6bff", "#56d7ff", "#2f6bff", "#1b2547"]],
-  ["chase", "One light runs down the row.", ["#1b2547", "#1b2547", "#56d7ff", "#1b2547", "#1b2547"]],
-  ["bounce", "To the end and back.", ["#1b2547", "#ffb14a", "#1b2547", "#1b2547", "#1b2547"]],
+  ["demo", "Ten effects in turn.", ["#ff5c5c", "#ffb14a", "#4cff91", "#f2b630", "#b07cff"]],
+  ["rainbow", "Colors flow along the row.", ["#ff5c5c", "#ffb14a", "#e8e84c", "#4cff91", "#f2b630"]],
+  ["wave", "A swell travels the row.", ["#3a3024", "#2f6bff", "#f2b630", "#2f6bff", "#3a3024"]],
+  ["chase", "One light runs down the row.", ["#3a3024", "#3a3024", "#f2b630", "#3a3024", "#3a3024"]],
+  ["bounce", "To the end and back.", ["#3a3024", "#ffb14a", "#3a3024", "#3a3024", "#3a3024"]],
   ["breathe", "All fade up and down.", ["#2f6bff", "#2f6bff", "#2f6bff", "#2f6bff", "#2f6bff"]],
   ["strobe", "White flashes, all at once.", ["#f4f6ff", "#f4f6ff", "#f4f6ff", "#f4f6ff", "#f4f6ff"]],
-  ["sparkle", "Random twinkles.", ["#1b2547", "#f4f6ff", "#1b2547", "#1b2547", "#f4f6ff"]],
+  ["sparkle", "Random twinkles.", ["#3a3024", "#f4f6ff", "#3a3024", "#3a3024", "#f4f6ff"]],
   ["fire", "Warm flicker.", ["#ff5c2e", "#ffb14a", "#ff7a2e", "#ffd04a", "#ff5c2e"]],
-  ["police", "Red and blue halves swap.", ["#ff3b3b", "#ff3b3b", "#1b2547", "#2f6bff", "#2f6bff"]],
-  ["fill", "The row fills one by one.", ["#4cff91", "#4cff91", "#4cff91", "#1b2547", "#1b2547"]],
-  ["count", "Each blinks its own number.", ["#f4f6ff", "#1b2547", "#4cff91", "#4cff91", "#1b2547"]],
-  ["sync", "Flash and measure timing.", ["#f4f6ff", "#1b2547", "#1b2547", "#1b2547", "#f4f6ff"]]
+  ["police", "Red and blue halves swap.", ["#ff3b3b", "#ff3b3b", "#3a3024", "#2f6bff", "#2f6bff"]],
+  ["fill", "The row fills one by one.", ["#4cff91", "#4cff91", "#4cff91", "#3a3024", "#3a3024"]],
+  ["count", "Each blinks its own number.", ["#f4f6ff", "#3a3024", "#4cff91", "#4cff91", "#3a3024"]],
+  ["sync", "Flash and measure timing.", ["#f4f6ff", "#3a3024", "#3a3024", "#3a3024", "#f4f6ff"]]
 ];
 function showMsg() {
   const m = {buzzair: "show", effect: S.effect};
@@ -588,7 +593,7 @@ function drawShows() {
       <div><p class="over">Median spread</p><p class="big" style="color:#4cff91">${med != null ? ms(med) : "—"}</p></div>
       <div><p class="over">Worst</p><p class="big">${spreads.length ? ms(spreads[spreads.length - 1]) : d && d.spread_max_us != null ? ms(d.spread_max_us) : "—"}</p></div>
       <div><p class="over">Flashes</p><p class="big">${d && d.flashes != null ? d.flashes : sy.length}</p></div></div>
-      ${Object.keys(lastLate).length ? `<p class="over">Last flash · late per controller</p><div class="bars">${Object.entries(lastLate).map(([id, us]) => `<p class="mono" style="margin:0;font-weight:700">${esc(id)}</p><i style="width:${Math.max(2, us / maxLate * 100)}%;background:#56d7ff"></i><p class="cmd">${ms(us)}</p>`).join("")}</div>` : ""}`;
+      ${Object.keys(lastLate).length ? `<p class="over">Last flash · late per controller</p><div class="bars">${Object.entries(lastLate).map(([id, us]) => `<p class="mono" style="margin:0;font-weight:700">${esc(id)}</p><i style="width:${Math.max(2, us / maxLate * 100)}%;background:#f2b630"></i><p class="cmd">${ms(us)}</p>`).join("")}</div>` : ""}`;
   }
 }
 
@@ -610,14 +615,14 @@ const kind = (e) => {
   if (o.buzzair === "window") return "window";
   return o.buzzair ? "buzzair" : "other";
 };
-const DIRC = {in: ["←", "#b07cff"], out: ["→", "#4cff91"], sys: ["•", "#8b93ad"]};
+const DIRC = {in: ["←", "#b07cff"], out: ["→", "#4cff91"], sys: ["•", "#a89c88"]};
 function drawConsole() {
   if (S.last) $("k-last").textContent = JSON.stringify(S.last, null, 2);
   if (S.paused) return;
   const box = $("k-log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
   const rows = S.log.filter((e) => S.filters[kind(e)]).slice(-500);
   box.innerHTML = rows.map((e) => { const [a, c] = DIRC[e.dir] || DIRC.sys; const k = kind(e);
-    const col = k === "game" ? "#4cff91" : e.obj && (e.obj.buzzair === "error" || e.obj.buzzair === "fatal" || e.obj.buzzair === "dropped") ? "#ff7a7a" : e.obj && e.obj.buzzair === "health" ? "#ffb14a" : k === "other" ? "#8b93ad" : "#cfd6ea";
+    const col = k === "game" ? "#4cff91" : e.obj && (e.obj.buzzair === "error" || e.obj.buzzair === "fatal" || e.obj.buzzair === "dropped") ? "#ff7a7a" : e.obj && e.obj.buzzair === "health" ? "#ffb14a" : k === "other" ? "#a89c88" : "#e9dfcb";
     return `<p><span class="muted">${fmtT(e.t)}</span> <b style="color:${c}">${a}</b> <span style="color:${col}">${esc(e.line)}</span></p>`; }).join("");
   if (atEnd) box.scrollTop = box.scrollHeight;
 }
