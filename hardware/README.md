@@ -6,7 +6,7 @@ Which board is which controller: `docs/operations.md`.
 | Folder | What |
 | --- | --- |
 | `esp32-s3-supermini-hw747/` | ESP32-S3 SuperMini — production controller (boards 30–39) |
-| `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers (boards 23–26) |
+| `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers only (boards 23–26); not for production (no RGB, no charger) |
 | `common/` | Parts not tied to one board: battery (700 mAh Li-ion), power switch, light pipe, buttons, RJ45, housings |
 
 BuzzAirHost is a Seeed XIAO ESP32-C3 with an external U.FL antenna

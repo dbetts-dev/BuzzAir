@@ -17,9 +17,11 @@ and reflash. Brian's game maps numbers to players in roster order, so
 - Board numbers (#13, #30, …) are the owner's inventory stickers
   (`BOARD_INVENTORY.md` in `dbettinger/ha_config`; the S3s #30–39 are
   not in it yet). Controller numbers are what players see.
-- The S3s are controllers `"1"`–`"10"` in board order. Future S3s
-  take `"11"`–`"20"`; the C3 bench boards are parked on `"11"`–`"14"`
-  until then.
+- The S3s are controllers `"1"`–`"10"` in board order. Production
+  controllers are S3s only (Dec 9, 2026); 10 more are on order. When
+  they arrive, free `"11"`–`"14"` from the C3 bench boards (`forget`)
+  so the new S3s take `"11"`–`"20"`. Plug them in one at a time, in
+  their physical row, so the numbers follow the row.
 
 ### Bench boards (Dec 7, 2026)
 
@@ -115,6 +117,11 @@ Controller LEDs:
 | Armed, but locked out of this window | slow-blink blue (same as idle) | slow blink |
 | Winner | fast-blink green | fast blink |
 | Someone else won | off | off |
+| Idle, LED show running (laptop, not in a game) | the show's effect | its brightness |
+
+The colors are placeholders until Brian's game sends its own (see
+`roadmap.md`, R2). Any game state other than idle ends a show at
+once, so a show can never hide who is armed or who won.
 
 ## Failure modes
 
@@ -197,8 +204,17 @@ python tools/buzzair_cli.py COM18 show stop
 
 `--ids 1,2,3,…` limits a show to those controllers, in that order:
 list them in their physical row so wave, chase, bounce and fill move
-along it. The S3s show colors; the C3s have one blue LED and show
-brightness only. All commands: `buzzair-host.md`, "LED shows".
+along it. The S3s show colors; the C3 bench boards have one blue LED
+and show brightness only, so leave them out (`--ids 1,2,…,10`).
+
+During a show BuzzAirHost broadcasts the show time 4× a second; each
+controller works out its own color from it and its position. The
+controllers never talk to each other, and no animation frames go over
+the radio (well under 1 % of airtime). A button press during a show
+still goes to the Pi, and adds a pulse along the row. The `sync`
+effect measures how far apart the flashes are: about 1–1.5 ms
+(median) on the 10 S3s, Dec 9. All commands: `buzzair-host.md`,
+"LED shows".
 
 ### Health checks
 

@@ -41,7 +41,9 @@ Behavior:
 - **Controller LEDs mirror the judge** (the Pico has no
   per-controller LEDs, so this is new). The state rides in the beacon,
   so a controller that missed a change catches up within 0.5 s
-  (`radio-reliability.md`).
+  (`radio-reliability.md`). While the game is idle, a laptop can run
+  an LED show on them ("LED shows" below); Brian's Pi never starts
+  one.
 - **Not done, on hold (Dec 8, 2026):** the 320-LED perimeter strip
   (GP20 on the Pico) — see `roadmap.md`.
 

@@ -32,6 +32,9 @@ unless noted. Where a decision was later superseded, that is stated.
   On a 700 mAh cell: ~6.6 h always-armed, ~27 h polling.
 - Rejected: ESP32-C3 SuperMini — no charger, no battery pads, no RGB
   (blue LED GPIO8 only). Good for the prototype, not for production.
+  Confirmed Dec 9, 2026 (Dave): S3s completely replace the C3s as
+  controllers — the C3's single blue LED cannot take part in RGB
+  effects or LED shows. 10 more S3s ordered (20 in all).
   ESP32-C6 SuperMini — in between on current draw, no integrated
   charger advantage over C3 for this use. Bare ESP32-C3-MINI-1 module
   + MCP73831 on a custom PCB — rejected by the soldering rule below.
@@ -119,6 +122,20 @@ Superseded by the decision above; kept for the reasoning.
   Update Dec 7: done — 12 Mbps presses (0.7.1) and the late-press
   correction (0.8.0) give the first press right in 200 / 200 rounds at
   1–5 ms and 198 / 199 at 0.5 ms (`integrity-tests.md`).
+
+## LED shows: idle only, show time from the host (Dec 9, 2026)
+
+- Bench and demo light shows (fw 0.11.0). BuzzAirHost broadcasts the
+  show time; each controller anchors to it on receive and draws its
+  own part from the time and its position. Rejected: sending
+  animation frames (radio traffic, and a lost frame is a visible
+  glitch) and controller-to-controller messages (no need — one
+  broadcast reaches all at the same instant, like the tie test).
+- **The game always wins:** shows run only while the judge is idle;
+  any other state in the beacon ends one on every controller, and the
+  host refuses to start one. Presses are never blocked by a show.
+- Started from the laptop only; Brian's Pi never sends `show`. A
+  game-driven light API is roadmap R2.
 
 ## 15 ms fairness window
 

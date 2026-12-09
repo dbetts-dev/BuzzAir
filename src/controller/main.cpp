@@ -6,7 +6,7 @@
 //
 // Button: onboard BOOT, active-low. Press AFTER boot only.
 //   C3: GPIO9. S3: GPIO0. Production customer button: GPIO4 + GND.
-// LED: C3: blue, GPIO8, active-low — blink patterns only.
+// LED: C3 (bench only): blue, GPIO8, active-low, PWM — brightness only.
 //   S3: WS2812 RGB, GPIO48 — placeholder color mapping (see below);
 //   per-state colors are game-configured in production.
 //   slow blink = IDLE, solid = ARMED, fast blink = winner/LOCKED,

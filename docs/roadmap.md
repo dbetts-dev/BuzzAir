@@ -236,6 +236,9 @@ idle slow-blink blue, armed solid white, not eligible slow-blink blue,
 winner fast-blink green, someone else won off. The colors are
 placeholders; Brian's game uses blue armed, green winner, orange not
 winner, red penalty and a color per team (`brian-integration.md`).
+While idle, a laptop can also run LED shows (fw 0.11.0: 12 effects
+plus a demo, in step on every controller; `operations.md`, "LED
+shows").
 
 ### Idea
 

@@ -120,6 +120,8 @@ item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
   USB-powered on the bench, no battery yet.
 - 4 ESP32-C3 SuperMini HW-466AB boards (Amazon X004CWS5ZP) as
   controllers `"11"`–`"14"`: BOOT GPIO9, blue LED GPIO8 (no RGB).
+  Bench only — production controllers are S3s (Dec 9); 10 more S3s
+  on order will take `"11"`–`"20"`.
 - BuzzAirHost on a Seeed XIAO ESP32-C3 with an external antenna.
 
 C3 and S3 controllers run the same code and packets; the board is a
