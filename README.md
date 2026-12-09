@@ -99,6 +99,7 @@ secrets file is needed.
 pio run -e controller_s3                                    # build
 pio run -t upload -e controller_s3 --upload-port COMx       # flash (USB data cable)
 python tools/buzzair_cli.py COM18 status                   # BuzzAirHost health
+py tools/buzzair_console.py COM18                           # live web console, http://localhost:8765
 python tools/integrity_suite.py COM18                       # full integrity run, ~6 min
 ```
 
@@ -126,6 +127,7 @@ lib/common/packet.h         # ESP-NOW packet formats
 src/controller/main.cpp     # controller (C3 and S3)
 src/buzzair_host/main.cpp   # BuzzAirHost
 tools/buzzair_cli.py        # laptop CLI: status, labels, survey, channel, soak, tie
+tools/buzzair_console.py    # laptop web console (+ .html page, console_tags.json)
 tools/integrity_suite.py    # integrity suite (Markdown report + JSON)
 docs/                       # see the table above
 docs/test-reports/          # one report per suite run

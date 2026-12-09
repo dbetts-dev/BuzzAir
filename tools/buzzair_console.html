@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuzzAir Console</title>
+<style>
+:root{--bg:#0b1020;--bar:#0e1530;--panel:#121a33;--deep:#070c1a;--line:#ffffff14;--text:#e8ecf7;--soft:#b4bbd3;--muted:#8b93ad;--cyan:#56d7ff;--green:#4cff91;--amber:#ffb14a;--red:#ff7a7a;--violet:#b07cff;--mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+a{color:var(--cyan)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:10px 24px;border-bottom:1px solid #ffffff18;background:var(--bar);position:sticky;top:0;z-index:5}
+.brand{font-weight:800;font-size:20px;margin:0}.brand span{color:var(--cyan);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1 1 480px}
+nav button{font-weight:600;font-size:14px;font-family:inherit;color:var(--soft);background:transparent;border:0;border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer}
+nav button:hover{background:#ffffff0d;color:var(--text)}
+nav button.on{background:#56d7ff1f;color:var(--cyan)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:700 12px var(--mono);padding:5px 9px;border-radius:6px;border:1.5px solid currentColor;white-space:nowrap;display:inline-block}
+main{max-width:1440px;margin:0 auto;padding:20px 24px 48px}
+section.tab{display:flex;flex-direction:column;gap:18px}
+section.tab[hidden]{display:none}
+h1{margin:0;font-size:24px;font-weight:800}
+h2{margin:0;font-size:17px;font-weight:800}
+.sub{margin:2px 0 0;color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.over{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin:0}
+.big{font-size:26px;font-weight:800;margin:4px 0 2px}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+.cmd{font:11px var(--mono);color:var(--muted);margin:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.split{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.split>.wide{flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.split>.side{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:18px}
+button.btn{font-weight:600;font-size:14px;font-family:inherit;color:var(--text);background:#1b2547;border:1px solid #ffffff22;border-radius:8px;padding:0 14px;min-height:40px;cursor:pointer}
+button.btn:hover{border-color:var(--cyan)}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--cyan);color:#06101f;border-color:var(--cyan)}
+button.danger{background:transparent;color:var(--red);border-color:#ff5c5c88}
+button.sm{min-height:32px;font-size:12px;padding:0 10px}
+label{font-size:12px;color:var(--soft);font-weight:600}
+.field{display:flex;flex-direction:column;gap:5px;flex:1 1 130px;min-width:0}
+input,select{font:500 14px var(--mono);color:var(--text);background:var(--bg);border:1px solid #ffffff2a;border-radius:8px;min-height:40px;padding:0 10px;width:100%}
+input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--cyan)}
+input[type=range]{padding:0;accent-color:var(--cyan)}
+input[type=color]{padding:2px;width:56px}
+.check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:var(--soft)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;min-height:140px;cursor:pointer;text-align:left;color:var(--text);font:inherit}
+.tile:hover{border-color:#56d7ff88}
+.tile .n{font-size:32px;font-weight:800;line-height:1;margin:0}
+.meter{height:6px;border-radius:3px;background:#ffffff14;overflow:hidden}
+.meter i{display:block;height:6px;border-radius:3px}
+.feed p,.log p{margin:0;font:12px/1.7 var(--mono);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.feed p{border-bottom:1px solid #ffffff0d;padding:3px 0}
+.log{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;height:560px;overflow:auto}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:11px;letter-spacing:.8px;text-transform:uppercase;padding:7px 8px;border-bottom:1px solid #ffffff18;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #ffffff0f;white-space:nowrap}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.banner{border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.warn{background:#ffb14a14;border:1px solid #ffb14a66}
+.bad{background:#ff5c5c14;border:1px solid #ff5c5c66}
+.info{background:#56d7ff14;border:1px solid #56d7ff55}
+.bars{display:grid;grid-template-columns:56px 1fr 80px;gap:8px 12px;align-items:center}
+.bars i{display:block;height:12px;border-radius:4px}
+.fx{font:inherit;color:var(--text);background:var(--bar);border:2px solid #ffffff1a;border-radius:12px;padding:12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.fx.on{border-color:var(--cyan)}
+.fx b{font-size:14px}.fx span{font-size:12px;color:var(--muted)}
+.dots{display:flex;gap:4px}.dots i{width:12px;height:12px;border-radius:6px;display:block}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}
+.kv p{margin:0;padding:6px 0;border-bottom:1px solid #ffffff0d}
+.kv .v{font-family:var(--mono);font-weight:700;text-align:right}
+.kv .h{grid-column:1/-1;font-size:11px;color:var(--muted);padding:0 0 6px}
+.filters button{font:700 12px var(--mono);border-radius:999px;padding:0 12px;min-height:32px;border:1.5px solid #ffffff33;background:transparent;color:var(--muted);cursor:pointer}
+.filters button.on{color:var(--text);border-color:var(--cyan);background:#56d7ff14}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:420px}
+#toasts div{background:#1b2547;border:1px solid #ffffff2a;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 6px 24px #0008}
+.empty{color:var(--muted);font-size:13px;margin:0}
+pre{margin:0;font:12px/1.55 var(--mono);color:#cfd6ea;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:560px}
+</style>
+</head>
+<body>
+<header class="top">
+<p class="brand">BuzzAir <span>Console</span></p>
+<nav id="nav" aria-label="Screens">
+<button data-tab="monitor" class="on">Monitor</button>
+<button data-tab="setup">Setup</button>
+<button data-tab="controller">Controller</button>
+<button data-tab="tests">Tests</button>
+<button data-tab="shows">LED shows</button>
+<button data-tab="console">Console</button>
+</nav>
+<div class="chips" id="chips"></div>
+</header>
+
+<main>
+<!-- MONITOR -->
+<section class="tab" id="tab-monitor">
+<div class="row between">
+<div><h1>Monitor</h1><p class="sub" id="m-sub">Waiting for BuzzAirHost…</p></div>
+<div class="row">
+<label class="check"><input type="checkbox" id="auto" checked> Refresh every 3 s</label>
+<button class="btn" id="m-identify">Identify all</button>
+<button class="btn" id="m-clear">Clear stats</button>
+<button class="btn pri" id="m-refresh">Refresh</button>
+</div>
+</div>
+<div class="grid-cards" id="m-cards"></div>
+<div class="split">
+<div class="wide">
+<div class="row between"><h2>Controllers</h2><p class="cmd">click one for detail</p></div>
+<div class="tiles" id="m-tiles"></div>
+</div>
+<div class="side">
+<div class="card"><div class="row between"><h2>Last fairness window</h2><p class="cmd">window</p></div><div id="m-window"></div></div>
+<div class="card feed"><div class="row between"><h2>Live lines</h2><p class="cmd">no status lines</p></div><div id="m-feed"></div></div>
+</div>
+</div>
+</section>
+
+<!-- SETUP -->
+<section class="tab" id="tab-setup" hidden>
+<div><h1>Setup</h1><p class="sub">Radio and controller numbers. Survey and channel changes take the radio off air for a few seconds.</p></div>
+<div class="split">
+<div class="side" style="flex-basis:420px">
+<div class="card">
+<div class="row between"><h2>Radio</h2><span id="s-chan"></span></div>
+<div id="s-radio"></div>
+<div class="row">
+<button class="btn pri" id="s-auto">Scan and pick (auto)</button>
+<button class="btn" id="s-survey">Survey networks</button>
+</div>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="s-fixch">Fix on channel</label><select id="s-fixch"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option></select></div>
+<button class="btn" id="s-fix">Fix</button>
+</div>
+<p class="cmd">auto: scans at every boot, moves only for a channel ≥ 6 dB quieter · fixed: no boot scan</p>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="s-rate">Press rate, Mbps</label><select id="s-rate"><option>1</option><option>2</option><option>6</option><option>9</option><option>11</option><option selected>12</option><option>18</option><option>24</option><option>36</option><option>48</option><option>54</option></select></div>
+<button class="btn" id="s-setrate">Set rate</button>
+</div>
+</div>
+<div class="card"><div class="row between"><h2>Survey</h2><p class="cmd" id="s-survey-at"></p></div><div id="s-survey-body"><p class="empty">No survey yet.</p></div></div>
+</div>
+<div class="wide">
+<div class="card">
+<div class="row between">
+<div><h2>Controller numbers</h2><p class="cmd" style="margin-top:4px">The number on each housing must match. Housing tags are saved on this laptop.</p></div>
+<div class="row"><button class="btn pri" id="s-number">Number by pressing…</button><button class="btn" id="s-labels">Reload</button><button class="btn danger" id="s-clearall">Clear all</button></div>
+</div>
+<div id="s-numbering"></div>
+<div class="scroll" id="s-numbers"></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- CONTROLLER -->
+<section class="tab" id="tab-controller" hidden>
+<div class="row between">
+<div class="row"><h1>Controller</h1><select id="c-pick" style="width:auto;min-width:120px"></select></div>
+<div class="row"><button class="btn" id="c-identify">Identify (blink number)</button><button class="btn" id="c-renumber">Renumber</button><button class="btn danger" id="c-forget">Forget</button></div>
+</div>
+<div id="c-body"></div>
+</section>
+
+<!-- TESTS -->
+<section class="tab" id="tab-tests" hidden>
+<div><h1>Bench tests</h1><p class="sub">Synthetic presses fired by the controllers, to prove delivery and ordering.</p></div>
+<div class="banner bad"><p style="margin:0;flex:1 1 400px"><b style="color:var(--red)">Not during a show.</b> While a test runs no controllerId lines are sent and real presses are ignored.</p><button class="btn danger" id="t-stop">Stop test</button></div>
+<div id="t-state"></div>
+<div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(400px,1fr))">
+<div class="card">
+<h2>Soak: does every press arrive?</h2>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="t-count">Presses each</label><input id="t-count" type="number" value="500" min="1"></div>
+<div class="field"><label for="t-int">Interval, ms</label><input id="t-int" type="number" value="40" min="1"></div>
+<label class="check"><input type="checkbox" id="t-se2e"> Through the game path (e2e)</label>
+</div>
+<div class="row"><button class="btn pri" id="t-soak">Run soak</button><p class="cmd" id="t-soak-cmd"></p></div>
+</div>
+<div class="card">
+<h2>Tie: is the first press reported first?</h2>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="t-rounds">Rounds</label><input id="t-rounds" type="number" value="100" min="1"></div>
+<div class="field"><label for="t-gap">Gap, µs</label><input id="t-gap" type="number" value="1000" min="0"></div>
+<div class="field" style="flex-basis:180px"><label for="t-ids">Controllers (blank = all)</label><input id="t-ids" type="text" placeholder="1,2,3"></div>
+<label class="check"><input type="checkbox" id="t-te2e"> e2e</label>
+</div>
+<div class="row"><button class="btn pri" id="t-tie">Run tie</button><p class="cmd" id="t-tie-cmd"></p></div>
+</div>
+</div>
+<div id="t-results"></div>
+</section>
+
+<!-- SHOWS -->
+<section class="tab" id="tab-shows" hidden>
+<div class="row between">
+<div><h1>LED shows</h1><p class="sub">Every controller's light, in step. Only while the game is idle.</p></div>
+<div class="row"><button class="btn danger" id="sh-stop">Stop show</button><button class="btn pri" id="sh-start">Start</button></div>
+</div>
+<div class="split">
+<div class="wide"><div class="card"><div class="row between"><h2>Effect</h2><p class="cmd" id="sh-cmd"></p></div><div class="tiles" id="sh-fx" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))"></div></div></div>
+<div class="side">
+<div class="card">
+<h2>Options</h2>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="sh-secs">Length, s</label><input id="sh-secs" type="number" placeholder="60 · demo 120"></div>
+<div class="field"><label for="sh-period">Cycle, ms</label><input id="sh-period" type="number" placeholder="effect default"></div>
+</div>
+<div class="row" style="align-items:flex-end">
+<label class="check"><input type="checkbox" id="sh-usecolor"> Own color</label>
+<input id="sh-color" type="color" value="#56d7ff">
+<div class="field"><label for="sh-step">Demo step, s</label><input id="sh-step" type="number" placeholder="8"></div>
+</div>
+<div class="field"><label for="sh-bri">Brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
+<div class="field"><label for="sh-ids">Row order (blank = all, by number)</label><input id="sh-ids" type="text" placeholder="1,2,3,4"></div>
+<div class="row"><button class="btn sm" id="sh-bytag">Order by housing tag</button><button class="btn sm" id="sh-clearids">All</button></div>
+</div>
+<div class="card"><h2>Now playing</h2><div id="sh-now"></div></div>
+<div class="card"><h2>Sync check</h2><div id="sh-sync"><p class="empty">Run the "sync" effect to measure how close the flashes land.</p></div></div>
+</div>
+</div>
+</section>
+
+<!-- CONSOLE -->
+<section class="tab" id="tab-console" hidden>
+<div><h1>Console</h1><p class="sub">Every line on the serial link, both ways. → laptop to BuzzAirHost, ← BuzzAirHost to laptop.</p></div>
+<div class="card">
+<div class="row" style="align-items:flex-end">
+<div class="field" style="flex:1 1 200px"><label for="k-tpl">Template</label><select id="k-tpl"></select></div>
+<div class="field" style="flex:999 1 520px"><label for="k-line">Line to send</label><input id="k-line" type="text"></div>
+<button class="btn pri" id="k-send">Send</button>
+</div>
+</div>
+<div class="split">
+<div class="wide">
+<div class="row between">
+<div class="row filters" id="k-filters"></div>
+<div class="row"><button class="btn sm" id="k-pause">Pause</button><button class="btn sm" id="k-save">Save log</button></div>
+</div>
+<div class="log" id="k-log"></div>
+</div>
+<div class="side"><div class="card"><h2>Last reply</h2><pre id="k-last">—</pre></div></div>
+</div>
+</section>
+</main>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const HC = {alive: "#4cff91", stale: "#ffb14a", offline: "#ff7a7a", unknown: "#8b93ad"};
+const LOADED = Date.now() / 1000;
+
+const S = {
+  tab: "monitor", conn: null, es: false, status: null, statusAt: 0, labels: {}, tags: {}, log: [],
+  windows: [], feed: [], survey: null, surveyBusy: false, test: null, results: {}, tieRounds: [],
+  show: null, showDone: null, syncs: [], rssi: {}, sel: null, numbering: null, effect: "demo",
+  paused: false, filters: {game: true, buzzair: true, status: false, window: true, other: true}, last: null
+};
+
+// ---- talking to BuzzAirHost --------------------------------------------
+async function send(obj) {
+  const r = await fetch("/send", {method: "POST", body: JSON.stringify(obj)}).catch(() => null);
+  if (!r || !r.ok) toast("Not sent: " + (r ? await r.text() : "console server not running"), true);
+  return r && r.ok;
+}
+function toast(msg, bad) {
+  const d = document.createElement("div");
+  d.textContent = msg;
+  if (bad) d.style.borderColor = "#ff5c5c";
+  $("toasts").appendChild(d);
+  setTimeout(() => d.remove(), 5000);
+}
+const ids = (txt) => txt.split(/[\s,]+/).filter(Boolean).map(String);
+const sel = () => S.sel || (S.status && S.status.controllers[0] && S.status.controllers[0].id);
+const ctrl = (id) => S.status && S.status.controllers.find((c) => c.id === id);
+const tag = (mac) => S.tags[mac] || "";
+
+const es = new EventSource("/events");
+es.onmessage = (e) => handle(JSON.parse(e.data));
+es.onopen = () => { S.es = true; render(); setTimeout(() => { if (S.conn) { send({buzzair: "status"}); send({buzzair: "labels"}); } }, 600); };
+es.onerror = () => { S.es = false; render(); };
+
+function handle(e) {
+  let obj = null;
+  try { obj = JSON.parse(e.line); } catch (_) { /* controller log or boot text */ }
+  e.obj = obj;
+  S.log.push(e);
+  if (S.log.length > 4000) S.log.splice(0, 1000);
+  const live = e.t > LOADED - 2;
+  if (e.dir === "sys" && obj) {
+    const was = S.conn;
+    S.conn = obj.console === "open";
+    if (S.conn && !was && live) { send({buzzair: "status"}); send({buzzair: "labels"}); }
+  }
+  if (e.dir === "in" && obj) inLine(obj, e, live);
+  render();
+}
+
+function inLine(o, e, live) {
+  if (o.controllerId) { S.feed.unshift(e); numberPress(o.controllerId, live); }
+  if (o.event) S.feed.unshift(e);
+  const k = o.buzzair;
+  if (!k) return;
+  if (k !== "status") { S.last = o; if (!["window", "health", "sync", "tie_round", "tie_fire"].includes(k)) S.feed.unshift(e); }
+  S.feed.length = Math.min(S.feed.length, 60);
+  switch (k) {
+    case "status":
+      S.status = o; S.statusAt = e.t;
+      for (const c of o.controllers) {
+        (S.rssi[c.id] = S.rssi[c.id] || []).push([e.t, c.rssi]);
+        if (S.rssi[c.id].length > 300) S.rssi[c.id].shift();
+        if (c.mac) S.labels[c.id] = c.mac;
+      }
+      break;
+    case "labels": S.labels = Object.assign({}, o.map); break;
+    case "label":
+      for (const [n, m] of Object.entries(S.labels)) if (m === o.mac) delete S.labels[n];
+      S.labels[o.id] = o.mac;
+      if (live) toast(`${tag(o.mac) || o.mac} is now number ${o.id}`);
+      break;
+    case "forgot": delete S.labels[o.id]; if (live) send({buzzair: "status"}); break;
+    case "labels_cleared": S.labels = {}; if (live) send({buzzair: "status"}); break;
+    case "stats_cleared": if (live) { toast("Counters cleared"); send({buzzair: "status"}); } break;
+    case "survey_started": S.surveyBusy = true; break;
+    case "survey": S.survey = Object.assign({at: e.t}, o); S.surveyBusy = false; break;
+    case "channel": if (live) { toast(`Channel ${o.channel}, ${o.channel_auto ? "auto" : "fixed"}`); send({buzzair: "status"}); } break;
+    case "rate": if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
+    case "window": S.windows.unshift(Object.assign({t: e.t}, o)); S.windows.length = Math.min(S.windows.length, 100); break;
+    case "health":
+      if (ctrl(o.id)) ctrl(o.id).health = o.state;
+      if (live && o.state !== "alive") toast(`Controller ${o.id} ${tag(S.labels[o.id])} is ${o.state}`);
+      break;
+    case "test_started": S.test = Object.assign({t: e.t}, o); S.tieRounds = []; break;
+    case "tie_round": S.tieRounds.unshift(o); S.tieRounds.length = Math.min(S.tieRounds.length, 50); break;
+    case "test_result": S.results[o.mode] = Object.assign({t: e.t}, o); S.test = null; break;
+    case "show_started": S.show = Object.assign({t: e.t, step: o.effect}, o); S.showDone = null; S.syncs = []; break;
+    case "show_step": if (S.show) S.show.step = o.effect; break;
+    case "show_done": S.showDone = Object.assign({t: e.t}, o); S.show = null; break;
+    case "sync": S.syncs.push(o); break;
+    case "error": if (live) toast("BuzzAirHost: " + (o.error || o.message || JSON.stringify(o)), true); break;
+    case "fatal": if (live) toast("BuzzAirHost FATAL: " + o.error, true); break;
+    case "dropped": break;
+  }
+}
+
+// ---- number by pressing ---------------------------------------------------
+function numberPress(id, live) {
+  const N = S.numbering;
+  if (!N || !live) return;
+  const mac = S.labels[id];
+  if (!mac) { toast(`Press from ${id}: MAC unknown yet, press again`, true); return; }
+  if (N.done.has(mac)) { toast(`${tag(mac) || mac} already numbered`); return; }
+  const want = String(N.next);
+  N.done.add(mac);
+  N.next++;
+  if (id === want) { toast(`${tag(mac) || mac} keeps number ${want}`); return; }
+  send({buzzair: "set_label", mac, id: want});
+}
+
+// ---- rendering -------------------------------------------------------------
+let pending = false;
+function render() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; draw(); });
+}
+const busy = (el) => el.contains(document.activeElement) && document.activeElement !== document.body;
+const fmtT = (t) => { const d = new Date(t * 1000); return d.toLocaleTimeString([], {hour12: false}) + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+const fmtUp = (s) => s == null ? "—" : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} m` : s >= 60 ? `${Math.floor(s / 60)} m ${s % 60} s` : `${s} s`;
+const ms = (us) => (us / 1000).toFixed(us < 10000 ? 2 : 1) + " ms";
+const chip = (txt, color) => `<span class="chip" style="color:${color}">${esc(txt)}</span>`;
+
+function draw() {
+  drawChips();
+  if (S.tab === "monitor") drawMonitor();
+  if (S.tab === "setup") drawSetup();
+  if (S.tab === "controller") drawController();
+  if (S.tab === "tests") drawTests();
+  if (S.tab === "shows") drawShows();
+  if (S.tab === "console") drawConsole();
+}
+
+function drawChips() {
+  const st = S.status;
+  let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HOST · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HOST PORT NOT OPEN", "#ff7a7a");
+  if (st) h += chip(`CH ${st.channel} ${st.channel_auto ? "AUTO" : "FIXED"}`, "#56d7ff");
+  if (S.test) h += chip(`TEST · ${S.test.mode || ""}`, "#ffb14a");
+  if (S.show) h += chip(`SHOW · ${S.show.step}`, "#b07cff");
+  if (S.numbering) h += chip(`NUMBERING · next ${S.numbering.next}`, "#56d7ff");
+  $("chips").innerHTML = h;
+}
+
+function drawMonitor() {
+  const st = S.status;
+  $("m-sub").textContent = st ? `Status ${Math.round(Date.now() / 1000 - S.statusAt)} s ago · BuzzAirHost up ${fmtUp(st.uptime_s)}` : (S.conn ? "Asking for status…" : "Waiting for BuzzAirHost…");
+  if (!st) { $("m-cards").innerHTML = ""; $("m-tiles").innerHTML = ""; }
+  else {
+    const cs = st.controllers, alive = cs.filter((c) => c.health === "alive").length;
+    const bs = st.boot_scan;
+    const usb = st.serial_short + st.rx_drops + st.hello_drops;
+    $("m-cards").innerHTML = `
+      <div class="card"><p class="over">Fleet</p><p class="big" style="color:${alive === cs.length && cs.length ? "#4cff91" : "#ffb14a"}">${alive} / ${cs.length} alive</p><p class="cmd">ready: ${st.ready}</p></div>
+      <div class="card"><p class="over">Channel</p><p class="big">${st.channel} ${chip(st.channel_auto ? "AUTO" : "FIXED", "#56d7ff")}</p><p class="cmd">${bs ? `boot scan: was ${bs.channel_was}, chose ${bs.channel}` : "no boot scan (fixed)"}</p></div>
+      <div class="card"><p class="over">Press rate</p><p class="big">${st.press_rate} Mbps</p><p class="cmd">round ${st.round}</p></div>
+      <div class="card"><p class="over">USB link</p><p class="big" style="color:${usb ? "#ffb14a" : "#4cff91"}">${usb ? "Losses" : "Clean"}</p><p class="cmd">serial_short ${st.serial_short} · rx_drops ${st.rx_drops} · hello_drops ${st.hello_drops} · diag_skipped ${st.diag_skipped}</p></div>`;
+    const byId = Object.fromEntries(cs.map((c) => [c.id, c]));
+    let h = "";
+    for (let n = 1; n <= 20; n++) {
+      const c = byId[String(n)];
+      if (!c) { h += `<div class="tile" style="cursor:default"><p class="n muted">${n}</p><p class="cmd">free</p></div>`; continue; }
+      const col = HC[c.health] || "#8b93ad", pct = c.rssi == null ? 0 : Math.max(4, Math.min(100, (c.rssi + 95) * 2.2));
+      h += `<button class="tile" data-ctrl="${c.id}">
+        <div class="row between" style="align-items:flex-start"><p class="n">${n}</p>${chip(c.health.toUpperCase(), col)}</div>
+        <p class="cmd">${esc(tag(c.mac) || c.mac.slice(-8))} · fw ${esc(c.fw || "?")}</p>
+        <div class="meter"><i style="width:${pct}%;background:${col}"></i></div>
+        <p class="cmd">${c.rssi ?? "—"} dBm · ${c.temp_c != null ? Math.round(c.temp_c) + " °C" : "—"}</p>
+        <p class="cmd">${c.last_seen_ms != null ? "seen " + (c.last_seen_ms / 1000).toFixed(1) + " s ago" : ""}</p></button>`;
+    }
+    $("m-tiles").innerHTML = h;
+  }
+  const w = S.windows[0];
+  $("m-window").innerHTML = w ? `<p class="cmd">${fmtT(w.t)}</p>` + w.presses.slice().sort((a, b) => a.delta_us - b.delta_us).map((p, i) =>
+    `<div class="row between" style="padding:5px 0;border-bottom:1px solid #ffffff0d"><span class="mono" style="font-weight:700;color:${i ? "#e8ecf7" : "#4cff91"}">${esc(p.id)} ${i ? "· +" + ms(p.delta_us) : "· first"}</span><span class="cmd">held ${ms(p.age_us)} · line after ${ms(p.lat_us)}</span></div>`).join("")
+    : `<p class="empty">No presses yet.</p>`;
+  $("m-feed").innerHTML = S.feed.slice(0, 14).map((e) => `<p><span class="muted">${fmtT(e.t)}</span> ${esc(short(e.obj))}</p>`).join("") || `<p class="empty">Nothing yet.</p>`;
+}
+function short(o) {
+  if (!o) return "";
+  if (o.controllerId) return `controllerId ${o.controllerId} → game`;
+  const k = o.buzzair;
+  if (k === "label") return `label ${o.id} · ${o.why || ""} · ${tag(o.mac) || o.mac}`;
+  if (k === "dropped") return `dropped ${o.id || o.mac} · ${o.reason}`;
+  if (k === "show_step") return `show step ${o.effect}`;
+  if (k === "test_result") return `test_result ${o.mode}`;
+  return JSON.stringify(o).slice(0, 90);
+}
+
+function drawSetup() {
+  const st = S.status;
+  if (st) {
+    $("s-chan").innerHTML = chip(`CHANNEL ${st.channel} · ${st.channel_auto ? "AUTO" : "FIXED"}`, "#56d7ff");
+    const bs = st.boot_scan;
+    if (bs && bs.score_dbm) {
+      const bar = (ch) => { const d = bs.score_dbm[ch], pct = Math.max(4, Math.min(100, (d + 100) * 1.7)); const on = String(st.channel) === ch;
+        return `<p class="mono" style="margin:0;font-weight:700;color:${on ? "#4cff91" : "#e8ecf7"}">ch ${ch}</p><i style="width:${pct}%;background:${on ? "#4cff91" : "#56d7ff"}"></i><p class="cmd">${d <= -100 ? "nothing" : d + " dBm"}</p>`; };
+      $("s-radio").innerHTML = `<p class="over">Boot scan · interference per channel</p><div class="bars">${["1", "6", "11"].map(bar).join("")}</div><p class="cmd">At boot: was ${bs.channel_was}, chose ${bs.channel}.</p>`;
+    } else $("s-radio").innerHTML = `<p class="cmd">${st.channel_auto ? "No boot scan data." : "Fixed channel: no scan at boot."}</p>`;
+  }
+  const sv = S.survey;
+  $("s-survey-at").textContent = S.surveyBusy ? "scanning… (~3 s)" : sv ? `${fmtT(sv.at)} · recommends ${sv.recommend}` : "";
+  if (sv) {
+    const aps = (sv.aps || []).slice().sort((a, b) => b.rssi - a.rssi);
+    $("s-survey-body").innerHTML = (sv.score_dbm ? `<p class="cmd">score ${Object.entries(sv.score_dbm).map(([c, d]) => `ch ${c}: ${d} dBm`).join(" · ")}</p>` : "") +
+      `<div class="scroll" style="max-height:340px;overflow:auto"><table><tr><th>Network</th><th class="num">Ch</th><th class="num">Signal</th></tr>${aps.map((a) => `<tr><td>${esc(a.ssid || "(hidden)")}</td><td class="num">${a.ch}</td><td class="num">${a.rssi} dBm</td></tr>`).join("")}</table></div>`;
+  }
+  const N = S.numbering;
+  $("s-numbering").innerHTML = N ? `<div class="banner info"><p style="margin:0;flex:1 1 300px"><b>Numbering by pressing.</b> Press each controller's button in row order. Next press becomes <b>${N.next}</b>.</p><button class="btn sm" id="s-number-stop">Done</button></div>` : "";
+  if (busy($("s-numbers"))) return;
+  const rows = Object.entries(S.labels).sort((a, b) => a[0] - b[0]);
+  $("s-numbers").innerHTML = rows.length ? `<table><tr><th>No.</th><th>Housing</th><th>MAC</th><th>Health</th><th>RSSI</th><th>Actions</th></tr>${rows.map(([n, mac]) => {
+    const c = ctrl(n), h = c ? c.health : "unknown";
+    return `<tr><td class="mono" style="font-weight:800;font-size:15px">${n}</td>
+      <td><input data-tag="${esc(mac)}" value="${esc(tag(mac))}" placeholder="#__" style="width:80px;min-height:32px"></td>
+      <td class="mono muted">${esc(mac)}</td><td>${chip(h.toUpperCase(), HC[h] || "#8b93ad")}</td><td class="num">${c && c.rssi != null ? c.rssi : "—"}</td>
+      <td><div class="row" style="gap:6px"><button class="btn sm" data-identify="${n}">Identify</button><button class="btn sm" data-renumber="${n}">Renumber</button><button class="btn sm danger" data-forget="${n}">Forget</button></div></td></tr>`;
+  }).join("")}</table>` : `<p class="empty">No numbers yet. Reload, or power a controller on.</p>`;
+}
+
+const FIELDS = [
+  ["Radio", [["rssi", "Signal at the host, dBm", (v) => v + " dBm"], ["channel", "Channel it is on"], ["press_mbps", "Rate of its last packet, Mbps"], ["hellos_lost", "HELLOs lost: it missed the host's beacon"], ["last_seen_ms", "Since its last packet", (v) => (v / 1000).toFixed(1) + " s"]]],
+  ["Press delivery", [["presses", "Presses received"], ["lost", "Lost (must stay 0)"], ["dups", "Duplicates dropped"], ["retried", "Presses that needed a retry"], ["tx_retries", "Radio retries"], ["tx_drops", "Sends the radio gave up on"], ["tx_slow", "Slow sends"]]],
+  ["Timing and power", [["fixes", "Late-press corrections reported"], ["fixes_applied", "Corrections that moved a press"], ["round", "Round it last saw"], ["temp_c", "Chip temperature", (v) => Math.round(v) + " °C"], ["battery_mv", "Battery", (v) => v + " mV"], ["reboots", "Reboots seen"], ["reset_reason", "Last reset"], ["uptime_s", "Up for", fmtUp], ["fw", "Firmware"]]]
+];
+function drawController() {
+  const st = S.status, pick = $("c-pick");
+  if (!st) { $("c-body").innerHTML = `<p class="empty">No status yet.</p>`; return; }
+  if (!busy(pick)) pick.innerHTML = st.controllers.map((c) => `<option value="${c.id}" ${c.id === sel() ? "selected" : ""}>${c.id} ${esc(tag(c.mac))}</option>`).join("");
+  const c = ctrl(sel());
+  if (!c) { $("c-body").innerHTML = `<p class="empty">No controllers.</p>`; return; }
+  const col = HC[c.health] || "#8b93ad";
+  const warn = c.rssi != null && c.rssi < -80 ? `<div class="banner warn"><p style="margin:0"><b style="color:var(--amber)">Weak signal.</b> ${c.rssi} dBm at the host${c.hellos_lost ? `, ${c.hellos_lost} HELLOs lost` : ""}. Move it closer or swap the board before a show.</p></div>` : "";
+  const hist = S.rssi[c.id] || [];
+  let svg = `<p class="empty">Collecting signal history from status polls…</p>`;
+  if (hist.length > 1) {
+    const t0 = hist[0][0], t1 = hist[hist.length - 1][0] || t0 + 1, y = (v) => 150 - Math.max(0, Math.min(150, (v + 100) * 3.75));
+    const pts = hist.filter((p) => p[1] != null).map((p) => `${((p[0] - t0) / Math.max(1, t1 - t0) * 600).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+    svg = `<svg viewBox="0 0 600 160" width="100%" height="160" role="img" aria-label="Signal history"><line x1="0" y1="${y(-60)}" x2="600" y2="${y(-60)}" stroke="#ffffff14"/><line x1="0" y1="${y(-80)}" x2="600" y2="${y(-80)}" stroke="#ffb14a66" stroke-dasharray="6 6"/><text x="4" y="${y(-60) - 4}" fill="#8b93ad" font-size="12">−60</text><text x="4" y="${y(-80) - 4}" fill="#ffb14a" font-size="12">−80</text><polyline fill="none" stroke="#56d7ff" stroke-width="2.5" points="${pts}"/></svg><p class="cmd">${fmtUp(Math.round(t1 - t0))} of status polls</p>`;
+  }
+  const wins = S.windows.filter((w) => w.presses.some((p) => p.id === c.id)).slice(0, 8);
+  $("c-body").innerHTML = `
+    <div class="row" style="gap:16px"><p style="margin:0;font-size:56px;font-weight:800;line-height:1">${c.id}</p>
+    <div><div class="row" style="gap:8px">${chip(c.health.toUpperCase(), col)}${chip("fw " + (c.fw || "?"), "#b4bbd3")}</div>
+    <p class="mono muted" style="margin:6px 0 0">${esc(c.mac)}${tag(c.mac) ? " · housing " + esc(tag(c.mac)) : ""}</p></div></div>
+    ${warn}
+    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${FIELDS.map(([title, fs]) => `<div class="card"><p class="over">${title}</p><div class="kv">${fs.map(([k, help, f]) => {
+      const v = c[k]; return `<p>${esc(help)}</p><p class="v">${v == null ? "—" : esc(f ? f(v) : v)}</p>`; }).join("")}</div></div>`).join("")}</div>
+    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+    <div class="card"><p class="over">Signal history</p>${svg}</div>
+    <div class="card"><p class="over">Its presses in recent fairness windows</p>${wins.length ? `<div class="kv">${wins.map((w) => { const sorted = w.presses.slice().sort((a, b) => a.delta_us - b.delta_us); const i = sorted.findIndex((p) => p.id === c.id), p = sorted[i];
+      return `<p>${fmtT(w.t)} · place ${i + 1} of ${sorted.length}</p><p class="v" style="color:${i ? "#e8ecf7" : "#4cff91"}">${i ? "+" + ms(p.delta_us) : "first"} · line after ${ms(p.lat_us)}</p>`; }).join("")}</div>` : `<p class="empty">No presses from it yet.</p>`}</div></div>`;
+}
+
+function drawTests() {
+  $("t-soak-cmd").textContent = JSON.stringify(soakMsg());
+  $("t-tie-cmd").textContent = JSON.stringify(tieMsg());
+  $("t-state").innerHTML = S.test ? `<div class="banner warn"><p style="margin:0"><b style="color:var(--amber)">Running:</b> ${esc(S.test.mode || "test")} since ${fmtT(S.test.t)}. ${S.tieRounds.length ? S.tieRounds.length + " tie_round lines so far." : ""}</p></div>` : "";
+  let h = "";
+  const tie = S.results.tie;
+  if (tie) {
+    h += `<div class="card"><div class="row between"><h2>Tie · ${tie.rounds} rounds · ${tie.spacing_us} µs apart · ${tie.controllers} controllers</h2><p class="cmd">${fmtT(tie.t)}</p></div>
+      <div class="grid-cards"><div><p class="over">Correct</p><p class="big" style="color:${tie.correct === tie.complete ? "#4cff91" : "#ffb14a"}">${tie.correct} / ${tie.complete}</p></div>
+      <div><p class="over">Wrong</p><p class="big">${tie.wrong}</p></div><div><p class="over">Incomplete</p><p class="big">${tie.incomplete}</p></div>
+      <div><p class="over">Timing error</p><p class="big">${ms(tie.err_avg_us)}</p><p class="cmd">avg · max ${ms(tie.err_max_us)}</p></div></div>
+      ${S.tieRounds.length ? `<p class="over">Rounds worth a look</p><div class="feed">${S.tieRounds.slice(0, 12).map((r) => `<p>${esc(JSON.stringify(r))}</p>`).join("")}</div>` : ""}</div>`;
+  }
+  const soak = S.results.soak;
+  if (soak) {
+    const cs = soak.controllers || [], lost = cs.reduce((a, c) => a + c.lost, 0), sent = cs.reduce((a, c) => a + c.sent, 0);
+    const cols = ["sent", "received", "lost", "retried", "max_attempt", "age_avg_us", "age_max_us", "rssi_avg", "rssi_min"];
+    h += `<div class="card"><div class="row between"><h2>Soak · ${soak.count} each · ${lost} lost of ${sent}</h2><p class="cmd">${fmtT(soak.t)}</p></div>
+      <div class="scroll"><table><tr><th>No.</th><th>Housing</th>${cols.map((k) => `<th class="num">${k.replace(/_/g, " ")}</th>`).join("")}</tr>
+      ${cs.map((c) => `<tr><td class="mono" style="font-weight:800">${c.id}</td><td class="mono">${esc(tag(S.labels[c.id]))}</td>${cols.map((k) => `<td class="num" style="${k === "lost" ? `color:${c.lost ? "#ff7a7a" : "#4cff91"}` : ""}">${c[k]}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
+  }
+  $("t-results").innerHTML = h || `<p class="empty">No results yet.</p>`;
+}
+function soakMsg() {
+  const m = {buzzair: "test", mode: "soak", count: +$("t-count").value, interval_ms: +$("t-int").value};
+  if ($("t-se2e").checked) m.e2e = true;
+  return m;
+}
+function tieMsg() {
+  const m = {buzzair: "test", mode: "tie", rounds: +$("t-rounds").value, spacing_us: +$("t-gap").value};
+  const list = ids($("t-ids").value);
+  if (list.length) m.ids = list;
+  if ($("t-te2e").checked) m.e2e = true;
+  return m;
+}
+
+const EFFECTS = [
+  ["demo", "Ten effects in turn.", ["#ff5c5c", "#ffb14a", "#4cff91", "#56d7ff", "#b07cff"]],
+  ["rainbow", "Colors flow along the row.", ["#ff5c5c", "#ffb14a", "#e8e84c", "#4cff91", "#56d7ff"]],
+  ["wave", "A swell travels the row.", ["#1b2547", "#2f6bff", "#56d7ff", "#2f6bff", "#1b2547"]],
+  ["chase", "One light runs down the row.", ["#1b2547", "#1b2547", "#56d7ff", "#1b2547", "#1b2547"]],
+  ["bounce", "To the end and back.", ["#1b2547", "#ffb14a", "#1b2547", "#1b2547", "#1b2547"]],
+  ["breathe", "All fade up and down.", ["#2f6bff", "#2f6bff", "#2f6bff", "#2f6bff", "#2f6bff"]],
+  ["strobe", "White flashes, all at once.", ["#f4f6ff", "#f4f6ff", "#f4f6ff", "#f4f6ff", "#f4f6ff"]],
+  ["sparkle", "Random twinkles.", ["#1b2547", "#f4f6ff", "#1b2547", "#1b2547", "#f4f6ff"]],
+  ["fire", "Warm flicker.", ["#ff5c2e", "#ffb14a", "#ff7a2e", "#ffd04a", "#ff5c2e"]],
+  ["police", "Red and blue halves swap.", ["#ff3b3b", "#ff3b3b", "#1b2547", "#2f6bff", "#2f6bff"]],
+  ["fill", "The row fills one by one.", ["#4cff91", "#4cff91", "#4cff91", "#1b2547", "#1b2547"]],
+  ["count", "Each blinks its own number.", ["#f4f6ff", "#1b2547", "#4cff91", "#4cff91", "#1b2547"]],
+  ["sync", "Flash and measure timing.", ["#f4f6ff", "#1b2547", "#1b2547", "#1b2547", "#f4f6ff"]]
+];
+function showMsg() {
+  const m = {buzzair: "show", effect: S.effect};
+  const num = (id, key) => { const v = $(id).value.trim(); if (v !== "") m[key] = +v; };
+  num("sh-secs", "secs"); num("sh-period", "period_ms");
+  if (S.effect === "demo") num("sh-step", "step_secs");
+  if ($("sh-usecolor").checked) m.color = $("sh-color").value.toUpperCase();
+  if (+$("sh-bri").value !== 120) m.brightness = +$("sh-bri").value;
+  const list = ids($("sh-ids").value);
+  if (list.length) m.ids = list;
+  return m;
+}
+function drawShows() {
+  $("sh-fx").querySelectorAll(".fx").forEach((b) => b.classList.toggle("on", b.dataset.fx === S.effect));
+  $("sh-cmd").textContent = JSON.stringify(showMsg());
+  $("sh-start").textContent = "Start " + S.effect;
+  const s = S.show, d = S.showDone;
+  $("sh-now").innerHTML = s ? `<div class="kv"><p>Show</p><p class="v">#${s.show_id} · ${esc(s.effect)}</p><p>Step</p><p class="v">${esc(s.step)}</p><p>Controllers</p><p class="v">${s.controllers}</p><p>Time left</p><p class="v">${Math.max(0, Math.round(s.secs - (Date.now() / 1000 - s.t)))} s</p></div>`
+    : d ? `<p class="empty">Last show ended: ${esc(d.reason)} at ${fmtT(d.t)}.</p>` : `<p class="empty">No show running.</p>`;
+  const sy = S.syncs;
+  if (sy.length || (d && d.flashes != null)) {
+    const spreads = sy.map((x) => x.spread_us).filter((v) => v != null).sort((a, b) => a - b);
+    const med = spreads.length ? spreads[Math.floor(spreads.length / 2)] : null;
+    const lastLate = sy.length ? sy[sy.length - 1].late_us || {} : {};
+    const maxLate = Math.max(1, ...Object.values(lastLate));
+    $("sh-sync").innerHTML = `<div class="grid-cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div><p class="over">Median spread</p><p class="big" style="color:#4cff91">${med != null ? ms(med) : "—"}</p></div>
+      <div><p class="over">Worst</p><p class="big">${spreads.length ? ms(spreads[spreads.length - 1]) : d && d.spread_max_us != null ? ms(d.spread_max_us) : "—"}</p></div>
+      <div><p class="over">Flashes</p><p class="big">${d && d.flashes != null ? d.flashes : sy.length}</p></div></div>
+      ${Object.keys(lastLate).length ? `<p class="over">Last flash · late per controller</p><div class="bars">${Object.entries(lastLate).map(([id, us]) => `<p class="mono" style="margin:0;font-weight:700">${esc(id)}</p><i style="width:${Math.max(2, us / maxLate * 100)}%;background:#56d7ff"></i><p class="cmd">${ms(us)}</p>`).join("")}</div>` : ""}`;
+  }
+}
+
+const TEMPLATES = {
+  status: {buzzair: "status"}, labels: {buzzair: "labels"},
+  set_label: {buzzair: "set_label", mac: "AA:BB:CC:DD:EE:01", id: "1"}, forget: {buzzair: "forget", id: "20"},
+  clear_labels: {buzzair: "clear_labels"}, clear_stats: {buzzair: "clear_stats"}, survey: {buzzair: "survey"},
+  "set_channel N": {buzzair: "set_channel", channel: 1}, "set_channel auto": {buzzair: "set_channel", channel: "auto"},
+  set_rate: {buzzair: "set_rate", mbps: 12}, "test soak": {buzzair: "test", mode: "soak", count: 200, interval_ms: 40},
+  "test tie": {buzzair: "test", mode: "tie", rounds: 50, spacing_us: 1000}, "test stop": {buzzair: "test", mode: "stop"},
+  show: {buzzair: "show", effect: "demo"}, "show stop": {buzzair: "show", effect: "stop"},
+  "judge: ARMED": {type: "WINDOW_STATE", payload: {windowState: "ARMED"}}, "judge: RESET": {type: "RESET"}
+};
+const kind = (e) => {
+  const o = e.obj;
+  if (!o) return "other";
+  if (o.controllerId || o.event || o.type) return "game";
+  if (o.buzzair === "status") return "status";
+  if (o.buzzair === "window") return "window";
+  return o.buzzair ? "buzzair" : "other";
+};
+const DIRC = {in: ["←", "#b07cff"], out: ["→", "#4cff91"], sys: ["•", "#8b93ad"]};
+function drawConsole() {
+  if (S.last) $("k-last").textContent = JSON.stringify(S.last, null, 2);
+  if (S.paused) return;
+  const box = $("k-log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  const rows = S.log.filter((e) => S.filters[kind(e)]).slice(-500);
+  box.innerHTML = rows.map((e) => { const [a, c] = DIRC[e.dir] || DIRC.sys; const k = kind(e);
+    const col = k === "game" ? "#4cff91" : e.obj && (e.obj.buzzair === "error" || e.obj.buzzair === "fatal" || e.obj.buzzair === "dropped") ? "#ff7a7a" : e.obj && e.obj.buzzair === "health" ? "#ffb14a" : k === "other" ? "#8b93ad" : "#cfd6ea";
+    return `<p><span class="muted">${fmtT(e.t)}</span> <b style="color:${c}">${a}</b> <span style="color:${col}">${esc(e.line)}</span></p>`; }).join("");
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// ---- wiring ----------------------------------------------------------------
+function go(tab) {
+  S.tab = tab;
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("section.tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
+  if (tab === "setup" && S.conn) send({buzzair: "labels"});
+  render();
+}
+$("nav").addEventListener("click", (e) => { const t = e.target.closest("button"); if (t) go(t.dataset.tab); });
+$("m-tiles").addEventListener("click", (e) => { const t = e.target.closest("[data-ctrl]"); if (t) { S.sel = t.dataset.ctrl; go("controller"); } });
+$("m-refresh").onclick = () => send({buzzair: "status"});
+$("m-clear").onclick = () => confirm("Zero every counter on BuzzAirHost?") && send({buzzair: "clear_stats"});
+$("m-identify").onclick = () => send({buzzair: "show", effect: "count", secs: 30});
+$("auto").onchange = render;
+
+$("s-auto").onclick = () => send({buzzair: "set_channel", channel: "auto"});
+$("s-survey").onclick = () => { S.surveyBusy = true; send({buzzair: "survey"}); render(); };
+$("s-fix").onclick = () => confirm(`Fix BuzzAir on channel ${$("s-fixch").value}? Boot scans stop until you choose auto again.`) && send({buzzair: "set_channel", channel: +$("s-fixch").value});
+$("s-setrate").onclick = () => send({buzzair: "set_rate", mbps: +$("s-rate").value});
+$("s-labels").onclick = () => { send({buzzair: "labels"}); send({buzzair: "status"}); };
+$("s-clearall").onclick = () => confirm("Forget every number? Controllers renumber in the order they are heard.") && send({buzzair: "clear_labels"});
+$("s-number").onclick = () => {
+  const start = prompt("Number by pressing: first number to give out?", "1");
+  if (!start) return;
+  S.numbering = {next: Math.max(1, Math.min(20, parseInt(start, 10) || 1)), done: new Set()};
+  send({buzzair: "labels"});
+  render();
+};
+document.addEventListener("click", (e) => {
+  if (e.target.id === "s-number-stop") { S.numbering = null; send({buzzair: "status"}); render(); }
+  const d = e.target.dataset || {};
+  if (d.identify) send({buzzair: "show", effect: "count", ids: [d.identify], secs: 20});
+  if (d.renumber) renumber(d.renumber);
+  if (d.forget && confirm(`Forget number ${d.forget}? The controller takes the lowest free number when it is next heard.`)) send({buzzair: "forget", id: d.forget});
+});
+$("s-numbers").addEventListener("change", (e) => {
+  const mac = e.target.dataset.tag;
+  if (!mac) return;
+  const v = e.target.value.trim();
+  if (v) S.tags[mac] = v; else delete S.tags[mac];
+  fetch("/tags", {method: "POST", body: JSON.stringify(S.tags)});
+});
+function renumber(n) {
+  const mac = S.labels[n];
+  const to = prompt(`New number for ${tag(mac) || mac} (now ${n}). A controller that has it now loses it.`, n);
+  if (to && to !== n) send({buzzair: "set_label", mac, id: String(parseInt(to, 10))});
+}
+
+$("c-pick").onchange = (e) => { S.sel = e.target.value; render(); };
+$("c-identify").onclick = () => sel() && send({buzzair: "show", effect: "count", ids: [sel()], secs: 20});
+$("c-renumber").onclick = () => sel() && renumber(sel());
+$("c-forget").onclick = () => sel() && confirm(`Forget number ${sel()}?`) && send({buzzair: "forget", id: sel()});
+
+["t-count", "t-int", "t-se2e", "t-rounds", "t-gap", "t-ids", "t-te2e"].forEach((id) => $(id).addEventListener("input", render));
+$("t-soak").onclick = () => send(soakMsg());
+$("t-tie").onclick = () => send(tieMsg());
+$("t-stop").onclick = () => send({buzzair: "test", mode: "stop"});
+
+$("sh-fx").innerHTML = EFFECTS.map(([id, desc, c]) => `<button class="fx" data-fx="${id}"><div class="dots">${c.map((x) => `<i style="background:${x}"></i>`).join("")}</div><b>${id}</b><span>${desc}</span></button>`).join("");
+$("sh-fx").addEventListener("click", (e) => { const b = e.target.closest(".fx"); if (b) { S.effect = b.dataset.fx; render(); } });
+["sh-secs", "sh-period", "sh-usecolor", "sh-color", "sh-step", "sh-bri", "sh-ids"].forEach((id) => $(id).addEventListener("input", () => { $("sh-bri-v").textContent = $("sh-bri").value; render(); }));
+$("sh-start").onclick = () => send(showMsg());
+$("sh-stop").onclick = () => send({buzzair: "show", effect: "stop"});
+$("sh-clearids").onclick = () => { $("sh-ids").value = ""; render(); };
+$("sh-bytag").onclick = () => {
+  if (!S.status) return;
+  const n = (c) => parseInt((tag(c.mac) || "").replace(/\D/g, ""), 10);
+  const list = S.status.controllers.filter((c) => c.health === "alive" && !isNaN(n(c))).sort((a, b) => n(a) - n(b)).map((c) => c.id);
+  $("sh-ids").value = list.join(",");
+  render();
+};
+
+$("k-tpl").innerHTML = Object.keys(TEMPLATES).map((k) => `<option>${esc(k)}</option>`).join("");
+$("k-tpl").onchange = () => ($("k-line").value = JSON.stringify(TEMPLATES[$("k-tpl").value]));
+$("k-line").value = JSON.stringify(TEMPLATES.status);
+const sendRaw = () => { let o; try { o = JSON.parse($("k-line").value); } catch (_) { toast("Not valid JSON", true); return; } send(o); };
+$("k-send").onclick = sendRaw;
+$("k-line").addEventListener("keydown", (e) => { if (e.key === "Enter") sendRaw(); });
+$("k-filters").innerHTML = Object.keys(S.filters).map((k) => `<button data-f="${k}" class="${S.filters[k] ? "on" : ""}">${k}</button>`).join("");
+$("k-filters").addEventListener("click", (e) => { const f = e.target.dataset.f; if (!f) return; S.filters[f] = !S.filters[f]; e.target.classList.toggle("on", S.filters[f]); render(); });
+$("k-pause").onclick = (e) => { S.paused = !S.paused; e.target.textContent = S.paused ? "Resume" : "Pause"; render(); };
+$("k-save").onclick = () => {
+  const txt = S.log.map((e) => `${new Date(e.t * 1000).toISOString()} ${e.dir} ${e.line}`).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], {type: "text/plain"}));
+  a.download = "buzzair-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log";
+  a.click();
+};
+
+fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
+setInterval(() => {
+  if ($("auto").checked && S.es && S.conn && !S.test && document.visibilityState === "visible" && ["monitor", "controller", "setup"].includes(S.tab)) send({buzzair: "status"});
+  render();
+}, 3000);
+</script>
+</body>
+</html>
