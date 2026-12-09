@@ -1,0 +1,29 @@
+# BuzzAir bridge: owns BuzzAirHost's USB port, gives Brian's game a
+# virtual serial port at /run/buzzair/game, and serves the BuzzAir
+# Console on port 8765. See docs/pi-bridge.md.
+#
+# Install: sudo cp tools/pi/buzzair-bridge.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now buzzair-bridge
+
+[Unit]
+Description=BuzzAir bridge and console
+After=dev-ttyACM0.device
+# Up before the game: game-show.service opens its port once at startup.
+Before=game-show.service
+
+[Service]
+Type=simple
+# Same user as game-show.service, so the game can open the virtual port.
+User=bcunningham2
+# Creates /run/buzzair, owned by that user.
+RuntimeDirectory=buzzair
+RuntimeDirectoryPreserve=yes
+WorkingDirectory=/home/bcunningham2/BuzzAir
+ExecStart=/usr/bin/python3 tools/buzzair_console.py /dev/ttyACM0 --game-port /run/buzzair/game --listen 0.0.0.0 --no-browser
+# Counts as started only once the game's port exists.
+ExecStartPost=/bin/sh -c 'for i in $(seq 50); do [ -e /run/buzzair/game ] && exit 0; sleep 0.1; done; exit 1'
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

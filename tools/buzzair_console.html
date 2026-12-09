@@ -100,6 +100,10 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 <button data-tab="shows">LED shows</button>
 <button data-tab="console">Console</button>
 </nav>
+<div class="row" style="gap:4px">
+<label class="check" title="Beep on every press (not during tests)"><input type="checkbox" id="snd-beep"> Beep</label>
+<label class="check" title="Say the controller's number"><input type="checkbox" id="snd-say"> Say number</label>
+</div>
 <div class="chips" id="chips"></div>
 </header>
 
@@ -274,7 +278,7 @@ const S = {
 // ---- talking to BuzzAirHost --------------------------------------------
 async function send(obj) {
   const r = await fetch("/send", {method: "POST", body: JSON.stringify(obj)}).catch(() => null);
-  if (!r || !r.ok) toast("Not sent: " + (r ? await r.text() : "console server not running"), true);
+  if (!r || !r.ok) toast((r && r.status === 409 ? "Waiting: " : "Not sent: ") + (r ? await r.text() : "console server not running"), true);
   return r && r.ok;
 }
 function toast(msg, bad) {
@@ -301,17 +305,19 @@ function handle(e) {
   S.log.push(e);
   if (S.log.length > 4000) S.log.splice(0, 1000);
   const live = e.t > LOADED - 2;
-  if (e.dir === "sys" && obj) {
+  if (e.dir === "sys" && obj && (obj.console === "open" || obj.console === "closed")) {
     const was = S.conn;
     S.conn = obj.console === "open";
+    if ("game_active" in obj) { S.gameActive = obj.game_active; S.locked = obj.locked; S.bridge = obj.bridge; }
     if (S.conn && !was && live) { send({buzzair: "status"}); send({buzzair: "labels"}); }
   }
+  if (e.dir === "game" && obj && live) S.feed.unshift(e);
   if (e.dir === "in" && obj) inLine(obj, e, live);
   render();
 }
 
 function inLine(o, e, live) {
-  if (o.controllerId) { S.feed.unshift(e); numberPress(o.controllerId, live); }
+  if (o.controllerId) { S.feed.unshift(e); numberPress(o.controllerId, live); if (live && !S.test) pressSound(o.controllerId); }
   if (o.event) S.feed.unshift(e);
   const k = o.buzzair;
   if (!k) return;
@@ -401,6 +407,8 @@ function drawChips() {
   if (S.test) h += chip(`TEST · ${S.test.mode || ""}`, "#ffb14a");
   if (S.show) h += chip(`SHOW · ${S.show.step}`, "#b07cff");
   if (S.numbering) h += chip(`NUMBERING · next ${S.numbering.next}`, "#f2b630");
+  if (S.bridge) h += chip(S.gameActive ? "GAME IN PLAY · setup waits" : "GAME IDLE", S.gameActive ? "#ff7a7a" : "#4cff91");
+  if (S.locked) h += chip("READ-ONLY", "#ffb14a");
   $("chips").innerHTML = h;
 }
 
@@ -615,7 +623,7 @@ const kind = (e) => {
   if (o.buzzair === "window") return "window";
   return o.buzzair ? "buzzair" : "other";
 };
-const DIRC = {in: ["←", "#b07cff"], out: ["→", "#4cff91"], sys: ["•", "#a89c88"]};
+const DIRC = {in: ["←", "#b07cff"], out: ["→", "#4cff91"], game: ["⇒", "#f2b630"], sys: ["•", "#a89c88"]};
 function drawConsole() {
   if (S.last) $("k-last").textContent = JSON.stringify(S.last, null, 2);
   if (S.paused) return;
@@ -715,6 +723,43 @@ $("k-save").onclick = () => {
   a.download = "buzzair-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log";
   a.click();
 };
+
+// ---- press sound: walk away and still hear every press --------------------
+let audio = null, lastBeep = 0;
+function pressSound(id) {
+  const now = performance.now();
+  if ($("snd-beep").checked && audio && now - lastBeep > 120) {  // one beep per burst
+    lastBeep = now;
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = "sine";
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+  if ($("snd-say").checked && "speechSynthesis" in window) {
+    if (speechSynthesis.pending) speechSynthesis.cancel();  // don't fall behind a burst
+    const tg = tag(S.labels[id]);
+    speechSynthesis.speak(new SpeechSynthesisUtterance(tg ? `${id}, ${tg.replace("#", "board ")}` : String(id)));
+  }
+}
+// Browsers only allow sound after a click on the page: the tick box is it.
+for (const id of ["snd-beep", "snd-say"]) {
+  try { $(id).checked = localStorage.getItem(id) === "1"; } catch (_) { /* private window */ }
+  $(id).addEventListener("change", () => {
+    try { localStorage.setItem(id, $(id).checked ? "1" : "0"); } catch (_) { /* ignore */ }
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    if ($(id).checked) pressSound(S.status && S.status.controllers[0] ? S.status.controllers[0].id : "1");
+  });
+}
+document.addEventListener("click", () => {
+  if (($("snd-beep").checked || $("snd-say").checked) && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio) audio.resume();
+}, {once: true});
 
 fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
 setInterval(() => {

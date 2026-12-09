@@ -36,6 +36,11 @@ What was built and verified, by date (all Dec 2026). Test details:
 The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
 and UNLOCK logic they verified lives on in BuzzAirHost.
 
+Dec 9, after the table above: console press sound; console bridge mode
+for the Pi (tested on the laptop with a stand-in game, 390 presses,
+not yet run on Linux); first 700 mAh cell and power switch on board
+#30; walk test (`radio-reliability.md`).
+
 ## Where BuzzAirHost has lived
 
 | Dates | Board | Notes |

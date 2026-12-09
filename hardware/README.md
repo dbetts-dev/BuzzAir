@@ -33,7 +33,8 @@ patterns per game state: `docs/operations.md`.
 `src/controller/main.cpp` returns -1, reported as `battery_mv: null`.
 No reliable S3 SuperMini schematic exists: measure on a real board
 (check the `BAT` pad), look for a divider to a GPIO, and if there is
-none add one (e.g. 100k + 100k, BAT → ADC1 GPIO1). Do not guess a pin.
+none add one (100k + 100k, B+ → ADC1 GPIO1; wiring and pin picture in
+[the S3 notes](esp32-s3-supermini-hw747/README.md)). Do not guess a pin.
 The S3 draws ~88–91 mA receiving: ~6.6 h always-armed on 700 mAh.
 
 ## Bringing up a new board

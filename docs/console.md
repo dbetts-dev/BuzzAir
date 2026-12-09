@@ -9,8 +9,9 @@ BuzzAirHost or on Brian's side.
 
 ![The Monitor screen: 14 controllers alive on channel 1](images/console-monitor.png)
 
-**Bench and setup only.** On show day Brian's Pi owns BuzzAirHost's
-port, and this console cannot run alongside it.
+On a laptop it is for bench and setup. On show day Brian's Pi owns
+BuzzAirHost's port; to run the console alongside his game, use the
+bridge mode on the Pi ([pi-bridge.md](pi-bridge.md)).
 
 ## Start it
 
@@ -30,6 +31,10 @@ opens the page in your browser. **Ctrl+C** in the terminal stops it.
 | `--http-port 8800` | another web port, if 8765 is taken |
 | `--no-browser` | don't open the browser |
 | `--tags FILE` | another housing-tags file (default `tools/console_tags.json`) |
+| `--lock` | read-only: only status, labels and stopping a test or show |
+| `--listen ADDR` | address for the page (default 127.0.0.1; `0.0.0.0` serves the LAN) |
+| `--game-port PATH` | bridge on the Pi: virtual serial port for the game (Linux) |
+| `--game-tcp PORT` | bridge test on any OS: the game connects to 127.0.0.1:PORT |
 
 Good to know:
 
@@ -39,10 +44,17 @@ Good to know:
 - **It doesn't reset BuzzAirHost** when it opens the port (DTR and RTS
   stay low). If USB drops, it reopens the port every 2 s by itself; the
   top-right chip shows `HOST PORT NOT OPEN` meanwhile.
-- **This laptop only:** the page listens on 127.0.0.1, so other
-  machines on the network can't reach it.
+- **This laptop only by default:** the page listens on 127.0.0.1, so
+  other machines on the network can't reach it.
 - Reloading the page is safe: the server keeps the last 5000 lines and
   replays them, then carries on live.
+
+## Press sound
+
+Tick **Beep** (top right) to hear every `controllerId` line, from the
+BOOT button or the wired button; **Say number** speaks the controller
+and its sticker. Both are remembered. After a reload, click the page
+once so the browser allows sound. Quiet during bench tests.
 
 ## The screens
 
@@ -146,7 +158,7 @@ is normal).
 ### Console
 
 Every line on the serial link: → laptop to BuzzAirHost, ← BuzzAirHost
-to laptop, • the console's own notes.
+to laptop, ⇒ from the game (bridge mode), • the console's own notes.
 
 - **Template** fills the send box with any command; edit it and press
   **Send** or Enter. Judge messages can be sent too, to try the game
