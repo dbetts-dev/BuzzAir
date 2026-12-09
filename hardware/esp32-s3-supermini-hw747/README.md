@@ -73,8 +73,7 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 
 | Indicator | What it tells you |
 | --- | --- |
-| Red power LED | The board has 3.3 V (USB, or battery with the switch on). Nothing about charge level |
-| Charge LED (4054-type charger) | Usually lit while charging, off when full (not yet confirmed on our boards). Firmware cannot read it |
+| Red LED | Battery/charger related; **not** a power LED (the board has none). A 4054-type charger usually lights it while charging and turns it off when full (not yet confirmed on our boards). Firmware cannot read it |
 | RGB LED (GPIO48) | Whatever the firmware shows; nothing about power yet |
 
 The power switch is in series with B+, so it must be **on to charge**.
@@ -113,7 +112,7 @@ Linked, not committed:
 
 - TP4054 charger datasheet.
 - Board schematic (or our own traced one), especially the BAT node,
-  any divider to a GPIO, and the power LED.
+  any divider to a GPIO, and what drives the red LED.
 - Dimension drawing / 3D model for housing fit and light pipe placement.
 - Photos of front, back and silkscreen of one of our boards.
 - Measured battery runtime over a show length.

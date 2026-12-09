@@ -112,7 +112,7 @@ and will get it wrong.
 | | A: deep sleep only | B: soft power latch (chosen direction) |
 | --- | --- | --- |
 | Extra parts | none | ~4–6 through-hole parts, or a small module |
-| Off current | whole board's sleep draw — power LED (~1–3 mA), WS2812 (~0.5–1 mA), LDO quiescent; unmeasured | ≈0 (MOSFET leakage only) |
+| Off current | whole board's sleep draw — WS2812 (~0.5–1 mA), LDO quiescent; unmeasured | ≈0 (MOSFET leakage only) |
 | Storage life (700 mAh) | days to months, depends on the measurement | months; limited by the cell's self-discharge |
 | C3 bench boards | BOOT (GPIO9) can't wake a C3 | works — the button switches power, not a wake pin |
 | Firmware | sleep/wake, RTC channel cache | hold pin, auto-off, USB detect |
@@ -164,7 +164,7 @@ charger output goes?). B-1 depends on this.
 - Trace the S3 board's power path (B+, `BAT` pad, VBUS, LDO, power
   LED) and record it in `hardware/esp32-s3-supermini-hw747/`.
 - Measure the board's deep-sleep current from the battery (small test
-  firmware that sleeps at once), with and without the power LED.
+  firmware that sleeps at once).
   Decides whether option A is a good interim.
 - Battery sense: implement `read_battery_mv()` — needed for
   low-battery auto-off.
@@ -223,8 +223,8 @@ charger output goes?). B-1 depends on this.
   topped up) or on a shelf? On the dock, storage drain matters less
   and option A may be enough for v1.
 - Idle-off timeout length, and how the operator triggers `POWER_OFF`.
-- Does the power-LED pinhole stay? With a latch, "off" really is off,
-  so the light pipe on the RGB can show power state instead.
+- Does the charge-LED pinhole stay once the charge state is read by
+  firmware and shown on the RGB?
 - B-1 vs B-2 (phase B1).
 
 ## R2 — Light ring on each controller (multi-LED)
