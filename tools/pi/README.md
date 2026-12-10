@@ -3,7 +3,7 @@
 These files are synced copies. The source is `dbetts-dev/BuzzAir`
 (`tools/`, private). For a change or update, ask @dbettinger.
 
-The bridge owns the buzzer host's USB port, gives the game a virtual
+The bridge owns BuzzAirHive's USB port, gives the game a virtual
 serial port at `/run/buzzair/game`, and serves a console at
 `http://<pi>:8765`. The console has **no password**: anyone on the same
 network can open it. Add `--lock` to `ExecStart` to make it watch-only.

@@ -12,7 +12,7 @@ which it quits.
 
 1. Flash the controller with fw 0.13.0 or later (USB).
 2. Charge it fully: switch **on**, USB in, overnight to be safe.
-3. Put it a few meters from BuzzAirHost, so weak signal and retries
+3. Put it a few meters from BuzzAirHive, so weak signal and retries
    don't skew the result.
 4. Keep the laptop plugged in with the lid open.
 5. In your own PowerShell window, start the console:

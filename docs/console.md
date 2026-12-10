@@ -1,16 +1,16 @@
 # BuzzAir Console
 
-A live web page for BuzzAirHost, run from a laptop. It shows every
+A live web page for BuzzAirHive, run from a laptop. It shows every
 controller's health, sets up the radio and the controller numbers, runs
 the bench tests and the LED shows, and has a raw console for every
 serial line. Every control sends one of the `{"buzzair":…}` commands in
-[buzzair-host.md](buzzair-host.md); nothing new is needed on
-BuzzAirHost or on Brian's side.
+[buzzair-hive.md](buzzair-hive.md); nothing new is needed on
+BuzzAirHive or on Brian's side.
 
 ![The Monitor screen: 14 controllers alive on channel 1](images/console-monitor.png)
 
 On a laptop it is for bench and setup. On show day Brian's Pi owns
-BuzzAirHost's port; to run the console alongside his game, use the
+BuzzAirHive's port; to run the console alongside his game, use the
 bridge mode on the Pi ([pi-bridge.md](pi-bridge.md)).
 
 ## Start it
@@ -27,7 +27,7 @@ opens the page in your browser. **Ctrl+C** in the terminal stops it.
 
 | Option | Use |
 | --- | --- |
-| `COM18` | BuzzAirHost's port (on Linux, `/dev/ttyACM0`) |
+| `COM18` | BuzzAirHive's port (on Linux, `/dev/ttyACM0`) |
 | `--http-port 8800` | another web port, if 8765 is taken |
 | `--no-browser` | don't open the browser |
 | `--tags FILE` | another housing-tags file (default `tools/console_tags.json`) |
@@ -41,9 +41,9 @@ Good to know:
 - **One program per port.** While the console runs, `buzzair_cli.py`,
   `integrity_suite.py` and serial monitors can't open COM18. Stop the
   console first (Ctrl+C).
-- **It doesn't reset BuzzAirHost** when it opens the port (DTR and RTS
+- **It doesn't reset BuzzAirHive** when it opens the port (DTR and RTS
   stay low). If USB drops, it reopens the port every 2 s by itself; the
-  top-right chip shows `HOST PORT NOT OPEN` meanwhile.
+  top-right chip shows `HIVE PORT NOT OPEN` meanwhile.
 - **This laptop only by default:** the page listens on 127.0.0.1, so
   other machines on the network can't reach it.
 - Reloading the page is safe: the server keeps the last 5000 lines and
@@ -58,7 +58,7 @@ once so the browser allows sound. Quiet during bench tests.
 
 ## The screens
 
-The header chips show the link (`HOST · fw …`), the channel and mode,
+The header chips show the link (`HIVE · fw …`), the channel and mode,
 and a running test, show or numbering.
 
 ### Monitor
@@ -79,7 +79,7 @@ open (not during a test).
   and press → USB line time.
 - **Live lines:** presses and replies, newest first (no `status`).
 - **Identify all:** each controller blinks its own number for 30 s
-  (`show count`). **Clear stats** zeroes every counter on BuzzAirHost.
+  (`show count`). **Clear stats** zeroes every counter on BuzzAirHive.
 
 ### Setup
 
@@ -137,7 +137,7 @@ real presses are ignored. Each form shows the exact command it sends.
 ### LED shows
 
 Light shows on the controllers, all in step. Only while the game is
-idle: BuzzAirHost refuses to start one otherwise, and arming a round,
+idle: BuzzAirHive refuses to start one otherwise, and arming a round,
 a test or a channel change stops it.
 
 1. Pick an effect (demo runs ten of them in turn).
@@ -157,7 +157,7 @@ is normal).
 
 ### Console
 
-Every line on the serial link: → laptop to BuzzAirHost, ← BuzzAirHost
+Every line on the serial link: → laptop to BuzzAirHive, ← BuzzAirHive
 to laptop, ⇒ from the game (bridge mode), • the console's own notes.
 
 - **Template** fills the send box with any command; edit it and press
@@ -179,7 +179,7 @@ to laptop, ⇒ from the game (bridge mode), • the console's own notes.
 }
 ```
 
-Edit it in the Setup screen or by hand. BuzzAirHost doesn't know the
+Edit it in the Setup screen or by hand. BuzzAirHive doesn't know the
 stickers: only MACs and numbers. To check a sticker against a MAC,
 **Identify** the number and see which board blinks.
 

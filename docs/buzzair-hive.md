@@ -1,25 +1,25 @@
-# BuzzAirHost — protocol and commands
+# BuzzAirHive — protocol and commands
 
-BuzzAirHost replaces Brian's Buzz Pico on the venue Pi's USB. It
+BuzzAirHive replaces Brian's Buzz Pico on the venue Pi's USB. It
 speaks the Pico's USB-serial JSON-lines protocol exactly
 (`pico/buzz_pico/main.py` and `server/src/shared/buzzer/inputs/hardwareInput.ts`
 in `brianncunningham/game-show` @ `0dc27d3`), so **nothing changes on
-Brian's side**. Source: `src/buzzair_host/main.cpp`; PlatformIO env
-`buzzair_host`. 115200 baud, one JSON object per line.
+Brian's side**. Source: `src/buzzair_hive/main.cpp`; PlatformIO env
+`buzzair_hive`. 115200 baud, one JSON object per line.
 
 ## The game protocol (what Brian's Pi uses)
 
-**Up (BuzzAirHost → Pi):**
+**Up (BuzzAirHive → Pi):**
 
 | Line | When |
 | --- | --- |
 | `{"controllerId":"N"}` | one per press, `N` = `"1"`–`"20"`, earliest first within the fairness window |
 | `{"event":"CLOCK_EXPIRED"}` | a clock started by `CLOCK_START` (or `LED_EFFECT` `clock`) ran out |
 
-**Down (Pi → BuzzAirHost):** Brian's judge events
+**Down (Pi → BuzzAirHive):** Brian's judge events
 `{type, timestamp, payload}` and flat LED commands `{"event": …}`.
 
-| Message | What BuzzAirHost does |
+| Message | What BuzzAirHive does |
 | --- | --- |
 | `WINDOW_STATE` ARMED | eligible controllers solid, those in `failedControllers` slow-blink; presses from `failedControllers` are dropped |
 | `WINDOW_STATE` IDLE / WAITING | everyone back to idle |
@@ -31,7 +31,7 @@ Brian's side**. Source: `src/buzzair_host/main.cpp`; PlatformIO env
 
 Behavior:
 
-- **Fairness:** each press is put on BuzzAirHost's clock (receive time
+- **Fairness:** each press is put on BuzzAirHive's clock (receive time
   − `age_us`) and held 15 ms after the first; then every press in the
   window goes out earliest first. Brian's judge accepts the first line
   it reads, so it agrees with BuzzAir's ranking.
@@ -74,7 +74,7 @@ dropped: `{"buzzair":"dropped","mac":…,"reason":"no_free_label"}`.
 
 | Top level | Meaning |
 | --- | --- |
-| `fw`, `uptime_s`, `channel`, `channel_auto`, `press_rate`, `round` | BuzzAirHost's own state |
+| `fw`, `uptime_s`, `channel`, `channel_auto`, `press_rate`, `round` | BuzzAirHive's own state |
 | `boot_scan` | auto mode (fw 0.12.0+): the boot scan — `channel_was`, the `channel` it chose, `score_dbm` for 1 / 6 / 11 |
 | `ready` | every numbered controller is alive (and there is at least one) |
 | `rx_drops`, `hello_drops` | presses / HELLOs lost to a full receive queue |
@@ -98,7 +98,7 @@ Unprompted lines:
 
 | Line | When |
 | --- | --- |
-| `{"buzzair":"ready","role":"BuzzAirHost","fw":…,"channel_auto":true,"boot_scan":{…},"channel":…,"window_ms":15}` | boot (often before anyone has the port open — `status` repeats `boot_scan`) |
+| `{"buzzair":"ready","role":"BuzzAirHive","fw":…,"channel_auto":true,"boot_scan":{…},"channel":…,"window_ms":15}` | boot (often before anyone has the port open — `status` repeats `boot_scan`) |
 | `{"buzzair":"health","id":"3","state":"stale"}` | a controller changes health |
 | `{"buzzair":"window","presses":[{"id","delta_us","age_us","lat_us"},…]}` | after each fairness window: every press, its gap from the first, and press → line latency |
 | `{"buzzair":"dropped","id":"1","reason":"failed"}` | a press from a locked-out controller |
@@ -114,9 +114,9 @@ Unprompted lines:
 | `{"buzzair":"set_channel","channel":11,"keep_mode":true}` | moves without changing auto / fixed (the integrity suite) |
 
 **Auto mode** (fw 0.12.0+, the default): at every boot, before its
-first beacon, BuzzAirHost scans (~1.5 s) and moves only if another of
+first beacon, BuzzAirHive scans (~1.5 s) and moves only if another of
 1 / 6 / 11 is at least **6 dB quieter** (4× less interference) than
-the stored channel. The margin keeps a host that reboots mid-show on
+the stored channel. The margin keeps a Hive that reboots mid-show on
 the same channel unless the venue really changed, so the controllers
 need not search. The scan counts nearby networks and their signal, not
 how busy they are: the walk test and a short soak are still the real
@@ -149,7 +149,7 @@ path (tie rounds then print `tie_fire` with the order first) — for
 
 Light shows on the controllers' LEDs, all in step. **Only while the
 game is idle:** arming, a winner, a test, a survey or a channel change
-stops a show at once, and BuzzAirHost refuses to start one otherwise.
+stops a show at once, and BuzzAirHive refuses to start one otherwise.
 Presses still go to the Pi as usual during a show; a press also sends
 a white pulse spreading out from that controller.
 
@@ -170,7 +170,7 @@ alive controller by number).
   per ten, a short green one per unit): finds a controller on the
   bench.
 - `sync` — a white flash every period. Each controller also reports
-  the moment it lit as a test press, and BuzzAirHost compares them on
+  the moment it lit as a test press, and BuzzAirHive compares them on
   its own clock: `{"buzzair":"sync","flash":N,"spread_us":…,"late_us":{"1":…}}`
   per flash, totals (`flashes`, `incomplete`, `spread_avg_us`,
   `spread_max_us`) in the final `show_done`.
@@ -181,7 +181,7 @@ Replies: `show_started` (`effect`, `show_id`, `controllers`, `secs`),
 
 How it stays in step: the controllers share no clock, so every show
 packet carries the show time (microseconds since it started, on
-BuzzAirHost's clock). One broadcast reaches every controller at the
+BuzzAirHive's clock). One broadcast reaches every controller at the
 same instant, so each sets "show start = my time at receive − show
 time" and draws the effect from the show time and its position. The
 packet repeats every 250 ms; a controller keeps the earliest start it
@@ -192,9 +192,9 @@ microsecond, not at the next pass of the main loop. Details:
 
 ## Real serial capture (bench, Dec 4, 2026)
 
-Taken with the first build (`host_pico`, fw 0.4.0). Host = board 24;
+Taken with the first build (`host_pico`, fw 0.4.0). Hive = board 24;
 board 25 = `"1"`, board 23 = `"2"`. The laptop played the Pi, sending
-Brian's judge messages verbatim. `<` = host → Pi, `>` = Pi → host.
+Brian's judge messages verbatim. `<` = Hive → Pi, `>` = Pi → Hive.
 
 ```
 > {"type":"WINDOW_STATE","timestamp":1764806460000,"payload":{"windowId":"ntt-1","windowState":"ARMED","isSteal":false,"earlyBuzzPenalty":false,"failedControllers":[]}}
@@ -225,7 +225,7 @@ Brian's judge messages verbatim. `<` = host → Pi, `>` = Pi → host.
 | `CLOCK_START` → `CLOCK_EXPIRED` | PASS, 3.006 s for 3000 ms |
 | Port open with DTR/RTS asserted (node serialport default) | PASS, no reset |
 | 6× clean open/close | PASS, no reset, replies every time |
-| Labels persist across host RST | PASS |
+| Labels persist across Hive RST | PASS |
 | Force-killing the program holding the port (Windows) | **USB stopped accepting writes** until RST |
 
 The integrity suite now covers these continuously
@@ -238,6 +238,6 @@ The integrity suite now covers these continuously
    stall above is the main risk; if it reproduces on Linux, add
    USB recovery in firmware.
 2. The 320-LED strip plan, with Brian (on hold (Dec 8, 2026)).
-3. A reboot of the host emits ROM boot text on USB; Brian's parser
+3. A reboot of the Hive emits ROM boot text on USB; Brian's parser
    logs it as malformed and carries on (as with the Pico's plain-text
    banner).

@@ -4,13 +4,13 @@
 installed on a Pi.** The virtual-port part runs on Linux only and has
 not been tried yet; see "Before the first show" below.
 
-Brian's server holds BuzzAirHost's port all show long, so the
+Brian's server holds BuzzAirHive's port all show long, so the
 [BuzzAir Console](console.md) can't open it alongside. The bridge
 solves that without changing Brian's code: it owns the USB port and
 hands the game a virtual serial port that behaves like the Pico's.
 
 ```
-BuzzAirHost ─USB─ /dev/ttyACM0 ── buzzair bridge ──┬── /run/buzzair/game ── Brian's server (code unchanged)
+BuzzAirHive ─USB─ /dev/ttyACM0 ── buzzair bridge ──┬── /run/buzzair/game ── Brian's server (code unchanged)
                                                    └── http://<pi>:8765 ── BuzzAir Console (any browser on the LAN)
 ```
 
@@ -53,13 +53,13 @@ daemon-reload`, `sudo systemctl disable --now buzzair-bridge`, restart
 
 ## What the bridge does
 
-- **Game lines pass straight through.** BuzzAirHost → game: every line
+- **Game lines pass straight through.** BuzzAirHive → game: every line
   that is not a `buzzair` diagnostic (`{"controllerId":…}`,
   `{"event":"CLOCK_EXPIRED"}`), written to the game before anything
-  else. Game → BuzzAirHost: every line, unchanged. The `buzzair`
+  else. Game → BuzzAirHive: every line, unchanged. The `buzzair`
   diagnostics (status, window, health…) go to the console only, so
   Brian's parser sees less than today.
-- **It can't change who won.** The order is fixed on BuzzAirHost
+- **It can't change who won.** The order is fixed on BuzzAirHive
   (fairness window) before a line reaches the bridge, which only
   passes lines along in order.
 - **Added delay** (bench, Dec 9, 390 presses): median **0.05 ms**,
@@ -114,7 +114,7 @@ does not retry, so the bridge must be up first. The service file
 starts it before `game-show` and counts it started only once
 `/run/buzzair/game` exists.
 
-**Port name:** if BuzzAirHost is not `/dev/ttyACM0`, use its stable
+**Port name:** if BuzzAirHive is not `/dev/ttyACM0`, use its stable
 name in `ExecStart`: `ls /dev/serial/by-id/` and pick the Espressif
 entry.
 
@@ -126,11 +126,11 @@ entry.
    console's Console tab shows his judge lines (⇒) and the presses.
 3. Restart the bridge mid-game (`sudo systemctl restart
    buzzair-bridge`) and confirm the game reconnects within ~3 s.
-4. Unplug and replug BuzzAirHost: the bridge reopens it; Brian's server
+4. Unplug and replug BuzzAirHive: the bridge reopens it; Brian's server
    keeps its virtual port the whole time.
 
 The integrity suite still runs from the laptop, straight on
-BuzzAirHost's port, not through the bridge.
+BuzzAirHive's port, not through the bridge.
 
 ## Testing it on the laptop
 

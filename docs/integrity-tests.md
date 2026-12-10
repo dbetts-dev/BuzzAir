@@ -1,6 +1,6 @@
 # Integrity tests — BuzzAir as a replacement for the wired Buzz Pico
 
-The question: can BuzzAir (radio controllers + BuzzAirHost) replace
+The question: can BuzzAir (radio controllers + BuzzAirHive) replace
 Brian's wired Buzz Pico without the game ever getting a wrong or
 missing answer? `tools/integrity_suite.py` answers it with numbers,
 on the bench, without anyone pressing a button. Latest results:
@@ -28,7 +28,7 @@ notice.**
 
 ## Running it
 
-BuzzAirHost fw ≥ 0.6.1 on USB, every labeled controller powered and
+BuzzAirHive fw ≥ 0.6.1 on USB, every labeled controller powered and
 `alive`. Bench only: the suite floods the Pi path and moves the radio
 channel (and moves it back).
 
@@ -47,7 +47,7 @@ the same day adds `-HHMM`).
 How the laptop stands in for the Pi: it sends Brian's judge messages
 (`WINDOW_STATE`, `RESET`, `CLOCK_START`) verbatim and reads the
 `{"controllerId":"N"}` lines exactly as Brian's `hardwareInput.ts`
-would. For "e2e" tests BuzzAirHost (fw 0.6.1) lets the controllers'
+would. For "e2e" tests BuzzAirHive (fw 0.6.1) lets the controllers'
 synthetic test presses through the **real** path — lockout check,
 fairness window, `controllerId` output — and adds `lat_us` (press →
 line written) to its `window` diagnostic. Real button presses are
@@ -57,17 +57,17 @@ still not forwarded during a test.
 
 | Test | What it does | Pass |
 | --- | --- | --- |
-| `preflight` | `status`: who is alive, channel, fw | `ready`, ≥ 2 controllers alive, all on the host's channel |
-| `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no BuzzAirHost reset, a reply every time |
+| `preflight` | `status`: who is alive, channel, fw | `ready`, ≥ 2 controllers alive, all on the Hive's channel |
+| `serial` | 12 malformed / unknown / oversized / binary lines, 10 port close + re-opens, 50 USB round trips | no BuzzAirHive reset, a reply every time |
 | `soak` | every controller sends 3000 presses (10 ms mean, randomized so they collide) | **0 lost** |
 | `burst` | every controller sends 1000 presses ~2 ms apart, all at once | **0 lost** |
 | `e2e` | judge ARMED, every controller sends 1000 presses through the real path; count the `controllerId` lines | **every press → exactly one line**, no strays |
 | `lockout` | ARMED with controller 1 in `failedControllers`, 300 presses each, then `RESET` and 20 more | locked: 0 lines, every press dropped; others: all through; after RESET: all through |
-| `order` | 200 tie rounds at 5, 2, 1, 0.5, 0.25 ms spacing: BuzzAirHost broadcasts a shuffled order, controller *k* fires *k* × spacing later | at ≥ 2 ms, the Pi's **first line is the first press in ≥ 99 %** of rounds |
+| `order` | 200 tie rounds at 5, 2, 1, 0.5, 0.25 ms spacing: BuzzAirHive broadcasts a shuffled order, controller *k* fires *k* × spacing later | at ≥ 2 ms, the Pi's **first line is the first press in ≥ 99 %** of rounds |
 | `state` | judge ARMED; poll `status` until every controller reports the new round | all within 15 s (HELLO every 5 s bounds the *reporting*; the beacon applies it in < 0.5 s) |
 | `clock` | 10× `CLOCK_START 2000` → `CLOCK_EXPIRED`, timed on the laptop | within ± 20 ms |
 | `channel` | move to another channel, wait for every controller, 200-press soak there, move back | each move ≤ 20 s, 0 lost |
-| `stability` | after everything | no BuzzAirHost or controller reboot |
+| `stability` | after everything | no BuzzAirHive or controller reboot |
 
 Statistics in the report: loss rates come with a **95 % upper
 bound** (rule of three when nothing was lost: 0 in *n* → < 3/*n*);
@@ -96,7 +96,7 @@ The runs are listed oldest first.
 ### Dec 5: first full run, 3 C3 controllers — 11 / 11
 
 [`test-reports/2026-12-05-integrity.md`](test-reports/2026-12-05-integrity.md)
-(BuzzAirHost on channel 1, bench distance), 5.8 min.
+(BuzzAirHive on channel 1, bench distance), 5.8 min.
 
 | | BuzzAir, measured | Wired Buzz Pico |
 | --- | --- | --- |
@@ -125,14 +125,14 @@ Reading it:
   the winner right 99–100 % of the time down to 1 ms.
 - **The price is ~15 ms of latency** — the fairness window, by
   design, and constant (p50 → p99 is 2 ms). It is far below what a
-  player or the host can notice, and every controller pays it equally.
+  player or the Hive can notice, and every controller pays it equally.
 - Below 0.5 ms the full order (2nd vs 3rd) is close to a coin toss
   (one radio frame's airtime); the winner is still right 82–98 %.
 
-### Dec 5 afternoon: new BuzzAirHost board, 4 controllers — 8 / 11
+### Dec 5 afternoon: new BuzzAirHive board, 4 controllers — 8 / 11
 
 [`test-reports/2026-12-05-integrity-1231.md`](test-reports/2026-12-05-integrity-1231.md).
-BuzzAirHost moved to board 14 (Seeed XIAO ESP32-C3, external
+BuzzAirHive moved to board 14 (Seeed XIAO ESP32-C3, external
 antenna); board 24 became controller `"4"`. Same firmware, same
 bench, channel 1.
 
@@ -144,16 +144,16 @@ bench, channel 1.
 | e2e, lockout, order, state, clock, serial, stability | PASS — 4000 / 4000 lines, lockout exact, first press right 100 % at 2 ms, 98.5 % at 1 ms |
 
 What the counters say: every lost press is a controller `tx_drop`
-(gave up after all resends), and BuzzAirHost counted **1430 and 1265
-duplicates** from controllers 1 and 2 (board 24 as host: 1–9). So the
-presses *arrived*, but the radio acknowledgement from BuzzAirHost
+(gave up after all resends), and BuzzAirHive counted **1430 and 1265
+duplicates** from controllers 1 and 2 (board 24 as Hive: 1–9). So the
+presses *arrived*, but the radio acknowledgement from BuzzAirHive
 often did not get back, the controller resent, and after 6 tries gave
 up. Controller 3, nearest (−37 dBm), had 0 duplicates and 0 lost.
 Board 14 hears the controllers well (−37 to −62 dBm vs −70 to −79
-via board 24), so the weak direction is **BuzzAirHost → controller**:
+via board 24), so the weak direction is **BuzzAirHive → controller**:
 the XIAO's transmit path (antenna connector / placement / TX power)
 or an extra controller's airtime. Not yet separated — open item:
-swap the host back to board 24 with 4 controllers, and check board
+swap the Hive back to board 24 with 4 controllers, and check board
 14's U.FL connection.
 
 (The 5 ms ordering row is skipped with 4 controllers: 3 × 5 ms
@@ -168,7 +168,7 @@ S3 SuperMini joined as controller `"5"`.
 | | Board 24 (stock) | Board 14 (whip) | Board 13 (A-01) |
 | --- | --- | --- | --- |
 | Controllers | 3 | 4 | 5 |
-| Signal at the host | −70 to −79 dBm | −37 to −62 dBm | −39 to −52 dBm |
+| Signal at the Hive | −70 to −79 dBm | −37 to −62 dBm | −39 to −52 dBm |
 | Soak lost | 0 / 9000 | 115 / 12 000 | **0 / 15 000** |
 | Duplicates from controller 1 | 9 | 1430 | **0** |
 | Channel move, lost after | 0 / 600 | 200 / 800 | **0 / 1000** (7.3 s) |
@@ -188,12 +188,12 @@ less than the 1500 / s that passed with 3 controllers) still lost
 1270. Next: per-controller logs during burst (queue-full vs. 6 failed
 attempts), and burst with the C3s alone vs. with the S3.
 
-### Dec 7: 14 controllers — the air is the limit, not the host
+### Dec 7: 14 controllers — the air is the limit, not the Hive
 
 Reports: [`2026-12-07-integrity-0726.md`](test-reports/2026-12-07-integrity-0726.md)
 (soak, burst, e2e, lockout) and
 [`2026-12-07-integrity-0728.md`](test-reports/2026-12-07-integrity-0728.md)
-(serial, order, state, clock, channel), BuzzAirHost 0.6.3 on board 13,
+(serial, order, state, clock, channel), BuzzAirHive 0.6.3 on board 13,
 10 S3s + 4 C3s within a few meters. Run in groups with `--only`
 (the laptop was short of memory for one long run).
 
@@ -212,7 +212,7 @@ Loss vs. total rate, 14 controllers × 400 presses (`buzzair_cli.py soak`):
 | --- | --- | --- | --- | --- | --- | --- |
 | Lost | 0 | 0 | 0 | 9 % | 38 % | 71 % |
 
-**Why.** Not the host: BuzzAirHost 0.6.3 counts presses lost to a full
+**Why.** Not the Hive: BuzzAirHive 0.6.3 counts presses lost to a full
 receive queue (`rx_drops` in `status`, queue now 256) and it stayed 0
 while loss was unchanged. The controllers' own counters (`tx_drops`,
 `tx_slow` in `status`) are in the thousands: with 14 boards contending,
@@ -240,7 +240,7 @@ and [`2026-12-07-integrity-0903.md`](test-reports/2026-12-07-integrity-0903.md).
 All controllers on 0.7.1 except #37 (0.6.2, no USB data on its cable;
 reflashed later the same day).
 
-**Faster press rate.** The host announces a press PHY rate in the
+**Faster press rate.** The Hive announces a press PHY rate in the
 beacon (`{"buzzair":"set_rate","mbps":12}`, NVS, default 12); 0.7.x
 controllers send presses at it and drop to 1 Mbps from the 3rd attempt.
 Loss vs. rate and load, 14 controllers × 400 presses (13 on 0.7.0):
@@ -266,12 +266,12 @@ do that before trusting 12 Mbps at a venue.
   `diag_skipped` in `status` (both 0 since).
 - **HELLO loss.** The `90:DA:72…` S3s packed on the USB hub lost
   15–28 % of their broadcast HELLOs (at 1 and 12 Mbps alike; the
-  `D4:05:92…` S3s and the C3s lost none), so the host kept marking
+  `D4:05:92…` S3s and the C3s lost none), so the Hive kept marking
   healthy controllers stale. Presses were unaffected — unicast frames
-  are retried by the radio. HELLOs now go unicast to the host once it
+  are retried by the radio. HELLOs now go unicast to the Hive once it
   is known: 0 lost of 390.
 - **Missed soak start.** On a busy channel a controller could miss the
-  broadcast start and sit a soak out (read as 400 lost). The host now
+  broadcast start and sit a soak out (read as 400 lost). The Hive now
   re-sends the start every 100 ms for 2 s to any controller that has
   not sent a test press.
 
@@ -304,17 +304,17 @@ channel 1, 12 Mbps. **11 / 11.**
 
 **What caused the rare misses.** A 10 000-round tie run at 10 ms
 (0.7.1) got 9 998 right. With every controller on USB, 0.7.2 logged
-each send slower than 2 ms (`[slow]` lines) and the host logged every
+each send slower than 2 ms (`[slow]` lines) and the Hive logged every
 round more than 3 ms off. About 1 % of sends wait 2–10 ms inside the
 radio — on every controller, on channel 1 and 11 alike — after
-`age_us` is stamped, so the host places that press late. Every late
+`age_us` is stamped, so the Hive places that press late. Every late
 round (27 of 27) was a slow send from the late controller, and the
-host's error was that send's send → acknowledgement time minus the
+Hive's error was that send's send → acknowledgement time minus the
 controller's usual time (~0.7 ms), within ± 0.3 ms (one outlier of
 28: 3.3 ms error from a 7.9 ms send).
 
 **The fix (0.8.0).** After a send slower than 1.5 ms the controller
-sends a small `PressFixPacket` with the extra time; BuzzAirHost moves
+sends a small `PressFixPacket` with the extra time; BuzzAirHive moves
 that press earlier if its fairness window (or tie round) is still
 open. The correction lands < 1 ms after the press, well inside the
 15 ms window.
@@ -332,7 +332,7 @@ Delivery is unchanged: soak 0 / 42 000 lost, burst 0 / 14 000, e2e
 14 000 / 14 000.
 
 **Board #36 (controller `"7"`) has a weak receiver.** On channel 11
-it kept losing the host's beacon and missed the broadcast tie start
+it kept losing the Hive's beacon and missed the broadcast tie start
 in 761 and then 866 of 2 000 rounds (other controllers: none in two
 minutes idle; channel 1: 11 of 2 000). Moving it on the hub did not
 help. Its presses still arrive (they are acknowledged and resent);
@@ -364,7 +364,7 @@ All 15 boards flashed to 0.10.0 (rename only; radio unchanged).
 did not recur): soak 0 / 42 000, burst 0 / 14 000, e2e
 14 000 / 14 000, order 200 / 200 at 1 and 5 ms, 199 / 199 at 2 ms
 (1 round incomplete), 198 / 200 at 0.5 ms, 172 / 199 at 0.25 ms.
-BuzzAirHost kept its labels, channel and rate (NVS namespace
+BuzzAirHive kept its labels, channel and rate (NVS namespace
 unchanged). The suite's preflight compared firmware versions as text
 (`"0.10.0" < "0.6.1"`) and failed; fixed to compare numbers.
 
@@ -390,15 +390,15 @@ lockout, order, state, clock and stability pass. **Channel failed:**
 back on 11 after 31.5 s, 200 of 2800 lost there. Timing each
 controller through a move (laptop polling `status`): all 10 S3s and
 3 C3s followed in ≤ 8 s (HELLO every 5 s bounds this); **C3 board
-#26 (controller `"13"`) did not hear BuzzAirHost on channel 11 at
+#26 (controller `"13"`) did not hear BuzzAirHive on channel 11 at
 all** — its log shows scan after scan finding nothing; it got there
 after 32.5 s on a later try. On channel 1 it is fine. Board fault, not
 firmware; the C3s are being retired (S3-only production, Dec 9). The
 lost 200 are its soak presses.
 
 The boot scan, on the bench: channels 1 and 11 at about −82 dBm, 6 at
-−42 dBm (the home router); BuzzAirHost kept 1. All 14 controllers were
-`alive` again 12 s after the host rebooted (scan included).
+−42 dBm (the home router); BuzzAirHive kept 1. All 14 controllers were
+`alive` again 12 s after the Hive rebooted (scan included).
 
 ## What this does not prove (yet)
 

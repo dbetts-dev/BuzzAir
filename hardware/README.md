@@ -9,7 +9,7 @@ Which board is which controller: `docs/operations.md`.
 | `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers only (boards 23–26); not for production (no RGB, no charger) |
 | `common/` | Parts not tied to one board: battery (700 mAh Li-ion), power switch, light pipe, buttons, RJ45, housings |
 
-BuzzAirHost is a Seeed XIAO ESP32-C3 with an external U.FL antenna
+BuzzAirHive is a Seeed XIAO ESP32-C3 with an external U.FL antenna
 (board 13, A-01 antenna), USB-powered from the Pi. It uses no GPIOs,
 only USB and the radio, so it builds as a plain C3.
 
@@ -44,9 +44,9 @@ The S3 draws ~88–91 mA receiving: ~6.6 h always-armed on 700 mAh.
 3. Plug in with a data cable. A fresh S3 boot-loops and drops off USB
    every 2–3 s until flashed — that is normal.
 4. Flash `controller_s3` (`docs/operations.md`); the RGB should
-   slow-blink blue and BuzzAirHost should print a `label` line.
+   slow-blink blue and BuzzAirHive should print a `label` line.
 5. Give it its number with `set_label`, print the number on it, and
-   press BOOT to check it reaches the host as that number.
+   press BOOT to check it reaches the Hive as that number.
 6. If it turns out to be a C3 (no pads, no RGB), flash `controller`
    — it works, but is not a production board.
 

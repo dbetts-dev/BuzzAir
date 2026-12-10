@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Talk to BuzzAirHost over USB serial from a laptop (not on show day).
+"""Talk to BuzzAirHive over USB serial from a laptop (not on show day).
 
-Sends one JSON line, prints every line BuzzAirHost sends back until
+Sends one JSON line, prints every line BuzzAirHive sends back until
 --wait seconds pass (or a test finishes). Needs pyserial.
 
   python tools/buzzair_cli.py COM18 status
@@ -20,7 +20,7 @@ Sends one JSON line, prints every line BuzzAirHost sends back until
   python tools/buzzair_cli.py COM18 raw '{"buzzair":"clear_stats"}'
   python tools/buzzair_cli.py COM18 listen --wait 60
 
-The port is opened without toggling DTR/RTS, so BuzzAirHost is not
+The port is opened without toggling DTR/RTS, so BuzzAirHive is not
 reset. Lines that are not JSON (controller logs, boot ROM) are shown
 as-is.
 """

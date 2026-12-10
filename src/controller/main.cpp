@@ -1,7 +1,7 @@
 // BuzzAir controller — C3 SuperMini HW-466AB (prototype) or
 // S3 SuperMini HW-747 (production). Role: wait for ARM, timestamp
 // the BOOT-button press in the ISR, send the press over ESP-NOW to
-// BuzzAirHost (unicast, acknowledged, retried — see pump_tx). Nothing
+// BuzzAirHive (unicast, acknowledged, retried — see pump_tx). Nothing
 // else decides anything here.
 //
 // Button: onboard BOOT, active-low. Press AFTER boot only.
@@ -13,13 +13,13 @@
 //   off = locked-out (someone else won).
 //
 // All controllers flash the SAME binary. Identity is the MAC address;
-// BuzzAirHost maps MAC -> controller number ("1".."20") in its NVS.
+// BuzzAirHive maps MAC -> controller number ("1".."20") in its NVS.
 //
-// Test mode (PKT_TEST from BuzzAirHost): synthetic presses through the
+// Test mode (PKT_TEST from BuzzAirHive): synthetic presses through the
 // same send path, flagged PRESS_FLAG_TEST, so delivery and ranking can
 // be measured without pressing buttons. See packet.h TestPacket.
 //
-// LED shows (PKT_SHOW from BuzzAirHost, fw 0.11.0): while the game is
+// LED shows (PKT_SHOW from BuzzAirHive, fw 0.11.0): while the game is
 // IDLE, every controller draws the same effect from a shared show
 // time and its position in the row. See packet.h ShowPacket.
 
@@ -67,39 +67,39 @@ static bool led_on = false;
 static constexpr uint8_t NO_PATTERN = 0xFF;
 static uint8_t led_drawn = NO_PATTERN;
 // ESP-NOW channel actually in use. Default 6; at boot the controller
-// scans for the host's beacon and follows the channel it is on, so
+// scans for the Hive's beacon and follows the channel it is on, so
 // no manual channel config is needed.
 static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
 static volatile uint32_t last_beacon_ms = 0;
-// Set from the host beacon (BEACON_FLAG_FORWARD_ALL): send every press
-// in any state — the host is a Buzz Pico replacement and the Pi's
+// Set from the Hive beacon (BEACON_FLAG_FORWARD_ALL): send every press
+// in any state — the Hive is a Buzz Pico replacement and the Pi's
 // judge decides. The game state then only drives the LED.
 static volatile bool forward_all = false;
 // Last game state applied from a beacon (see BeaconPacket.state_seq).
 static bool state_applied = false;
 static uint16_t applied_state_seq = 0;
 
-// Random per boot, sent in every press and HELLO, so the host can tell
+// Random per boot, sent in every press and HELLO, so the Hive can tell
 // a reboot (seq restarts at 1) from repeats or lost presses.
 static uint16_t boot_id = 0;
 
-// Host MAC, learned from its beacon. Presses go unicast to it so the
+// Hive MAC, learned from its beacon. Presses go unicast to it so the
 // radio acknowledges them. Written in the receive callback, applied
 // (peer added) in loop.
 static uint8_t host_mac[6] = {0};
 static bool host_peer_added = false;
 static volatile uint8_t host_mac_rx[6] = {0};
 // Press PHY rate from the beacon (Mbps), and the rate now set on the
-// host peer (0xFF = not set; a re-added peer starts at the default).
+// Hive peer (0xFF = not set; a re-added peer starts at the default).
 static volatile uint8_t beacon_press_rate = 1;
 static uint8_t peer_rate_applied = 0xFF;
 static volatile bool host_mac_changed = false;
 
 // --- Press transmit queue ---------------------------------------------
 // One press in flight at a time, oldest first. Each attempt re-stamps
-// age_us. The send callback reports whether the host acknowledged.
+// age_us. The send callback reports whether the Hive acknowledged.
 struct PendingPress {
   bool used;
   uint32_t seq;
@@ -207,12 +207,12 @@ static void led_level(uint8_t level) { analogWrite(LED_PIN, 255 - level); }
 static void led_write(bool on) { led_level(on ? 255 : 0); }
 #endif
 
-// Blink patterns run on BuzzAirHost's clock (beacon host_us, fw
+// Blink patterns run on BuzzAirHive's clock (beacon host_us, fw
 // 0.12.0), so every controller blinks in step, whenever each was
-// powered on. host_offset_us = this board's micros() - the host's,
-// set in the receive callback (see on_espnow_recv). Without a host
-// clock (no beacon for BEACON_LOST_MS, or a host before 0.12.0) the
-// board blinks on its own clock. The host's micros() wraps every
+// powered on. host_offset_us = this board's micros() - the Hive's,
+// set in the receive callback (see on_espnow_recv). Without a Hive
+// clock (no beacon for BEACON_LOST_MS, or a Hive before 0.12.0) the
+// board blinks on its own clock. The Hive's micros() wraps every
 // ~71 min: every controller then jumps phase at the same moment.
 static volatile bool host_clock_ok = false;
 static volatile uint32_t host_offset_us = 0;
@@ -302,10 +302,10 @@ static void send_hello() {
   pkt.temp_c10 = read_temp_c10();
   pkt.reset_reason = (uint8_t)esp_reset_reason();
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-  // Unicast to a known host: the radio retries until it is acked, like
+  // Unicast to a known Hive: the radio retries until it is acked, like
   // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
-  // a USB hub lost 15-28 % of them, so the host kept marking healthy
-  // controllers stale. Broadcast only until the host is known.
+  // a USB hub lost 15-28 % of them, so the Hive kept marking healthy
+  // controllers stale. Broadcast only until the Hive is known.
   // Sent only with no press in flight (see loop), so the send callback
   // can tell the two apart.
   if (host_peer_added) {
@@ -330,7 +330,7 @@ static void send_press(uint32_t ts_us, uint8_t flags = 0,
   }
   const uint32_t seq = ++press_seq;
   if (slot < 0) {
-    // Queue full (host gone, radio jammed): drop the newest. The host
+    // Queue full (Hive gone, radio jammed): drop the newest. The Hive
     // sees the gap in seq.
     press_drops++;
     if (!(flags & PRESS_FLAG_TEST)) {
@@ -345,7 +345,7 @@ static void send_press(uint32_t ts_us, uint8_t flags = 0,
   }
 }
 
-// Set the PHY rate for unicast presses to the host (only on change).
+// Set the PHY rate for unicast presses to the Hive (only on change).
 static void set_peer_rate(uint8_t mbps) {
   if (!host_peer_added || mbps == peer_rate_applied) return;
   esp_now_rate_config_t cfg{};
@@ -355,7 +355,7 @@ static void set_peer_rate(uint8_t mbps) {
   }
 }
 
-// After a slow send: tell the host how much later than usual the
+// After a slow send: tell the Hive how much later than usual the
 // press went out (PressFixPacket). Uses the HELLO's callback slot, so
 // no press is sent until its callback is in.
 static void send_fix(uint32_t seq, uint32_t extra_us) {
@@ -394,7 +394,7 @@ static void pump_tx() {
     // Send -> acknowledgement time. Over PRESS_LOG_SLOW_US means the
     // radio waited for the air or retried on its own, time that age_us
     // does not include. Log it, with the tie round, to match against
-    // the host's {"buzzair":"tie_round","result":"wrong"} lines.
+    // the Hive's {"buzzair":"tie_round","result":"wrong"} lines.
     uint32_t ack_us = send_done ? send_cb_us - in_flight_us : micros() - in_flight_us;
     if (ack_us > PRESS_LOG_SLOW_US || !ok) {
       Serial.printf("[slow] seq=%lu test_round=%u attempt=%u age_us=%lu ack_us=%lu ok=%d rate=%u\n",
@@ -436,7 +436,7 @@ static void pump_tx() {
   if (next < 0) return;
   PendingPress &p = pend[next];
   if (p.attempts > 0 && (int32_t)(micros() - p.next_try_us) < 0) return;
-  // The host's press rate, or 1 Mbps once a press needs a later retry.
+  // The Hive's press rate, or 1 Mbps once a press needs a later retry.
   set_peer_rate(p.attempts >= PRESS_FALLBACK_ATTEMPT ? 1 : beacon_press_rate);
 
   PressPacket pkt{};
@@ -469,7 +469,7 @@ static void pump_tx() {
   }
 }
 
-// Apply a new host MAC from the beacon: (re)add it as a unicast peer.
+// Apply a new Hive MAC from the beacon: (re)add it as a unicast peer.
 static void update_host_peer() {
   if (!host_mac_changed) return;
   host_mac_changed = false;
@@ -486,7 +486,7 @@ static void update_host_peer() {
   peer_rate_applied = 0xFF;
   char m[18];
   mac_to_str(host_mac, m, sizeof(m));
-  Serial.printf("[buzzair] host %s, presses unicast=%d\n", m,
+  Serial.printf("[buzzair] Hive %s, presses unicast=%d\n", m,
                 (int)host_peer_added);
 }
 
@@ -744,7 +744,7 @@ static void show_draw() {
 #endif
   }
 
-  // SYNC: report the moment this flash lit, as a test press; the host
+  // SYNC: report the moment this flash lit, as a test press; the Hive
   // compares the controllers' flashes on its own clock.
   // Only forward: a small anchor correction must not repeat a flash.
   if (show.effect == SHOW_SYNC) {
@@ -815,7 +815,7 @@ static void handle_show_packet() {
                   p.show_id, pos + 1, p.count);
   } else {
     // Each resend gives the start again, but late by however long the
-    // packet waited (host send queue, radio, Wi-Fi task) — never early.
+    // packet waited (Hive send queue, radio, Wi-Fi task) — never early.
     // So the earliest start seen is the best: take any earlier one at
     // once, and move later only by SHOW_CREEP_US per packet (40 us/s,
     // twice the crystals' worst drift). A big jump means a new start.
@@ -880,7 +880,7 @@ static void apply_state(const BeaconPacket *b) {
   }
 }
 
-// ESP-NOW receive: host beacons (channel, MAC, game state) and test
+// ESP-NOW receive: Hive beacons (channel, MAC, game state) and test
 // packets. Runs in the Wi-Fi task, not the ISR.
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
@@ -888,14 +888,14 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (len < 1) return;
   if (data[0] == PKT_BEACON && len >= BEACON_V3_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
-    // v3 beacon (host < 0.7.0): no press_rate field, stay at 1 Mbps.
+    // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
-    // v5 (host 0.12.0+): the host's clock, for the blink patterns.
+    // v5 (Hive 0.12.0+): the Hive's clock, for the blink patterns.
     if (len >= (int)sizeof(BeaconPacket)) {
       const uint32_t cand = rx_us - b->host_us;
       const int32_t d = (int32_t)(cand - host_offset_us);
       if (!host_clock_ok || d < 0 || d > 20000) {
-        host_offset_us = cand;  // earlier, first, or a new host clock
+        host_offset_us = cand;  // earlier, first, or a new Hive clock
       } else {
         host_offset_us += d < HOST_CLOCK_CREEP_US ? d : HOST_CLOCK_CREEP_US;
       }
@@ -906,7 +906,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       beacon_seen = true;
       last_beacon_ms = millis();
     }
-    // Host MAC for unicast presses.
+    // Hive MAC for unicast presses.
     bool same = true;
     for (int i = 0; i < 6; i++) same = same && host_mac_rx[i] == info->src_addr[i];
     if (!same || !host_peer_added) {
@@ -944,7 +944,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   }
 }
 
-// Runs in the Wi-Fi task. For a unicast send, SUCCESS means the host's
+// Runs in the Wi-Fi task. For a unicast send, SUCCESS means the Hive's
 // radio acknowledged it. (Broadcasts always report SUCCESS; HELLOs are
 // broadcast too, so only take the result for the press in flight.)
 static void on_espnow_sent(const wifi_tx_info_t *info,
@@ -961,7 +961,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
   send_done = true;
 }
 
-// Find the host: listen on each channel for its beacon (every
+// Find the Hive: listen on each channel for its beacon (every
 // BEACON_INTERVAL_MS) for one interval + margin, so a beacon cannot
 // fall between listens. 1, 6, 11 first (the usual 2.4 GHz channels),
 // then the rest. If none is heard, stay on the last channel; loop()
@@ -979,14 +979,14 @@ static void scan_for_host() {
     }
     if (beacon_seen) break;
   }
-  // None heard: stay on the channel the host was last on (it most
+  // None heard: stay on the channel the Hive was last on (it most
   // likely comes back there, e.g. after a reboot); ESPNOW_CHANNEL at boot.
   if (beacon_seen) espnow_channel = beacon_channel_seen;
   esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   if (beacon_seen) {
-    Serial.printf("[buzzair] host beacon on ch=%u\n", espnow_channel);
+    Serial.printf("[buzzair] Hive beacon on ch=%u\n", espnow_channel);
   } else {
-    Serial.printf("[buzzair] no host beacon, staying on ch %u\n", espnow_channel);
+    Serial.printf("[buzzair] no Hive beacon, staying on ch %u\n", espnow_channel);
   }
 }
 
@@ -1036,7 +1036,7 @@ void setup() {
   temp_begin();
   // Read the station MAC from eFuse, not WiFi.macAddress(): that one
   // returns 00:00:00:00:00:00 until the STA interface is up (still
-  // the case here on the S3), and BuzzAirHost keys labels by MAC.
+  // the case here on the S3), and BuzzAirHive keys labels by MAC.
   esp_read_mac(my_mac, ESP_MAC_WIFI_STA);
   boot_id = (uint16_t)esp_random();
   char mac_str[18];
@@ -1062,7 +1062,7 @@ void setup() {
   scan_for_host();
   Serial.printf("[buzzair] MAC=%s channel=%u boot_id=%u\n", mac_str,
                 espnow_channel, boot_id);
-  update_host_peer();  // host heard during the scan
+  update_host_peer();  // Hive heard during the scan
 
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
   send_hello();
@@ -1071,7 +1071,7 @@ void setup() {
 
 void loop() {
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
-    show_end("host silent");
+    show_end("Hive silent");
   }
   if (show_on && game_state == GameState::IDLE) {
     show_draw();
@@ -1116,22 +1116,22 @@ void loop() {
   update_host_peer();
   pump_tx();
 
-  // Host moved channel (set_channel) or went away: beacons stop. Scan
-  // again — the host may now be on another channel. Blocks up to
-  // ~8 s, but with no host no press could be delivered anyway; a press
+  // Hive moved channel (set_channel) or went away: beacons stop. Scan
+  // again — the Hive may now be on another channel. Blocks up to
+  // ~8 s, but with no Hive no press could be delivered anyway; a press
   // during the scan is still timestamped by the ISR and sent after.
-  // Also follow a beacon that says the host is on another channel.
+  // Also follow a beacon that says the Hive is on another channel.
   if (beacon_seen && beacon_channel_seen != espnow_channel) {
     espnow_channel = beacon_channel_seen;
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   }
   if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active) {
-    Serial.println("[buzzair] host beacon lost, re-scanning");
+    Serial.println("[buzzair] Hive beacon lost, re-scanning");
     scan_for_host();
     last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
   }
 
-  // Re-announce every HELLO_INTERVAL_MS so the host can learn /
+  // Re-announce every HELLO_INTERVAL_MS so the Hive can learn /
   // re-learn MACs (and, later, track liveness).
 #ifdef BUZZAIR_S3
   // For checking the divider against a meter, only with a computer

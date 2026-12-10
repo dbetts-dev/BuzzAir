@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Battery runtime test for one controller, run beside the BuzzAir Console.
 
-The console owns BuzzAirHost's port; this script talks to it over HTTP.
+The console owns BuzzAirHive's port; this script talks to it over HTTP.
 It waits until the controller reports a battery voltage (unplugged from
 USB), then cycles the game (idle, armed, reset), logs the controller to
 a CSV file, and stops when the controller dies. See docs/battery-test.md.
@@ -144,7 +144,7 @@ def main():
                 row = dict(c or {"health": "no status"}, time=time.strftime("%Y-%m-%d %H:%M:%S"),
                            hours="%.3f" % ((now - start) / 3600), restarts=restarts)
                 if not alive:
-                    row["battery_mv"] = None  # the host repeats the last value
+                    row["battery_mv"] = None  # the Hive repeats the last value
                 out.writerow(row)
                 f.flush()
                 print("%s  %6.2f h  %-9s %s mV" % (row["time"][11:], (now - start) / 3600,

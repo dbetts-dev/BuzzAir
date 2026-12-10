@@ -1,13 +1,13 @@
-// BuzzAirHost — drop-in replacement for Brian's Buzz Pico.
+// BuzzAirHive — drop-in replacement for Brian's Buzz Pico.
 // Plugs into the venue Pi over native USB (ttyACM*) and speaks the
 // Buzz Pico's USB-serial JSON-lines protocol exactly, so the Pi's
 // game server (server/src/shared/buzzer/inputs/hardwareInput.ts in
 // brianncunningham/game-show) needs no change. ESP-NOW only, no Wi-Fi.
 //
-// Up (BuzzAirHost -> Pi), same as pico/buzz_pico/main.py:
+// Up (BuzzAirHive -> Pi), same as pico/buzz_pico/main.py:
 //   {"controllerId":"N"}          one line per press, N = "1".."20"
 //   {"event":"CLOCK_EXPIRED"}     clock countdown ran out
-// Down (Pi -> BuzzAirHost): judge events {type, timestamp, payload} and
+// Down (Pi -> BuzzAirHive): judge events {type, timestamp, payload} and
 // flat LED commands {"event": ...}. Used here: WINDOW_STATE
 // (windowState, failedControllers), BUZZ_ACCEPTED (controllerId),
 // RESET, CLOCK_START / CLOCK_STOP, LED_EFFECT clock / other. Every
@@ -31,7 +31,7 @@
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
 // - The 320-LED strip is NOT driven here (open item, see
-//   docs/buzzair-host.md). The controllers' own LEDs mirror the
+//   docs/buzzair-hive.md). The controllers' own LEDs mirror the
 //   judge state instead (armed / winner / locked out / idle), carried
 //   in the beacon so a controller that missed a change catches up.
 //
@@ -242,7 +242,7 @@ static void check_boot(CtrlStats &s, uint16_t boot_id) {
 // --- Radio receive: ESP-NOW callback (Wi-Fi task) -> loop -------------
 struct QueuedPress {
   uint8_t mac[6];
-  uint32_t press_us;  // host clock
+  uint32_t press_us;  // Hive clock
   uint32_t age_us;
   uint32_t seq;
   uint16_t boot_id;
@@ -279,7 +279,7 @@ static TaskHandle_t loop_task = nullptr;
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
-  // Receive time on the host clock — first thing, before any work.
+  // Receive time on the Hive clock — first thing, before any work.
   const uint32_t rx_us = micros();
   if (len < 1) return;
   const int8_t rssi = info && info->rx_ctrl ? (int8_t)info->rx_ctrl->rssi : 0;
@@ -458,7 +458,7 @@ static void close_window() {
     o["id"] = String(win[i].label + 1);
     o["delta_us"] = (int32_t)(win[i].press_us - win[0].press_us);
     o["age_us"] = win[i].age_us;
-    // Press (host clock) -> line written: radio + window + queueing.
+    // Press (Hive clock) -> line written: radio + window + queueing.
     o["lat_us"] = now_us - win[i].press_us;
   }
   send_line(doc, true);
@@ -1395,7 +1395,7 @@ static int label_from_id(const char *id) {
 // Channel mode (NVS "ch_auto", default auto, fw 0.12.0):
 // - auto: at every boot, before going on air, scan and move to a
 //   clearly quieter channel (SWITCH_MARGIN_DB). The margin keeps a
-//   host that reboots mid-show on the same channel unless the venue
+//   Hive that reboots mid-show on the same channel unless the venue
 //   really changed, so controllers rarely have to search.
 // - fixed: set_channel N; no scan at boot.
 static double ch_score[14];  // mW, from the last scan
@@ -1713,7 +1713,7 @@ void setup() {
   Serial.setTxTimeoutMs(0);
 
   // NVS namespace keeps the old name: renaming it would lose the
-  // stored labels, channel and rate on every BuzzAirHost.
+  // stored labels, channel and rate on every BuzzAirHive.
   prefs.begin("airbuzz", false);
   memset(labels, 0, sizeof(labels));
   prefs.getBytes("labels", labels, sizeof(labels));
@@ -1722,7 +1722,7 @@ void setup() {
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
-  // Random start, so controllers see a host reboot as a state change.
+  // Random start, so controllers see a Hive reboot as a state change.
   beacon.state_seq = (uint16_t)esp_random();
   beacon.cmd = CMD_RESET;
 
@@ -1738,7 +1738,7 @@ void setup() {
 
   JsonDocument doc;
   doc["buzzair"] = "ready";
-  doc["role"] = "BuzzAirHost";
+  doc["role"] = "BuzzAirHive";
   doc["fw"] = BUZZAIR_FW_VERSION;
   boot_channel(doc);  // auto mode: scan, maybe move, before going on air
   doc["channel"] = channel;

@@ -16,7 +16,7 @@ jobs:
         env:
           - controller
           - controller_s3
-          - buzzair_host
+          - buzzair_hive
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
