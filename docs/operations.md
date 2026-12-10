@@ -43,8 +43,9 @@ installed). How to use each screen: [console.md](console.md).
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
 | 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_hive` 0.12.0 | BuzzAirHive | COM18 |
-| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.12.0 | `"1"` | COM17 |
-| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.12.0 | `"2"` | COM19 |
+| 14 (XIAO C3, whip antenna) | `AC:27:6E:FA:B4:9C` | `buzzair_hive` 0.13.0 | spare Hive, kept unplugged | COM16 |
+| 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.13.0 | `"1"` | COM17 |
+| 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.13.0 | `"2"` | COM19 |
 | 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.12.0 | `"3"` | COM27 |
 | 33 | `90:DA:72:73:5D:F4` | `controller_s3` 0.12.0 | `"4"` | COM26 |
 | 34 | `90:DA:72:73:6B:A8` | `controller_s3` 0.12.0 | `"5"` | COM25 |
@@ -60,7 +61,10 @@ installed). How to use each screen: [console.md](console.md).
 
 BuzzAirHive is on **channel 1** (the home router is on 6) at press
 rate **12 Mbps**, in auto channel mode (its boot scan keeps 1: 1 and
-11 read about −82 dBm, 6 about −42). Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
+11 read about −82 dBm, 6 about −42). Board 14 is the spare Hive: on Dec 10 it ran all 14 controllers with 0
+of 42 000 presses lost in the soak, so the Dec 5 ack fault did not
+recur. Its controller numbers were copied from board 13 that day.
+**Never power both Hives at once** (`roadmap.md`).
 Windows keeps each board's COM number (keyed by its MAC) whichever
 USB port or hub it is on.
 

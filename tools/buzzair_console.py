@@ -32,6 +32,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import serial
+from serial.tools import list_ports
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "buzzair_console.html")
@@ -73,12 +74,25 @@ def allowed(obj, game_active, locked):
     return None
 
 
+def board_mac(port):
+    """The MAC of the board on this port, or None. The ESP32's native
+    USB reports it as the serial number, so no firmware support is
+    needed."""
+    real = os.path.realpath(port) if port.startswith("/") else port
+    for p in list_ports.comports():
+        if p.device.lower() == real.lower():
+            sn = (p.serial_number or "").upper()
+            return sn if len(sn) == 17 and sn.count(":") == 5 else None
+    return None
+
+
 class Link:
     """The serial port plus a numbered log of every line, both ways."""
 
     def __init__(self, port, locked=False):
         self.port = port
         self.ser = None
+        self.hive = None  # its MAC, once the port is open
         self.game = None
         self.locked = locked
         self.game_active = False
@@ -104,6 +118,7 @@ class Link:
 
     def state(self):
         return {"console": "open" if self.ser is not None else "closed", "port": self.port,
+                "hive_mac": self.hive,
                 "bridge": self.game.name if self.game else None,
                 "game_active": self.game_active, "locked": self.locked}
 
@@ -160,6 +175,7 @@ class Link:
                 time.sleep(2)
                 continue
             self.ser = s
+            self.hive = board_mac(self.port)
             self.add("sys", json.dumps(self.state()))
             buf = b""
             try:

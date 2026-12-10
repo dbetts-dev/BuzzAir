@@ -58,7 +58,8 @@ once so the browser allows sound. Quiet during bench tests.
 
 ## The screens
 
-The header chips show the link (`HIVE · fw …`), the channel and mode,
+The header chips show the link (`HIVE #13 · fw …`: the number is the
+Hive board's own, from its tag), the channel and mode,
 and a running test, show or numbering.
 
 ### Monitor
@@ -170,7 +171,9 @@ to laptop, ⇒ from the game (bridge mode), • the console's own notes.
 
 ## Housing tags
 
-`tools/console_tags.json` maps each MAC to the sticker on its board:
+`tools/console_tags.json` maps each MAC to the sticker on its board,
+Hive boards (#13, #14) included. The console reads the Hive's MAC from
+its USB port:
 
 ```json
 {
