@@ -17,14 +17,14 @@ Part A (the one-time install) is shared by both.
 
 ## Before you start
 
-- A way to log into Brian's Pi: SSH (`ssh bcunningham2@<its hostname
-  or IP>`) or a keyboard and monitor on it directly. Get this from
-  Brian first if you don't have it.
-- This doc assumes his game code is at `/home/bcunningham2/BuzzAir` and
-  his service is called `game-show.service`, per his own notes (also
-  assumed by [pi-bridge.md](pi-bridge.md)). Once logged in, `ls ~` and
-  `systemctl list-units | grep -i game` confirm both; adjust the
-  commands below if either is different.
+- **Brian runs these commands on his own Pi** (he has `sudo`). Dave
+  doesn't need to log in to it.
+- The `buzzair/` folder must already be merged into `game-show`
+  ([pi-bridge.md](pi-bridge.md) lists what is in it).
+- This doc assumes the game is checked out at
+  `/home/bcunningham2/game-show` and runs as `game-show.service`, as in
+  Brian's notes. `ls ~` and `systemctl list-units | grep -i game`
+  confirm both.
 
 ## Vocabulary
 
@@ -43,76 +43,32 @@ Part A (the one-time install) is shared by both.
 
 Do this once. It sets up everything both Part B and Part C need.
 
-**1. SSH into the Pi**
+**1. Open a terminal on the Pi**, directly or over SSH.
 
-```bash
-ssh bcunningham2@<pi's hostname or IP>
-```
-
-**2. Install pyserial** — the bridge's only dependency:
+**2. Install pyserial**, the bridge's only dependency:
 
 ```bash
 sudo apt install python3-serial
 ```
 
-**3. Get the code onto the Pi.** Two ways to do this:
+**3. Pull the `buzzair/` folder** with the rest of the game:
 
-- **Clone the repo** (recommended — one command, and `git pull` keeps
-  it current later):
-
-  ```bash
-  cd ~
-  git clone https://github.com/dbetts-dev/buzzair.git BuzzAir
-  ```
-
-  This is a private repo, so whoever runs this command needs read
-  access — add Brian as a collaborator on GitHub first if he'll be
-  the one logged in, or do this step yourself.
-
-- **Or copy just the 3 files it needs**, if you'd rather not put the
-  whole repo on Brian's Pi: `tools/buzzair_console.py`,
-  `tools/buzzair_console.html`, `tools/console_tags.json`, into
-  `~/BuzzAir/tools/` on the Pi (same relative layout), e.g. with
-  `scp` from your laptop.
+```bash
+cd ~/game-show && git pull
+ls buzzair buzzair/pi
+```
 
 **4. Install the bridge's systemd service file:**
 
 ```bash
-sudo cp ~/BuzzAir/tools/pi/buzzair-bridge.service /etc/systemd/system/
+sudo cp ~/game-show/buzzair/pi/buzzair-bridge.service /etc/systemd/system/
 sudo systemctl daemon-reload
+cat /etc/systemd/system/buzzair-bridge.service
 ```
 
-This is what that file says, so the next steps aren't a black box:
-
-```ini
-[Unit]
-Description=BuzzAir bridge and console
-After=dev-ttyACM0.device
-# Up before the game: game-show.service opens its port once at startup.
-Before=game-show.service
-
-[Service]
-Type=simple
-# Same user as game-show.service, so the game can open the virtual port.
-User=bcunningham2
-# Creates /run/buzzair, owned by that user.
-RuntimeDirectory=buzzair
-RuntimeDirectoryPreserve=yes
-WorkingDirectory=/home/bcunningham2/BuzzAir
-ExecStart=/usr/bin/python3 tools/buzzair_console.py /dev/ttyACM0 --game-port /run/buzzair/game --listen 0.0.0.0 --no-browser
-# Counts as started only once the game's port exists.
-ExecStartPost=/bin/sh -c 'for i in $(seq 50); do [ -e /run/buzzair/game ] && exit 0; sleep 0.1; done; exit 1'
-Restart=always
-RestartSec=1
-
-[Install]
-WantedBy=multi-user.target
-```
-
-The two lines worth double-checking before you rely on it:
-`WorkingDirectory` (must match where you put the repo in step 3) and
-the port in `ExecStart` (`/dev/ttyACM0` — step 5 confirms this). If
-either is wrong for your setup: `sudo systemctl edit --full
+Two lines are worth checking: `WorkingDirectory` (the `game-show`
+checkout) and the port in `ExecStart` (`/dev/ttyACM0`, confirmed in
+step 5). If either is wrong: `sudo systemctl edit --full
 buzzair-bridge`, fix it, `sudo systemctl daemon-reload`.
 
 **5. Find the serial port name:**
@@ -154,23 +110,13 @@ ls -l /run/buzzair/game
 
 You should see it as a symlink to something like `/dev/pts/3`.
 
-**3. Point Brian's game at the bridge instead of the real USB port.**
-Open his service file:
+**3. Point the game at the bridge** with the drop-in file, which
+leaves `game-show.service` itself untouched:
 
 ```bash
-sudo systemctl edit --full game-show.service
+sudo mkdir -p /etc/systemd/system/game-show.service.d
+sudo cp ~/game-show/buzzair/pi/game-show-buzzair.conf /etc/systemd/system/game-show.service.d/buzzair.conf
 ```
-
-(`--full` opens the real file rather than an override snippet — easier
-to read the first time.) In the `[Service]` section, find his existing
-`PICO_PORT` line (or add one if he doesn't set it there today) and set
-it to:
-
-```ini
-Environment=PICO_PORT=/run/buzzair/game
-```
-
-Save and exit.
 
 **4. Apply it:**
 
@@ -180,7 +126,7 @@ sudo systemctl restart game-show
 journalctl -u game-show -n 20
 ```
 
-Confirm his server came back up with no errors.
+Confirm the server came back up with no errors.
 
 **5. Open the console** from your laptop, same network:
 `http://<pi's IP>:8765`. The Monitor and Console screens should load.
@@ -205,7 +151,7 @@ nothing unusual.
 **8. Revert back to exactly how it was:**
 
 ```bash
-sudo systemctl edit --full game-show.service   # remove the PICO_PORT line, or restore its old value
+sudo rm /etc/systemd/system/game-show.service.d/buzzair.conf
 sudo systemctl daemon-reload
 sudo systemctl restart game-show
 sudo systemctl disable --now buzzair-bridge
@@ -248,15 +194,12 @@ By Monday, Part A is already done, so this is short.
    ls -l /run/buzzair/game
    ```
 
-5. `game-show.service` does **not** need touching — it's already
-   pointed at `/run/buzzair/game` from the dry run. Confirm it's up:
+5. Point the game at the bridge again (Part B steps 3 and 4) if you
+   reverted it in step 8, then check it is up:
 
    ```bash
    systemctl status game-show
    ```
-
-   If you reverted it in Part B step 8, redo Part B steps 3–4 now,
-   pointing `PICO_PORT` at the bridge again.
 
 6. From here, run the "Real Pi & server integration" checklist on the
    Monday Session page.
@@ -276,10 +219,8 @@ By Monday, Part A is already done, so this is short.
   code retries its port every ~3s (per
   [pi-bridge.md](pi-bridge.md)) — give it a few seconds before
   restarting `game-show` by hand.
-- **Need to undo everything, no questions asked:** remove the
-  `PICO_PORT` line from `game-show.service`, `daemon-reload`, restart
-  `game-show`, then `sudo systemctl disable --now buzzair-bridge`.
-  Same as Part B step 8, and the same as pi-bridge.md's own "To undo".
+- **Need to undo everything, no questions asked:** the commands in
+  Part B step 8.
 
 See also: [pi-bridge.md](pi-bridge.md) (the short reference once
 you've done this once) and [console.md](console.md) (what each screen
