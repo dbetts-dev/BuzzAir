@@ -26,11 +26,13 @@
 //   - Submitting the form saves the credentials to NVS and reboots to
 //     try them. A wrong password just lands back on the same AP, so
 //     there's no dead end — re-submit with the right one.
-//   - Hold BOOT (GPIO0) at power-on to forget saved credentials and
-//     force the AP, even if a join would otherwise have worked.
+//   - Press BOOT (GPIO0) while the screen offers it, just after
+//     power-on, to forget saved credentials and force the AP. Holding it
+//     *during* power-on instead starts the chip's ROM download mode.
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_mac.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <Preferences.h>
@@ -42,6 +44,7 @@ namespace {
 
 constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.1.0";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
+constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
 // rule as BUTTON_PIN in lib/common/config.h for the other boards.
 constexpr uint8_t BOOT_BUTTON_PIN = 0;
@@ -114,8 +117,10 @@ void handle_save() {
 
 void start_ap() {
   ap_mode = true;
+  // The factory MAC from eFuse: WiFi.macAddress() leaves the buffer
+  // untouched unless the station interface is running.
   uint8_t mac[6];
-  WiFi.macAddress(mac);
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char name[24];
   snprintf(name, sizeof(name), "HiveBridge-%02X%02X%02X", mac[3], mac[4], mac[5]);
   ap_ssid = name;
@@ -177,9 +182,17 @@ void setup() {
 
   prefs.begin("hivebridge", false);
 
-  bool forget = (digitalRead(BOOT_BUTTON_PIN) == LOW);  // held at power-on
+  bool forget = false;
+  if (!prefs.getString("ssid", "").isEmpty()) {
+    oled_lines("Hive Bridge", "press BOOT now to", "forget saved Wi-Fi");
+    uint32_t start = millis();
+    while (!forget && millis() - start < FORGET_WINDOW_MS) {
+      forget = (digitalRead(BOOT_BUTTON_PIN) == LOW);
+      delay(10);
+    }
+  }
   if (forget) {
-    Serial.println("[hive_bridge] BOOT held at power-on: forgetting saved Wi-Fi");
+    Serial.println("[hive_bridge] BOOT pressed: forgetting saved Wi-Fi");
     prefs.remove("ssid");
     prefs.remove("pass");
   }
