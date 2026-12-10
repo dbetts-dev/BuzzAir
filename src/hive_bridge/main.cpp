@@ -58,14 +58,37 @@ bool ap_mode = false;
 bool oled_ok = false;
 String ap_ssid;
 
+// The BuzzAir bee, 40x30, drawn with primitives: the panel is one color.
+void draw_bee(int x, int y) {
+  display.drawCircle(x + 15, y + 8, 7, SSD1306_WHITE);   // wings
+  display.drawCircle(x + 25, y + 8, 7, SSD1306_WHITE);
+  display.fillRoundRect(x + 7, y + 13, 26, 17, 8, SSD1306_WHITE);  // body
+  display.fillRect(x + 17, y + 13, 3, 17, SSD1306_BLACK);  // stripes
+  display.fillRect(x + 24, y + 13, 3, 17, SSD1306_BLACK);
+  display.fillCircle(x + 7, y + 21, 6, SSD1306_WHITE);   // head
+  display.fillCircle(x + 5, y + 19, 1, SSD1306_BLACK);   // eye
+  display.drawLine(x + 5, y + 15, x + 1, y + 8, SSD1306_WHITE);   // antennae
+  display.drawLine(x + 9, y + 15, x + 8, y + 7, SSD1306_WHITE);
+  display.fillTriangle(x + 32, y + 19, x + 39, y + 21, x + 32, y + 23,
+                       SSD1306_WHITE);  // sting
+}
+
+// Bee and name on top, then up to three lines of state.
 void oled_lines(const String &l1, const String &l2 = "", const String &l3 = "",
                 const String &l4 = "") {
   display.clearDisplay();
-  display.setCursor(0, 0);
-  display.println(l1);
-  display.println(l2);
-  display.println(l3);
-  display.println(l4);
+  draw_bee(0, 0);
+  display.setTextSize(2);
+  display.setCursor(44, 2);
+  display.print("BuzzAir");
+  display.setTextSize(1);
+  display.setCursor(44, 22);
+  display.print(l1);
+  const String *lines[] = {&l2, &l3, &l4};
+  for (int i = 0; i < 3; i++) {
+    display.setCursor(0, 36 + 10 * i);
+    display.print(*lines[i]);
+  }
   display.display();
 }
 
@@ -137,6 +160,18 @@ String html_form(const String &message = "") {
        "<p><button type=submit>Join</button></p>"
        "</form></body></html>";
   return s;
+}
+
+// What http://<its address> shows once joined. Read-only: anyone on
+// the network can open it.
+void handle_status() {
+  server.send(200, "text/html",
+              page_head() + "<h2>Hive Bridge</h2><p>Firmware " +
+                  HIVE_BRIDGE_FW_VERSION + "<br>Network " +
+                  html_escape(WiFi.SSID()) + "<br>Address " +
+                  WiFi.localIP().toString() + "<br>Signal " + WiFi.RSSI() +
+                  " dBm<br>Up " + String(millis() / 1000) +
+                  " s</p></body></html>");
 }
 
 // Captive-portal catch-all: every unmatched path (including the OS's
@@ -227,6 +262,11 @@ void setup() {
   Serial.begin(115200);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
+  // Color comes from the board's own NeoPixel: bee yellow, dim.
+  pinMode(NEOPIXEL_POWER, OUTPUT);
+  digitalWrite(NEOPIXEL_POWER, HIGH);
+  neopixelWrite(PIN_NEOPIXEL, 40, 24, 0);
+
   Wire.begin();  // Feather's STEMMA QT pins, wired by the board variant
   delay(250);  // the panel is still powering up and ignores I2C until then
   display.begin(SSD1306_SWITCHCAPVCC, 0x3D);
@@ -255,6 +295,9 @@ void setup() {
 
   if (!forget && try_join_saved()) {
     ap_mode = false;
+    WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
+    server.on("/", HTTP_GET, handle_status);
+    server.begin();
     // Phase 1 ends here: on the venue Wi-Fi, nothing else running yet.
     // Phase 2 adds hosting BuzzAirHive/the Pico over USB; phase 3 adds
     // the VPS uplink.
@@ -289,9 +332,6 @@ void print_status() {
 
 void loop() {
   print_status();
-  if (ap_mode) {
-    dns.processNextRequest();
-    server.handleClient();
-  }
-  // STA idle for phase 1 — nothing else to service yet.
+  if (ap_mode) dns.processNextRequest();
+  server.handleClient();
 }

@@ -81,6 +81,9 @@ only gets this one board onto a network and keeps it there.
 6. The OLED always shows current state: booting, which AP is up and
    its address, or which network it joined and its IP.
 
+Once joined, `http://<address on the OLED>` shows a read-only status
+page (firmware, network, signal, uptime).
+
 **To re-provision** (new venue, wrong network saved): power on, and
 press BOOT while the screen says "press BOOT now to forget" (3 seconds).
 That forgets the saved credentials and forces the AP. Don't hold BOOT
