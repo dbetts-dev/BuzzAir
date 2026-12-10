@@ -1,0 +1,96 @@
+# Hive Bridge
+
+The planned replacement for Brian's Pi: a second ESP32 that takes over
+the Pi's job (hold the USB-serial link, carry it onward) so a Pi is no
+longer part of the show. Not installed anywhere yet — **phase 1 only**,
+Wi-Fi provisioning. Board #10, an Adafruit ESP32-S3 Feather w/ STEMMA
+QT, with the 1.3" 128x64 OLED attached over STEMMA QT.
+
+Firmware: `src/hive_bridge/main.cpp`, PlatformIO env `hive_bridge`.
+
+## Why a second board, and why it isn't BuzzAirHive
+
+`decisions.md` ("One Hive, serial to Brian's Pi — no Host-B") is still
+correct about BuzzAirHive itself: no Wi-Fi on it, ever — a shared radio
+stalls 20-50 ms on Wi-Fi activity, which breaks the 15 ms fairness
+window. That decision was about *adding* a Wi-Fi gateway alongside a
+Pi that already did the job. Here the goal is different: remove the Pi
+entirely, which means something still has to carry the link onward —
+hence a second, separate board (no shared silicon with BuzzAirHive, so
+none of its fairness-critical timing is at risk), not new Wi-Fi on the
+Hive.
+
+Once later phases land, the plan is for Hive Bridge's one USB port to
+take over the Pi's exact role: host either BuzzAirHive or Brian's
+original wired Pico (both are plain USB-CDC devices, both speak the
+same protocol), so either one can plug into the Pi **or** into Hive
+Bridge interchangeably.
+
+## Phases
+
+| Phase | What it does | Status |
+| --- | --- | --- |
+| 1 | Join Wi-Fi; fall back to its own AP + a captive-portal page to collect credentials if it can't | **This is what's here now** |
+| 2 | Host BuzzAirHive or the Pico over USB (needs real USB-host hardware — why this board is an S3, not a C3; a plain C3's USB is device-only) | Not started |
+| 3 | Uplink the judge traffic to the VPS over Wi-Fi, in place of the Pi's Tailscale link | Not started |
+
+Phase 1 does not touch BuzzAirHive, the Pico, or the VPS at all — it
+only gets this one board onto a network and keeps it there.
+
+## Hardware notes
+
+- **Board:** Adafruit ESP32-S3 Feather w/ STEMMA QT assumed to be
+  **PID 5323** (8 MB flash, no PSRAM) — that's the STEMMA QT SKU, which
+  matches the OLED being attached. `platformio.ini` uses
+  `adafruit_feather_esp32s3_nopsram`. If this board is actually the
+  4 MB + 2 MB PSRAM version (PID 5477), change the `board =` line to
+  `adafruit_feather_esp32s3` — nothing else needs to change. Getting
+  this wrong is a build-time PSRAM mismatch, not damage to the board.
+- **OLED:** STEMMA QT, SH1107 driver, 128x64, I2C address 0x3D. The
+  panel is physically 64x128 (portrait); the code calls
+  `setRotation(1)` to show it landscape — a documented quirk of this
+  specific Adafruit board, not a bug if it looks sideways before that
+  line runs.
+- **Power:** onboard LiPo charging over USB-C, standard on every
+  Feather board — no separate charge module needed, unlike the bare
+  XIAO/SuperMini boards used elsewhere in this project.
+- **Link to BuzzAirHive (phase 2):** a single male-male USB-C coupler
+  (full-pinout, e.g. a 40 Gbps/240 W-rated one), joining this board's
+  native USB-C port directly to BuzzAirHive's. Once this board is
+  genuinely hosting that port, CC negotiates normally (BuzzAirHive
+  pulls down as a device, Hive Bridge pulls up and sources VBUS), so
+  this is ordinary USB-C behavior, not a backfeed hack.
+- **Link to the Pico (phase 2):** the Pico is micro-USB, not USB-C, and
+  it's a female port on the Pico board — so this needs an actual cable
+  (USB-C host side to micro-USB male), not the same coupler used for
+  BuzzAirHive. Confirm Brian's exact Pico board before ordering one.
+
+## Using it (phase 1)
+
+1. Flash: `pio run -t upload -e hive_bridge --upload-port COMx`.
+2. First boot, no saved credentials: it puts up its own access point,
+   `HiveBridge-xxxxxx` (last 3 bytes of its MAC). Join it from a phone
+   or laptop.
+3. Most phones/laptops pop up the setup page on their own (it answers
+   every DNS lookup with itself, standard captive-portal behavior).
+   If nothing pops up, browse to `http://192.168.4.1`.
+4. Enter the venue Wi-Fi's SSID and password, submit. It saves them to
+   flash (NVS) and reboots to join.
+5. Wrong password, or the network isn't reachable: it fails the join
+   after 15 s and puts the same AP back up — resubmit with the right
+   details. No dead end.
+6. The OLED always shows current state: booting, which AP is up and
+   its address, or which network it joined and its IP.
+
+**To re-provision** (new venue, wrong network saved): hold the BOOT
+button while powering on. That forgets the saved credentials and forces
+the AP, even though a join would otherwise have been tried.
+
+## Not yet
+
+- No USB host code — it doesn't talk to BuzzAirHive or the Pico yet.
+- No VPS uplink.
+- No password on the setup AP itself. Fine on the bench; revisit before
+  this is something left running at a venue unattended.
+- Exact Feather S3 PID (5323 vs. 5477) not physically confirmed against
+  the board in hand — see "Hardware notes" above for what to check.

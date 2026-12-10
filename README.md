@@ -79,6 +79,7 @@ them.
 | [docs/radio-reliability.md](docs/radio-reliability.md) | How presses are delivered, health, channel and press rate, test mode |
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
 | [docs/battery-test.md](docs/battery-test.md) | Measuring a controller's runtime on its cell |
+| [docs/hive-bridge.md](docs/hive-bridge.md) | Hive Bridge: the planned Pi replacement — phase 1 (Wi-Fi provisioning) is built, phases 2-3 are not |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open questions, planned work (R1: no power switch) |
 | [docs/history.md](docs/history.md) | What was built and verified, by date; board moves |
 | [docs/decisions.md](docs/decisions.md) | Standing constraints, design decisions and why |
@@ -97,6 +98,7 @@ secrets file is needed.
 | `controller_s3` | ESP32-S3 SuperMini | production controller |
 | `controller` | ESP32-C3 SuperMini HW-466AB | bench controller |
 | `buzzair_hive` | Seeed XIAO ESP32-C3 (external antenna) | BuzzAirHive |
+| `hive_bridge` | Adafruit ESP32-S3 Feather w/ STEMMA QT | Hive Bridge (phase 1 only — [docs/hive-bridge.md](docs/hive-bridge.md)) |
 
 ```bash
 pio run -e controller_s3                                    # build
@@ -129,6 +131,7 @@ lib/common/config.h         # channel, pins, fw version, fairness window, rates
 lib/common/packet.h         # ESP-NOW packet formats
 src/controller/main.cpp     # controller (C3 and S3)
 src/buzzair_hive/main.cpp   # BuzzAirHive
+src/hive_bridge/main.cpp    # Hive Bridge (phase 1: Wi-Fi provisioning only)
 tools/buzzair_cli.py        # laptop CLI: status, labels, survey, channel, soak, tie
 tools/buzzair_console.py    # laptop web console (+ .html page, console_tags.json)
 tools/integrity_suite.py    # integrity suite (Markdown report + JSON)

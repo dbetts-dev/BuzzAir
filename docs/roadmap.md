@@ -3,6 +3,15 @@
 What comes next, the open questions, and planned work that is decided
 in direction but not scheduled. What is already done: `history.md`.
 
+## Hive Bridge — replacing the Pi (new thread, Dec 10, 2026)
+
+A second board (board #10, Adafruit ESP32-S3 Feather) whose job is to
+take over the Pi's role so a Pi is no longer part of the show. Phase 1
+(Wi-Fi provisioning) is built; see `docs/hive-bridge.md` for the phase
+breakdown, what's left, and why this is a separate board rather than
+Wi-Fi on BuzzAirHive itself. Runs alongside the priority list below,
+which is still the path to a pilot on the current Pi-based design.
+
 ## Next steps, in priority order
 
 1. **Real Pi with Brian's server** (`HARDWARE_INPUT=1`,
