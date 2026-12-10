@@ -26,6 +26,18 @@ in direction but not scheduled. What is already done: `history.md`.
 
 Smaller items:
 
+- **Spare BuzzAirHost (on hold, Dec 10, 2026):** a backup host, with
+  board 15 as the candidate (ESP32-C3, 4 MB, runs ESPHome today). Do
+  not power a second host yet: a controller follows whichever host it
+  heard a beacon from last, so two hosts would split a game. Before
+  flashing the spare:
+  - host: listen before beaconing, and stay in standby (reported over
+    USB) if another host is on air; a fixed rule settles two powered
+    up together;
+  - controller: stay with the current host until it has been silent
+    for a few seconds (reflash all boards);
+  - copy the controller numbers, channel and press rate to the spare,
+    and check its range (board 13 has an external antenna).
 - Replace board #36 (controller `"7"`): weak receiver — loses the
   host's beacon and broadcasts, worst on channel 11
   (`integrity-tests.md`). Other `90:DA:72…` S3s lost broadcast HELLOs

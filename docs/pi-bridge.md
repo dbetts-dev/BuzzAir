@@ -16,18 +16,40 @@ BuzzAirHost ─USB─ /dev/ttyACM0 ── buzzair bridge ──┬── /run/bu
 
 ## What changes on Brian's side
 
-One line in his service file, using his own `PICO_PORT` setting (his
-`pi-autostart` notes already describe it):
+The Pi gets only a `buzzair/` folder in his `game-show` repo, a copy
+of five files from this repo's `tools/`:
+
+| In `game-show/buzzair/` | Copied from |
+| --- | --- |
+| `buzzair_console.py` | `tools/buzzair_console.py` |
+| `buzzair_console.html` | `tools/buzzair_console.html` |
+| `pi/buzzair-bridge.service` | `tools/pi/buzzair-bridge.service` |
+| `pi/game-show-buzzair.conf` | `tools/pi/game-show-buzzair.conf` |
+| `README.md` | `tools/pi/README.md` |
+
+This repo is the source. A change that matters to the Pi goes to his
+repo as a pull request, which he merges and deploys himself. To prepare one,
+copy the files into a checkout of his repo (a fork) and commit there:
+
+```
+py tools\pi\sync_to_game_show.py ..\game-show
+```
+
+His code and service file stay as they are. A small drop-in points his
+own `PICO_PORT` setting at the bridge:
 
 ```ini
-# /etc/systemd/system/game-show.service, [Service] section
+# /etc/systemd/system/game-show.service.d/buzzair.conf
+[Service]
 Environment=PICO_PORT=/run/buzzair/game
 ```
 
 Optional: a "BuzzAir" link to `http://<pi>:8765` in his admin page.
 
-**To undo:** remove that line, `sudo systemctl disable --now
-buzzair-bridge`, restart `game-show`. Everything is as before.
+**To undo:** `sudo rm
+/etc/systemd/system/game-show.service.d/buzzair.conf`, `sudo systemctl
+daemon-reload`, `sudo systemctl disable --now buzzair-bridge`, restart
+`game-show`. Everything is as before.
 
 ## What the bridge does
 
@@ -63,22 +85,24 @@ buzzair-bridge`, restart `game-show`. Everything is as before.
 
 ## Install on the Pi
 
-Assumes BuzzAir is cloned at `/home/bcunningham2/BuzzAir` and the game
-runs as `game-show.service` under `bcunningham2`, as in Brian's notes.
+Brian runs these on his Pi, once the `buzzair/` folder is merged.
+Assumes the game is checked out at `/home/bcunningham2/game-show` and
+runs as `game-show.service` under `bcunningham2`, as in his notes.
 
 ```bash
 sudo apt install python3-serial            # pyserial
-cd ~ && git clone https://github.com/dbetts-dev/BuzzAir.git   # private: Brian's account needs read access
-# (or copy just tools/buzzair_console.py, tools/buzzair_console.html and tools/console_tags.json)
-sudo cp ~/BuzzAir/tools/pi/buzzair-bridge.service /etc/systemd/system/
+cd ~/game-show && git pull
+sudo cp buzzair/pi/buzzair-bridge.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now buzzair-bridge
 ls -l /run/buzzair/game                    # -> /dev/pts/N
 ```
 
-Then add the `PICO_PORT` line above to `game-show.service` and:
+Then point the game at the bridge:
 
 ```bash
+sudo mkdir -p /etc/systemd/system/game-show.service.d
+sudo cp buzzair/pi/game-show-buzzair.conf /etc/systemd/system/game-show.service.d/buzzair.conf
 sudo systemctl daemon-reload && sudo systemctl restart game-show
 journalctl -u buzzair-bridge -u game-show -n 50
 ```
