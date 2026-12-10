@@ -7,7 +7,6 @@ Writes only <checkout>/buzzair/. Review, commit and open the pull
 request from that checkout. See docs/pi-bridge.md.
 """
 import os
-import shutil
 import sys
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,7 +26,10 @@ def main():
     for src, name in FILES.items():
         to = os.path.join(dest, name)
         os.makedirs(os.path.dirname(to), exist_ok=True)
-        shutil.copyfile(os.path.join(TOOLS, src), to)
+        with open(os.path.join(TOOLS, src), "rb") as f:
+            data = f.read()
+        with open(to, "wb") as f:  # LF: systemd and the Pi need it
+            f.write(data.replace(b"\r\n", b"\n"))
         print(to)
 
 
