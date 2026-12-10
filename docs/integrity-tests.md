@@ -415,3 +415,25 @@ The boot scan, on the bench: channels 1 and 11 at about −82 dBm, 6 at
 - **A real Pi.** The laptop plays the Pi; USB behavior on Linux and
   Brian's server reading the lines is still the open real-Pi test.
 - **Wired numbers are modeled**, not measured on a Pico.
+
+### Dec 10: the two Hive boards, 14 controllers, same firmware (0.13.0)
+
+Reports: `test-reports/2026-12-10-integrity-hive14*.md` and
+`...-hive13*.md`. Controllers were on a hub, close to the Hive; the Hive
+boards were not checked to be in the same spot and orientation.
+
+| | Board 14 (whip) | Board 13 (A-01, installed) |
+| --- | --- | --- |
+| Soak lost, of 42 000 | 0 (rerun; see below) | 0 |
+| Burst lost, of 14 000, per run | 92, 0, 0, 0 | 154, 48, 0 |
+| First press right at 2 ms, of 200 | 200 | 184, 190, 191 |
+| First press right at 1 ms, of 200 | 200 | 174, 177, 187 |
+| e2e, lockout, state, clock, channel | pass | pass |
+
+- **Board 13 fails `order`** in all three runs; it passed on Dec 7-9.
+  Cause not known. Not the firmware (14 passes on the same build). To
+  try: 13 out of its case, same spot as 14.
+- Burst losses were all in the controllers' send queues, on both boards.
+- **Bench-tool bug:** a controller skips a soak with the same number as
+  its last one, and a freshly booted Hive starts at 1 again. Board 14's
+  first soak "lost" all of controller 1's presses this way.
