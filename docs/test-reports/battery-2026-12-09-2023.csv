@@ -1,0 +1,5 @@
+time,hours,battery_mv,health,rssi,temp_c,uptime_s,presses,reset_reason,restarts
+2026-12-09 21:22:16,0.000,2910,alive,-58,72.8,3310,14,brownout,0
+2026-12-09 21:22:46,0.008,2892,alive,-59,62.8,3345,14,brownout,0
+2026-12-09 21:23:16,0.017,,stale,-57,60.8,3355,14,brownout,0
+2026-12-09 21:23:46,0.025,,alive,-68,51.8,5,14,unknown,1

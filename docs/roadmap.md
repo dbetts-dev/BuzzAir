@@ -59,8 +59,10 @@ Smaller items:
     brownout shows as such (every board read `power_on` after
     flashing).
   - Battery voltage: done in fw 0.13.0 from the divider already on the
-    board (GPIO3). Still to do: check it against a meter, then show
-    percent and a low-battery warning.
+    board (GPIO3). Checked against a meter
+    on #30 (Dec 10): reads about 0.7 V low
+    (`test-reports/2026-12-10-battery.md`). Still to do: check a second
+    board, correct the offset, then percent and a low-battery warning.
   - Plugged into a computer: the S3 can tell when USB data is
     connected (not a plain wall charger). Firmware only.
   - Charging / full: the charger's status pin only drives its LED; a
@@ -90,7 +92,7 @@ Smaller items:
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
 - **S3 current draw:** RX ~88–91 mA, ~6.6 h always-armed on 700 mAh.
-  Cost was prioritized; runtime is untested.
+  Cost was prioritized. Measured once: 5.25 h on #30 (Dec 10).
 - **Dock / base** for storing and charging: not designed.
 
 Roadmap items below come after the pilot unless a phase says
