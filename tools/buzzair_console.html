@@ -111,7 +111,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 <!-- MONITOR -->
 <section class="tab" id="tab-monitor">
 <div class="row between">
-<div><h1>Monitor</h1><p class="sub" id="m-sub">Waiting for BuzzAirHost…</p></div>
+<div><h1>Monitor</h1><p class="sub" id="m-sub">Waiting for BuzzAirHive…</p></div>
 <div class="row">
 <label class="check"><input type="checkbox" id="auto" checked> Refresh every 3 s</label>
 <button class="btn" id="m-identify">Identify all</button>
@@ -239,7 +239,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 
 <!-- CONSOLE -->
 <section class="tab" id="tab-console" hidden>
-<div><h1>Console</h1><p class="sub">Every line on the serial link, both ways. → laptop to BuzzAirHost, ← BuzzAirHost to laptop.</p></div>
+<div><h1>Console</h1><p class="sub">Every line on the serial link, both ways. → laptop to BuzzAirHive, ← BuzzAirHive to laptop.</p></div>
 <div class="card">
 <div class="row" style="align-items:flex-end">
 <div class="field" style="flex:1 1 200px"><label for="k-tpl">Template</label><select id="k-tpl"></select></div>
@@ -275,7 +275,7 @@ const S = {
   paused: false, filters: {game: true, buzzair: true, status: false, window: true, other: true}, last: null
 };
 
-// ---- talking to BuzzAirHost --------------------------------------------
+// ---- talking to BuzzAirHive --------------------------------------------
 async function send(obj) {
   const r = await fetch("/send", {method: "POST", body: JSON.stringify(obj)}).catch(() => null);
   if (!r || !r.ok) toast((r && r.status === 409 ? "Waiting: " : "Not sent: ") + (r ? await r.text() : "console server not running"), true);
@@ -357,8 +357,8 @@ function inLine(o, e, live) {
     case "show_step": if (S.show) S.show.step = o.effect; break;
     case "show_done": S.showDone = Object.assign({t: e.t}, o); S.show = null; break;
     case "sync": S.syncs.push(o); break;
-    case "error": if (live) toast("BuzzAirHost: " + (o.error || o.message || JSON.stringify(o)), true); break;
-    case "fatal": if (live) toast("BuzzAirHost FATAL: " + o.error, true); break;
+    case "error": if (live) toast("BuzzAirHive: " + (o.error || o.message || JSON.stringify(o)), true); break;
+    case "fatal": if (live) toast("BuzzAirHive FATAL: " + o.error, true); break;
     case "dropped": break;
   }
 }
@@ -402,7 +402,7 @@ function draw() {
 
 function drawChips() {
   const st = S.status;
-  let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HOST · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HOST PORT NOT OPEN", "#ff7a7a");
+  let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HIVE · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HIVE PORT NOT OPEN", "#ff7a7a");
   if (st) h += chip(`CH ${st.channel} ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
   if (S.test) h += chip(`TEST · ${S.test.mode || ""}`, "#ffb14a");
   if (S.show) h += chip(`SHOW · ${S.show.step}`, "#b07cff");
@@ -414,7 +414,7 @@ function drawChips() {
 
 function drawMonitor() {
   const st = S.status;
-  $("m-sub").textContent = st ? `Status ${Math.round(Date.now() / 1000 - S.statusAt)} s ago · BuzzAirHost up ${fmtUp(st.uptime_s)}` : (S.conn ? "Asking for status…" : "Waiting for BuzzAirHost…");
+  $("m-sub").textContent = st ? `Status ${Math.round(Date.now() / 1000 - S.statusAt)} s ago · BuzzAirHive up ${fmtUp(st.uptime_s)}` : (S.conn ? "Asking for status…" : "Waiting for BuzzAirHive…");
   if (!st) { $("m-cards").innerHTML = ""; $("m-tiles").innerHTML = ""; }
   else {
     const cs = st.controllers, alive = cs.filter((c) => c.health === "alive").length;
@@ -489,7 +489,7 @@ function drawSetup() {
 }
 
 const FIELDS = [
-  ["Radio", [["rssi", "Signal at the host, dBm", (v) => v + " dBm"], ["channel", "Channel it is on"], ["press_mbps", "Rate of its last packet, Mbps"], ["hellos_lost", "HELLOs lost: it missed the host's beacon"], ["last_seen_ms", "Since its last packet", (v) => (v / 1000).toFixed(1) + " s"]]],
+  ["Radio", [["rssi", "Signal at the Hive, dBm", (v) => v + " dBm"], ["channel", "Channel it is on"], ["press_mbps", "Rate of its last packet, Mbps"], ["hellos_lost", "HELLOs lost: it missed the Hive's beacon"], ["last_seen_ms", "Since its last packet", (v) => (v / 1000).toFixed(1) + " s"]]],
   ["Press delivery", [["presses", "Presses received"], ["lost", "Lost (must stay 0)"], ["dups", "Duplicates dropped"], ["retried", "Presses that needed a retry"], ["tx_retries", "Radio retries"], ["tx_drops", "Sends the radio gave up on"], ["tx_slow", "Slow sends"]]],
   ["Timing and power", [["fixes", "Late-press corrections reported"], ["fixes_applied", "Corrections that moved a press"], ["round", "Round it last saw"], ["temp_c", "Chip temperature", (v) => Math.round(v) + " °C"], ["battery_mv", "Battery", (v) => v + " mV"], ["reboots", "Reboots seen"], ["reset_reason", "Last reset"], ["uptime_s", "Up for", fmtUp], ["fw", "Firmware"]]]
 ];
@@ -500,7 +500,7 @@ function drawController() {
   const c = ctrl(sel());
   if (!c) { $("c-body").innerHTML = `<p class="empty">No controllers.</p>`; return; }
   const col = HC[c.health] || "#a89c88";
-  const warn = c.rssi != null && c.rssi < -80 ? `<div class="banner warn"><p style="margin:0"><b style="color:var(--amber)">Weak signal.</b> ${c.rssi} dBm at the host${c.hellos_lost ? `, ${c.hellos_lost} HELLOs lost` : ""}. Move it closer or swap the board before a show.</p></div>` : "";
+  const warn = c.rssi != null && c.rssi < -80 ? `<div class="banner warn"><p style="margin:0"><b style="color:var(--amber)">Weak signal.</b> ${c.rssi} dBm at the Hive${c.hellos_lost ? `, ${c.hellos_lost} HELLOs lost` : ""}. Move it closer or swap the board before a show.</p></div>` : "";
   const hist = S.rssi[c.id] || [];
   let svg = `<p class="empty">Collecting signal history from status polls…</p>`;
   if (hist.length > 1) {
@@ -646,7 +646,7 @@ function go(tab) {
 $("nav").addEventListener("click", (e) => { const t = e.target.closest("button"); if (t) go(t.dataset.tab); });
 $("m-tiles").addEventListener("click", (e) => { const t = e.target.closest("[data-ctrl]"); if (t) { S.sel = t.dataset.ctrl; go("controller"); } });
 $("m-refresh").onclick = () => send({buzzair: "status"});
-$("m-clear").onclick = () => confirm("Zero every counter on BuzzAirHost?") && send({buzzair: "clear_stats"});
+$("m-clear").onclick = () => confirm("Zero every counter on BuzzAirHive?") && send({buzzair: "clear_stats"});
 $("m-identify").onclick = () => send({buzzair: "show", effect: "count", secs: 30});
 $("auto").onchange = render;
 

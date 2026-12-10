@@ -19,27 +19,27 @@ in direction but not scheduled. What is already done: `history.md`.
 5. **Battery and button (R1 phase B0):** make GPIO4 the game button,
    trace the S3 power path and the `BAT` pad, implement
    `read_battery_mv()`, measure runtime over a show.
-6. **Pilot:** BuzzAirHost + 4 retrofitted controllers against Brian's
+6. **Pilot:** BuzzAirHive + 4 retrofitted controllers against Brian's
    real tablet and TV apps.
 7. Then: order the second S3 10-pack, build the 16–20 controller
    fleet, design the dock.
 
 Smaller items:
 
-- **Spare BuzzAirHost (on hold, Dec 10, 2026):** a backup host, with
+- **Spare BuzzAirHive (on hold, Dec 10, 2026):** a backup Hive, with
   board 15 as the candidate (ESP32-C3, 4 MB, runs ESPHome today). Do
-  not power a second host yet: a controller follows whichever host it
-  heard a beacon from last, so two hosts would split a game. Before
+  not power a second Hive yet: a controller follows whichever Hive it
+  heard a beacon from last, so two Hives would split a game. Before
   flashing the spare:
-  - host: listen before beaconing, and stay in standby (reported over
-    USB) if another host is on air; a fixed rule settles two powered
+  - Hive: listen before beaconing, and stay in standby (reported over
+    USB) if another Hive is on air; a fixed rule settles two powered
     up together;
-  - controller: stay with the current host until it has been silent
+  - controller: stay with the current Hive until it has been silent
     for a few seconds (reflash all boards);
   - copy the controller numbers, channel and press rate to the spare,
     and check its range (board 13 has an external antenna).
 - Replace board #36 (controller `"7"`): weak receiver — loses the
-  host's beacon and broadcasts, worst on channel 11
+  Hive's beacon and broadcasts, worst on channel 11
   (`integrity-tests.md`). Other `90:DA:72…` S3s lost broadcast HELLOs
   before 0.7.1 too; worth checking each new board's beacon loss on
   channels 1, 6 and 11 before it joins the fleet. (C3 board #26 cannot
@@ -77,17 +77,17 @@ Smaller items:
   estimated 10–20 mA; rerun the suite), and later sleep between rounds.
   A board too hot to hold, or hotter than the others, may be faulty.
 - Setup tooling: save and restore the label map from a file, and an
-  option to stop BuzzAirHost handing out numbers to new MACs on its
+  option to stop BuzzAirHive handing out numbers to new MACs on its
   own.
 - Log the `window` diagnostic lines on the Pi for disputed finishes.
 
 ## Open questions
 
 - **LED strip — on hold (Dec 8, 2026):** who drives the 320-LED strip if
-  the Buzz Pico goes (BuzzAirHost does not). Two plans were sketched,
-  neither to be built until taken off hold: the strip on BuzzAirHost
+  the Buzz Pico goes (BuzzAirHive does not). Two plans were sketched,
+  neither to be built until taken off hold: the strip on BuzzAirHive
   itself (`led-strip-plan.md`), or a separate output-only LED board
-  fed one-way by BuzzAirHost.
+  fed one-way by BuzzAirHive.
 - **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the
   SuperMini boards use a ceramic chip antenna (`decisions.md`).
@@ -201,7 +201,7 @@ charger output goes?). B-1 depends on this.
     gap in a show);
   - low battery (from `read_battery_mv()`), before the cell
     protection cuts out;
-  - **`POWER_OFF` broadcast from BuzzAirHost** at the end of a show
+  - **`POWER_OFF` broadcast from BuzzAirHive** at the end of a show
     (new packet type → reflash all boards together; needs a way for
     the operator to trigger it).
 - USB/dock present: stay on (charging), LED shows charge state.
@@ -248,7 +248,7 @@ in the BuzzAir deck.
 ### Today (S3 controllers)
 
 One RGB LED (WS2812, GPIO48, brightness 80/255), driven by the game
-state in the host's beacon (`operations.md`, "Controller LEDs"):
+state in the Hive's beacon (`operations.md`, "Controller LEDs"):
 idle slow-blink blue, armed solid white, not eligible slow-blink blue,
 winner fast-blink green, someone else won off. The colors are
 placeholders; Brian's game uses blue armed, green winner, orange not
@@ -265,7 +265,7 @@ shows").
   regulator; data from a spare GPIO (GPIO3 is the battery sense,
   GPIO4 the button). Check the 3.3 V data level against a full
   4.2 V cell.
-- **Brian's game decides what to show.** The host keeps a table of
+- **Brian's game decides what to show.** The Hive keeps a table of
   each controller's look — effect (off, solid, blink, pulse, spin,
   rainbow, fill), color, speed, brightness — and repeats it on the
   radio like today's game state, in its own packet (the beacon is
@@ -273,8 +273,8 @@ shows").
   per-controller table). Only what to show is sent, never
   animation frames, so a lost packet costs nothing visible.
 - Each controller draws its own animation, on a clock shared from
-  the host's broadcasts, so rings spin or count down in step. **Done
-  for one LED in fw 0.11.0** (LED shows, `buzzair-host.md`): flashes
+  the Hive's broadcasts, so rings spin or count down in step. **Done
+  for one LED in fw 0.11.0** (LED shows, `buzzair-hive.md`): flashes
   1 ms apart across 10 S3s; a ring needs only more pixels to draw.
 - **Default stays as today:** if the game sends no LED commands, the
   lights follow the judge. The winner's light stays under BuzzAir's

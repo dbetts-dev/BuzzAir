@@ -10,7 +10,7 @@ It covers two passes:
 - **Part B** — a dry run against the wired Pico, today or any day
   before the show. Fully reversible, and it tests the install against
   hardware that already works.
-- **Part C** — Monday: swapping BuzzAirHost in once the dry run has
+- **Part C** — Monday: swapping BuzzAirHive in once the dry run has
   gone well.
 
 Part A (the one-time install) is shared by both.
@@ -90,7 +90,7 @@ Monday's swap.
 **Goal:** watch a few real rounds pass through the bridge while the
 Pico is still the one actually running the show, so any install
 surprises happen now, against hardware that already works — not live
-with BuzzAirHost in the room.
+with BuzzAirHive in the room.
 
 **1. Start the bridge:**
 
@@ -161,7 +161,7 @@ journalctl -u game-show -n 20                  # confirm it's back to reading th
 Play one more round to be sure. If anything in steps 1–7 looked wrong,
 you've found it now, with days to fix it — see Troubleshooting.
 
-## Part C — Monday: swapping in BuzzAirHost
+## Part C — Monday: swapping in BuzzAirHive
 
 By Monday, Part A is already done, so this is short.
 
@@ -172,7 +172,7 @@ By Monday, Part A is already done, so this is short.
    sudo systemctl stop buzzair-bridge
    ```
 
-2. Unplug the Pico, plug in BuzzAirHost on the same USB port.
+2. Unplug the Pico, plug in BuzzAirHive on the same USB port.
 
 3. Check it enumerated the same way:
 
@@ -180,7 +180,7 @@ By Monday, Part A is already done, so this is short.
    ls -l /dev/serial/by-id/
    ```
 
-   If BuzzAirHost doesn't show up as `ttyACM0` (ESP32 boards sometimes
+   If BuzzAirHive doesn't show up as `ttyACM0` (ESP32 boards sometimes
    enumerate differently), fix the bridge's `ExecStart` line to match:
    `sudo systemctl edit --full buzzair-bridge`, then
    `sudo systemctl daemon-reload`.
@@ -206,7 +206,7 @@ By Monday, Part A is already done, so this is short.
 
 ## Troubleshooting
 
-- **Service won't start, or the console shows "HOST PORT NOT OPEN":**
+- **Service won't start, or the console shows "HIVE PORT NOT OPEN":**
   confirm the device actually shows up
   (`ls -l /dev/serial/by-id/`), and that nothing else has it open —
   only one program can hold the port at a time, so stop

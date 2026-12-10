@@ -1,4 +1,4 @@
-# BuzzAir 🐝 — 320-LED Perimeter Strip on BuzzAirHost (proposal)
+# BuzzAir 🐝 — 320-LED Perimeter Strip on BuzzAirHive (proposal)
 
 > **Status: on hold (Dec 8, 2026, Dave). Proposal, not built.** Written Dec 8, 2026
 > after reviewing `brianncunningham/game-show` and this repo. Needs
@@ -8,15 +8,15 @@
 ## The constraint this runs into
 
 `decisions.md`, Standing constraints (Dave): *"Arbitration stays on
-BuzzAirHost, not the game system. BuzzAirHost has no buttons or LEDs
+BuzzAirHive, not the game system. BuzzAirHive has no buttons or LEDs
 other than power."* Taken literally, this proposal is a no. But
 `roadmap.md`'s open questions ("who drives the 320-LED strip if the
 Buzz Pico goes"), this file's own "Not done" item in
-`buzzair-host.md`, and `brian-integration.md`'s "top 3 to confirm
+`buzzair-hive.md`, and `brian-integration.md`'s "top 3 to confirm
 with Brian" all treat the strip as a live unresolved question, not a
 closed one — so this is written up for a decision, not a silent
 override. The reasoning behind the constraint (arbitration purity,
-and not giving the Host a second radio-sharing failure mode — the
+and not giving the Hive a second radio-sharing failure mode — the
 same reasoning that dropped Host-B) doesn't obviously forbid a wired,
 locally-rendered peripheral that never touches the radio or the
 fairness path. Get Dave's explicit OK before building this.
@@ -56,20 +56,20 @@ against.
 
 ## Proposed architecture if this gets a go-ahead
 
-Goal: duplicate the Pico's LED-driving functionality on BuzzAirHost
+Goal: duplicate the Pico's LED-driving functionality on BuzzAirHive
 without the 15 ms fairness window or the serial path to Brian's Pi
 ever sharing CPU time with LED rendering.
 
-BuzzAirHost's own `src/buzzair_host/main.cpp` already isolates its
+BuzzAirHive's own `src/buzzair_hive/main.cpp` already isolates its
 one time-critical path this way: `on_espnow_recv()` runs in the WiFi
 task, pushes into a spinlock-guarded ring buffer (`press_q`), and
 wakes `loop()` via `xTaskNotifyGive`; `loop()` sleeps on
 `ulTaskNotifyTake(pdMS_TO_TICKS(1))` the rest of the time. The LED
 work should get the same treatment, in the opposite direction:
 
-- **BuzzAirHost's bench/prod board is a single-core ESP32-C3**
-  (`platformio.ini`: `env:buzzair_host` → `esp32-c3-devkitm-1`;
-  `decisions.md`: "BuzzAirHost is one C3"). No second core to hide
+- **BuzzAirHive's bench/prod board is a single-core ESP32-C3**
+  (`platformio.ini`: `env:buzzair_hive` → `esp32-c3-devkitm-1`;
+  `decisions.md`: "BuzzAirHive is one C3"). No second core to hide
   work on — LED rendering competes for the same CPU via FreeRTOS
   time-slicing, not physical parallelism. Two rules follow from that:
   1. LED rendering lives in its **own FreeRTOS task**, never inline
@@ -97,11 +97,11 @@ work should get the same treatment, in the opposite direction:
   wins, since LED state — unlike presses — doesn't need every
   intermediate value kept). Microseconds of work, not milliseconds.
 - **New files:** `lib/common/led_mailbox.h` (the struct + spinlock
-  helpers) and `src/buzzair_host/led_task.cpp` (owns the pixel
+  helpers) and `src/buzzair_hive/led_task.cpp` (owns the pixel
   buffer, the RMT channel, and C++ ports of the Pico's tick functions
   — `_tick_solid`/`_tick_pulse`/`_tick_marquee`/etc.). `platformio.ini`
   gains `lib_deps = adafruit/Adafruit NeoPixel@^1.12.0` on
-  `env:buzzair_host` (already used for `controller_s3`'s onboard
+  `env:buzzair_hive` (already used for `controller_s3`'s onboard
   WS2812 — no new dependency class) plus build flags for the data
   GPIO and the re-measured LED count.
 - **Nothing in the fairness path changes.** `add_to_window`,
@@ -121,7 +121,7 @@ the isolation above is doing its job those numbers shouldn't move.
 Half a day on the bench rig, turns "shouldn't impact integrity" into
 a measured fact.
 
-## Open question: does BuzzAirHost's board matter here (C3 vs S3)?
+## Open question: does BuzzAirHive's board matter here (C3 vs S3)?
 
 Raised Dec 8, 2026. With the architecture above, the answer is
 **close to negligible for fairness**, because RMT removes the strip's
@@ -142,10 +142,10 @@ That's a **show-quality** argument (smoother effects under load), not
 an integrity one, since the fairness path doesn't depend on the LED
 task getting CPU time at all.
 
-BuzzAirHost's C3 choice wasn't driven by the controller board
+BuzzAirHive's C3 choice wasn't driven by the controller board
 analysis in `decisions.md` (that was about battery + charger + RGB,
-none of which BuzzAirHost needs — it's USB-powered, not battery) —
-the bench board (Seeed XIAO ESP32-C3) was picked because the Host
+none of which BuzzAirHive needs — it's USB-powered, not battery) —
+the bench board (Seeed XIAO ESP32-C3) was picked because the Hive
 originally needed no GPIOs at all (`platformio.ini` comment). Adding
 the strip is the first thing that actually needs a GPIO and a
 continuously-running second task, so it's a fair point to revisit,

@@ -1,9 +1,9 @@
 # BuzzAir 🐝 — Integration with Brian Cunningham's game system
 
-> **Update Dec 4, 2026:** the integration route is now BuzzAirHost —
+> **Update Dec 4, 2026:** the integration route is now BuzzAirHive —
 > it replaces the Buzz Pico on the Pi's USB and speaks
 > its serial protocol, so no new adapter (`buzzairInput.ts`) is needed
-> on Brian's side. See `docs/buzzair-host.md`. The review of Brian's
+> on Brian's side. See `docs/buzzair-hive.md`. The review of Brian's
 > system below is still accurate. Superseded and kept for the record:
 > "Recommended integration (v1)", item (3) of the "Top 3 for Dave",
 > and the "Integration checklist" (they describe the dropped adapter
@@ -112,23 +112,23 @@ private live show, not a commercial product.
   Survey Says, `ttoto-*` for TTOTO — the PiSniffer routes on those
   prefixes).
 
-## Recommended integration (v1, superseded Dec 4): BuzzAirHost as ordered input adapter
+## Recommended integration (v1, superseded Dec 4): BuzzAirHive as ordered input adapter
 
 Brian's judge stays authoritative. New file
 `server/src/shared/buzzer/inputs/buzzairInput.ts` (same pattern as
 `hardwareInput.ts` / `simulationInput.ts`), enabled by env like
-`HARDWARE_INPUT=1`, that receives presses from the BuzzAirHost
+`HARDWARE_INPUT=1`, that receives presses from the BuzzAirHive
 (WS or HTTP) and calls `judgeController.receiveBuzz(controllerId)` —
 **after** running the same clock-vote routing
 `hardwareInput.ts:199-231` does, and translating MAC→controllerId
-via a per-show map. BuzzAirHost does its 15 ms collection and
+via a per-show map. BuzzAirHive does its 15 ms collection and
 delivers presses in ranked order (winner first); Brian's judge
 locking on the first arrival then agrees with BuzzAir's ranking.
-BuzzAirHost also subscribes to Brian's `/ws/buzzer` `WINDOW_STATE`
+BuzzAirHive also subscribes to Brian's `/ws/buzzer` `WINDOW_STATE`
 events to drive controller LEDs (armed→blue, winner→green, etc.).
 
 **Do not do the apparently-clean alternative for v1** (point
-`JUDGE_URL` at the BuzzAirHost so it *becomes* the judge): it
+`JUDGE_URL` at the BuzzAirHive so it *becomes* the judge): it
 breaks the NTT clock feature, because clock-vote routing lives only
 in `hardwareInput.ts` (presses during the guessing phase from
 non-guessing teams are diverted to `gameShowStore.clockVote`
@@ -141,7 +141,7 @@ routing out of the hardware adapter and someone takes over the strip.
 
 **What changes on whose side:**
 
-- *Dave's side:* BuzzAirHost needs a press-delivery channel to
+- *Dave's side:* BuzzAirHive needs a press-delivery channel to
   Brian's server (WS recommended, with reconnect), a per-show
   MAC→controllerId map (ideally ingested from Brian's
   `controllerAssignments`, not hand-typed), LED-color commands
@@ -262,20 +262,20 @@ max controller count (Pico does 20, failed-list caps at 15).
 presses, and who drives the 320-LED perimeter strip if the Buzz
 Pico goes away, plus which `led-effect`s are actually used in a
 show vs diagnostics. (3) Integration shape + reachability — agree
-the v1 shape (BuzzAirHost as ordered input adapter, Brian's judge
+the v1 shape (BuzzAirHive as ordered input adapter, Brian's judge
 stays authoritative — *not* a `JUDGE_URL` judge swap), and confirm
-the BuzzAirHost will be reachable from Brian's VPS over
+the BuzzAirHive will be reachable from Brian's VPS over
 Tailscale/LAN with a stable address.
 
 ## Integration checklist (superseded Dec 4)
 
-- [ ] New `server/src/shared/buzzer/inputs/buzzairInput.ts`: WS client to BuzzAirHost, reconnect with backoff, calls `judgeController.receiveBuzz()` + clock-vote routing from `hardwareInput.ts:199-231`
+- [ ] New `server/src/shared/buzzer/inputs/buzzairInput.ts`: WS client to BuzzAirHive, reconnect with backoff, calls `judgeController.receiveBuzz()` + clock-vote routing from `hardwareInput.ts:199-231`
 - [ ] Per-show MAC→controllerId `"1"`–`"20"` map, sourced from Brian's `controllerAssignments` (rebuild per roster); verify against `ss-faceoff` / `ttoto-*` window handling
-- [ ] BuzzAirHost delivers **all** presses in ranked order after its 15 ms window (winner first); losers must still arrive (clock votes, `BUZZ_RECEIVED` log)
-- [ ] BuzzAirHost subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colors from `hardwareInput.ts:42-52`
+- [ ] BuzzAirHive delivers **all** presses in ranked order after its 15 ms window (winner first); losers must still arrive (clock votes, `BUZZ_RECEIVED` log)
+- [ ] BuzzAirHive subscribes to Brian's `/ws/buzzer`; maps `WINDOW_STATE` / `BUZZ_ACCEPTED` / `BUZZ_EARLY` / `TEAM_FAILED` / `RESET` → controller RGB (blue armed / green winner / orange not-winner / red penalty / purple team-failed / dim-white idle) using team colors from `hardwareInput.ts:42-52`
 - [ ] `BUZZ_ACCEPTED` emitted with `{windowId, controllerId, elapsedMs}` plus optional `rank` / `delta_ms` (backwards-compatible — Brian reads only `controllerId`)
 - [ ] Window IDs treated as opaque strings and echoed verbatim (`song-…-steal-{n}`, `ss-*`, `ttoto-*`)
 - [ ] Decide LED-effect inventory (`led-test` / `led-effect` / `led-pixel`) — most are strip effects, not wand effects
 - [ ] Decide who drives the 320-LED perimeter strip if the Buzz Pico is retired; resolve the LED Pico UART/GP20 mismatch with Brian
-- [ ] Bench test the failure modes, not just the happy path: kill the BuzzAirHost link mid-round, kill the tablet WS, early-buzz in an initial window, two presses <15 ms apart, clock vote during guessing phase
-- [ ] Confirm network path: BuzzAirHost reachable from Brian's VPS (Tailscale), port/firewall, and what happens on `JUDGE_URL`-style proxy 502s
+- [ ] Bench test the failure modes, not just the happy path: kill the BuzzAirHive link mid-round, kill the tablet WS, early-buzz in an initial window, two presses <15 ms apart, clock vote during guessing phase
+- [ ] Confirm network path: BuzzAirHive reachable from Brian's VPS (Tailscale), port/firewall, and what happens on `JUDGE_URL`-style proxy 502s

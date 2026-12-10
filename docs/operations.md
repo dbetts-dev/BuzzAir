@@ -2,13 +2,13 @@
 
 Charge, set up, play, and keep the fleet healthy. Nothing about
 playing a round involves cables or pairing; the fiddly work happens
-once, at load-in. Commands are in `buzzair-host.md`; steps marked
+once, at load-in. Commands are in `buzzair-hive.md`; steps marked
 *(open item)* are not built yet.
 
 ## The fleet and its numbers
 
 Each controller's number is a fixed label `"1"`–`"20"` per MAC,
-stored in BuzzAirHost's NVS (namespace `airbuzz`, kept from the old name). It survives reset
+stored in BuzzAirHive's NVS (namespace `airbuzz`, kept from the old name). It survives reset
 and reflash. Brian's game maps numbers to players in roster order, so
 **the number printed on each housing must match its label**.
 
@@ -31,9 +31,9 @@ fairness windows, live lines), Setup (channel, survey, rate, numbers,
 **number by pressing**: press each button in row order and each takes
 the next number), Controller detail, Tests (soak, tie), LED shows and a
 raw Console. Every control sends a `buzzair` line from
-`buzzair-host.md`. It holds the port, so stop it before running the
+`buzzair-hive.md`. It holds the port, so stop it before running the
 CLI or the integrity suite. Housing tags (#30…) per MAC are kept in
-`tools/console_tags.json`; BuzzAirHost only knows MACs and numbers.
+`tools/console_tags.json`; BuzzAirHive only knows MACs and numbers.
 On a laptop it is for bench and setup; on show day Brian's Pi owns the
 port (bridge for running both: [pi-bridge.md](pi-bridge.md), not yet
 installed). How to use each screen: [console.md](console.md).
@@ -42,7 +42,7 @@ installed). How to use each screen: [console.md](console.md).
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
-| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_host` 0.12.0 | BuzzAirHost | COM18 |
+| 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_hive` 0.12.0 | BuzzAirHive | COM18 |
 | 30 (S3 SuperMini) | `90:DA:72:73:64:B8` | `controller_s3` 0.12.0 | `"1"` | COM17 |
 | 31 | `D4:05:92:49:8F:34` | `controller_s3` 0.12.0 | `"2"` | COM19 |
 | 32 | `90:DA:72:73:5C:E4` | `controller_s3` 0.12.0 | `"3"` | COM27 |
@@ -58,15 +58,15 @@ installed). How to use each screen: [console.md](console.md).
 | 25 | `48:F6:EE:16:9F:4C` | `controller` 0.12.0 | `"13"` | COM14 |
 | 26 | `48:F6:EE:16:98:9C` | `controller` 0.12.0 | `"14"` | COM15 |
 
-BuzzAirHost is on **channel 1** (the home router is on 6) at press
+BuzzAirHive is on **channel 1** (the home router is on 6) at press
 rate **12 Mbps**, in auto channel mode (its boot scan keeps 1: 1 and
 11 read about −82 dBm, 6 about −42). Board 14 (XIAO C3, whip antenna) is a spare, unplugged.
 Windows keeps each board's COM number (keyed by its MAC) whichever
 USB port or hub it is on.
 
-### Moving BuzzAirHost to another board
+### Moving BuzzAirHive to another board
 
-A new host board starts with empty NVS: auto channel (it scans at
+A new Hive board starts with empty NVS: auto channel (it scans at
 its first boot), rate 12, and numbers handed out in the order it hears
 controllers. Re-apply:
 
@@ -90,12 +90,12 @@ controllers. Re-apply:
 
 ## Phase 2 — Set up (at load-in, once)
 
-1. Plug BuzzAirHost into the venue Pi's USB (where the Buzz Pico
+1. Plug BuzzAirHive into the venue Pi's USB (where the Buzz Pico
    went) and start Brian's server as usual (`HARDWARE_INPUT=1`,
-   `PICO_PORT` = BuzzAirHost's port, e.g. `/dev/ttyACM0`).
-   BuzzAirHost prints `{"buzzair":"ready",…}` at boot; Brian's server
+   `PICO_PORT` = BuzzAirHive's port, e.g. `/dev/ttyACM0`).
+   BuzzAirHive prints `{"buzzair":"ready",…}` at boot; Brian's server
    ignores it.
-2. Channel: BuzzAirHost picks one itself at every boot (auto mode,
+2. Channel: BuzzAirHive picks one itself at every boot (auto mode,
    the default) — the quietest of 1, 6 and 11, moving only for a
    clear gain. Check its choice in `status` (`channel`, `boot_scan`).
    To choose by hand: `survey` lists the venue's Wi-Fi per channel,
@@ -103,7 +103,7 @@ controllers. Re-apply:
    back to auto. A busy channel
    delays presses inside the radio, which hurts fairness
    (`radio-reliability.md`).
-3. Power the controllers. They find BuzzAirHost's channel from its
+3. Power the controllers. They find BuzzAirHive's channel from its
    beacon (every 500 ms), at boot and whenever beacons stop. No
    setup on the controllers.
 4. Check numbers: `labels` lists MAC → number; fix any with
@@ -142,9 +142,9 @@ Controller LEDs:
 | Idle, LED show running (laptop, not in a game) | the show's effect | its brightness |
 
 Blinks are in step on every controller, whenever each was powered on
-(fw 0.12.0): they run on BuzzAirHost's clock, sent in every beacon. A
-controller that cannot hear the host blinks on its own clock, so one
-out of step with the rest has lost the host. The colors are
+(fw 0.12.0): they run on BuzzAirHive's clock, sent in every beacon. A
+controller that cannot hear the Hive blinks on its own clock, so one
+out of step with the rest has lost the Hive. The colors are
 placeholders until Brian's game sends its own (see `roadmap.md`, R2). Any game state other than idle ends a show at
 once, so a show can never hide who is armed or who won.
 
@@ -154,13 +154,13 @@ once, so a show can never hide who is armed or who won.
 | --- | --- | --- |
 | A controller is low on battery | Nothing reported yet *(open item: battery sense)* | Swap in a spare; charge it later |
 | A controller dies mid-round | The round continues for the rest | Put a spare module in the housing and give it the same number with `set_label` |
-| A press is not acknowledged | The controller resends (12 Mbps, then 1 Mbps from the 3rd attempt); BuzzAirHost drops repeats and counts any truly lost press (`lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
+| A press is not acknowledged | The controller resends (12 Mbps, then 1 Mbps from the 3rd attempt); BuzzAirHive drops repeats and counts any truly lost press (`lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
 | A controller goes quiet | `health` line (stale at 12 s, offline at 30 s); `ready` goes false | Check power and range; swap in a spare |
 | A state change to controllers is lost | The state is in every beacon (3× on a change, then every 500 ms); the controller catches up | None |
 | A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |
-| Brian's server dies mid-round | BuzzAirHost keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; BuzzAirHost needs no action unless its USB stalled |
-| BuzzAirHost USB stalls (seen on Windows after force-killing the program holding the port) | No presses reach the Pi | Tap RST on BuzzAirHost *(real-Pi test pending)* |
-| Disputed finish | BuzzAirHost prints an `{"buzzair":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today *(open item: log them on the Pi)* |
+| Brian's server dies mid-round | BuzzAirHive keeps running; presses during the outage are lost (no buffering) | Restart Brian's server; BuzzAirHive needs no action unless its USB stalled |
+| BuzzAirHive USB stalls (seen on Windows after force-killing the program holding the port) | No presses reach the Pi | Tap RST on BuzzAirHive *(real-Pi test pending)* |
+| Disputed finish | BuzzAirHive prints an `{"buzzair":"window",…}` line per window with every press and its delta | Brian's server ignores these lines today *(open item: log them on the Pi)* |
 
 ## Retrofit, per controller (one time)
 
@@ -185,14 +185,14 @@ Build and flash with PlatformIO (Arduino core 4.0); `pio` is on
 ```bash
 pio run -t upload -e controller_s3 --upload-port COMx   # S3 controllers
 pio run -t upload -e controller    --upload-port COMx   # C3 controllers
-pio run -t upload -e buzzair_host  --upload-port COM18  # BuzzAirHost
+pio run -t upload -e buzzair_hive  --upload-port COM18  # BuzzAirHive
 ```
 
 - Every board has native USB only (`303A:1001`); the USB serial
   number is the MAC, so a port can be matched to a board.
 - **Use a USB data cable.** A board on a charge-only cable powers up
   but never appears as a port — nothing can reach it.
-- After a host reflash, wait ~25 s for every controller to report
+- After a Hive reflash, wait ~25 s for every controller to report
   in before running tests.
 - `platformio.ini` resets with `watchdog-reset` after upload (the
   default RTS reset left boards in the ROM bootloader). To restart
@@ -215,8 +215,8 @@ pio run -t upload -e buzzair_host  --upload-port COM18  # BuzzAirHost
 
 ### LED shows (bench and demo)
 
-Not during a game: arming stops a show, and BuzzAirHost will not start
-one while the game is armed. Run from the laptop (BuzzAirHost on USB):
+Not during a game: arming stops a show, and BuzzAirHive will not start
+one while the game is armed. Run from the laptop (BuzzAirHive on USB):
 
 ```
 python tools/buzzair_cli.py COM18 show demo                     # 2 min, every effect
@@ -232,13 +232,13 @@ list them in their physical row so wave, chase, bounce and fill move
 along it. The S3s show colors; the C3 bench boards have one blue LED
 and show brightness only, so leave them out (`--ids 1,2,…,10`).
 
-During a show BuzzAirHost broadcasts the show time 4× a second; each
+During a show BuzzAirHive broadcasts the show time 4× a second; each
 controller works out its own color from it and its position. The
 controllers never talk to each other, and no animation frames go over
 the radio (well under 1 % of airtime). A button press during a show
 still goes to the Pi, and adds a pulse along the row. The `sync`
 effect measures how far apart the flashes are: about 1–1.5 ms
-(median) on the 10 S3s, Dec 9. All commands: `buzzair-host.md`,
+(median) on the 10 S3s, Dec 9. All commands: `buzzair-hive.md`,
 "LED shows".
 
 ### Health checks
@@ -247,7 +247,7 @@ effect measures how far apart the flashes are: about 1–1.5 ms
 `rssi`, `lost`, `tx_drops`, `tx_slow`, `hellos_lost`, `reboots`, `fw`,
 `press_mbps`, `fixes`, `temp_c` (chip temperature; a board well
 above the rest is suspect), `reset_reason` (`brownout` = battery ran
-low). Host counters `rx_drops`, `hello_drops`, `serial_short`
+low). Hive counters `rx_drops`, `hello_drops`, `serial_short`
 and `diag_skipped` should all be 0. `clear_stats` zeroes everything
 before a measurement. Field meanings: `radio-reliability.md`.
 

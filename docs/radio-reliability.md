@@ -8,17 +8,17 @@ fw 0.12.0; the latest measurements are in `integrity-tests.md`.
 
 1. The controller timestamps the press in the button ISR and queues it
    (up to 32 waiting).
-2. It sends it **unicast** to BuzzAirHost (the host's MAC comes from
+2. It sends it **unicast** to BuzzAirHive (the Hive's MAC comes from
    its beacon). The radio acknowledges unicast frames; broadcasts get
    no acknowledgement and no retries.
 3. No acknowledgement → resend after 1–5 ms, up to 6 attempts. Each
    attempt re-stamps `age_us`, so a resent press keeps its place.
-4. BuzzAirHost drops repeats (same `boot_id` + `seq` — a resend after a
+4. BuzzAirHive drops repeats (same `boot_id` + `seq` — a resend after a
    lost ack) and counts gaps in `seq` as **lost presses**.
 
 ### Press rate (fw 0.7)
 
-Presses go out at the PHY rate BuzzAirHost announces in its beacon
+Presses go out at the PHY rate BuzzAirHive announces in its beacon
 (`{"buzzair":"set_rate","mbps":12}`, stored in NVS, default 12). From
 the 3rd attempt a press drops to 1 Mbps, the most robust rate. Older
 controllers always send at 1 Mbps.
@@ -39,7 +39,7 @@ the slowest clean rate, so it keeps the most range margin. **Range at
 
 ## Game state in the beacon (fw 0.6.0)
 
-There are no separate command packets any more. BuzzAirHost's beacon
+There are no separate command packets any more. BuzzAirHive's beacon
 carries the current game state (IDLE / ARMED with the eligible MACs /
 LOCKED with the winner) and a `state_seq` that changes on every state
 change. On a change the beacon goes out at once and twice more 20 ms
@@ -51,22 +51,22 @@ apart; then every 500 ms. A controller applies the state whenever
 - a controller that reboots mid-round comes back in the right state
   (bench: board 26 reset while ARMED came back on the same round from
   the beacon alone, no new command);
-- a host reboot is seen as a change (`state_seq` starts random).
+- a Hive reboot is seen as a change (`state_seq` starts random).
 
-The state only drives LEDs: controllers send every press and the host
+The state only drives LEDs: controllers send every press and the Hive
 filters, so a missed state cannot change who wins. The eligible list
 holds up to 20 MACs (was 8). `status` shows each controller's `round`
-next to the host's, so a controller that is out of step is visible.
+next to the Hive's, so a controller that is out of step is visible.
 
 ### Late-press correction (fw 0.8.0)
 
 `age_us` is stamped just before the controller hands a press to the
 radio. About 1 % of sends then wait 2–10 ms inside the radio (for the
-air, or radio-level retries) before the host receives them; the host
+air, or radio-level retries) before the Hive receives them; the Hive
 would place those presses that much too late. The controller times
 each send to its acknowledgement; when one takes longer than 1.5 ms it
 sends a `PressFixPacket` (seq + extra µs over its usual time), and
-BuzzAirHost moves the press earlier if its fairness window is still
+BuzzAirHive moves the press earlier if its fairness window is still
 open. Measured: worst timing error 10.7 ms → 1.95 ms in 10 000 rounds
 (`integrity-tests.md`). `status` counts `fixes` (received) and
 `fixes_applied` (moved a press still in play) per controller.
@@ -75,8 +75,8 @@ Controllers also print a `[slow]` line on USB for every send over 2 ms.
 ## Health and pre-show check
 
 Controllers send a HELLO every 5 s (uptime, channel, fw, battery,
-send counters). Since fw 0.7.1 it goes unicast to BuzzAirHost once
-the host is known, so the radio retries it like a press (broadcast
+send counters). Since fw 0.7.1 it goes unicast to BuzzAirHive once
+the Hive is known, so the radio retries it like a press (broadcast
 HELLOs from some S3s were lost 15–28 % of the time). Every packet
 from a controller marks it alive. After 12 s of silence
 it is `stale`, after 30 s `offline`; each change prints
@@ -85,7 +85,7 @@ it is `stale`, after 30 s `offline`; each change prints
 
 | Field | Meaning |
 | --- | --- |
-| `health` | alive / stale / offline / unknown (not heard since host boot) |
+| `health` | alive / stale / offline / unknown (not heard since Hive boot) |
 | `rssi` | signal of the last packet, dBm |
 | `presses`, `dups`, `lost` | unique presses, repeats dropped, presses that never arrived |
 | `tx_retries`, `tx_drops` | controller-side resends, presses given up |
@@ -96,7 +96,7 @@ it is `stale`, after 30 s `offline`; each change prints
 | `reset_reason` | why the controller last restarted (fw 0.9.0+): `power_on`, `software`, `panic`, `brownout` (battery too low), `task_wdt`, … |
 | `hellos_lost`, `reboots`, `uptime_s`, `fw`, `channel`, `battery_mv` | |
 
-BuzzAirHost's own counters, all 0 when healthy: `rx_drops` and
+BuzzAirHive's own counters, all 0 when healthy: `rx_drops` and
 `hello_drops` (receive queue full), `serial_short` (a line cut short
 on USB — lost to the Pi) and `diag_skipped` (`window` diagnostics
 skipped to keep USB room for game lines).
@@ -120,7 +120,7 @@ the 15 ms window can rank a press behind a later one.
 | sends acked slower than 5 ms | ~8 % | 0.4 % | 0.5 % |
 
 So at every venue: **the quietest channel.** Since fw 0.12.0
-BuzzAirHost picks it itself at every boot (auto mode): it scans before
+BuzzAirHive picks it itself at every boot (auto mode): it scans before
 its first beacon and moves to the quietest of 1 / 6 / 11 only if that
 is at least 6 dB quieter than the stored channel, so a mid-show reboot
 almost always comes back on the same channel. By hand:
@@ -136,9 +136,9 @@ Controllers follow a channel change on their own: they re-scan after
 3 s without a beacon (scan listens > one beacon interval per channel;
 it used to listen 300 ms and could miss a 500 ms beacon). If a scan
 hears nothing they stay on the channel they were on (fw 0.12.0;
-before, they went to 6), where a rebooting host most likely returns.
+before, they went to 6), where a rebooting Hive most likely returns.
 
-The beacon also carries BuzzAirHost's clock (`host_us`, fw 0.12.0):
+The beacon also carries BuzzAirHive's clock (`host_us`, fw 0.12.0):
 controllers run their blink patterns on it, so blinks are in step on
 every controller.
 
@@ -148,16 +148,16 @@ sends and misses beacons.
 
 ## Test mode
 
-Started from the laptop; while a test runs BuzzAirHost sends **nothing**
+Started from the laptop; while a test runs BuzzAirHive sends **nothing**
 to the Pi (no `controllerId` lines). Only alive controllers take part.
 
 - **Soak** — every controller sends `count` synthetic presses,
   `interval_ms` apart on average (randomized, so controllers collide).
   Result per controller: received, lost, retried, press→send delay,
   RSSI.
-- **Tie** — each round, BuzzAirHost broadcasts one frame listing the
+- **Tie** — each round, BuzzAirHive broadcasts one frame listing the
   controllers in a shuffled order; controller *k* fires a press
-  *k* × `spacing_us` after hearing it. The host ranks them exactly as
+  *k* × `spacing_us` after hearing it. The Hive ranks them exactly as
   in a game and checks the order. `err_*_us` is measured gap vs
   `spacing_us`. "incomplete" = a controller missed the (unacked)
   start frame — a test artifact, not a lost press. (Soak starts are
@@ -177,7 +177,7 @@ python tools/buzzair_cli.py COM18 stop
 ## Walk test, Dec 9, 2026 (fw 0.12.0, S3 on battery, 12 Mbps, channel 1)
 
 Board #30 carried through two floors of a house, 51 presses plus 5
-lost. Signal is as BuzzAirHost received it.
+lost. Signal is as BuzzAirHive received it.
 
 | Signal | Result |
 | --- | --- |
@@ -186,7 +186,7 @@ lost. Signal is as BuzzAirHost received it.
 | −83 to −95 dBm (farthest room) | 15 arrived, 5 lost, 2 arrived 2–3 s late |
 
 A venue in one room should stay in the first band. If a spot is weak:
-raise BuzzAirHost into the open; `set_rate 1` buys about 8 dB at the
+raise BuzzAirHive into the open; `set_rate 1` buys about 8 dB at the
 cost of air time (rerun the tie test first).
 
 ## Bench results, Dec 4, 2026 (fw 0.5.0, 3× C3, channel 1)

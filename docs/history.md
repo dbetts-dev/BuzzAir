@@ -4,6 +4,10 @@ What was built and verified, by date (all Dec 2026). Test details:
 `integrity-tests.md` and `test-reports/`; the Dec 3 bench session:
 `archive/2026-12-03-bench-recommendations.md`.
 
+**Names:** BuzzAirHive was called BuzzAirHost until Dec 10, 2026 (and
+`host_pico` before that). Test reports and `archive/` keep the names
+used at the time.
+
 ## Built and verified
 
 | Date | Work | fw | Verified |
@@ -11,30 +15,30 @@ What was built and verified, by date (all Dec 2026). Test details:
 | Dec 2–3 | Scaffold: controller + Wi-Fi hubs, ESP-NOW ch 6, 15 ms fairness window, HELLO heartbeat | 0.2.0 | builds |
 | Dec 3 | S3 targets added (WS2812 RGB, S3 pins) | — | compile only |
 | Dec 3 | Radio fix: Wi-Fi-off made every build deaf on core 4.0; MAC read fix | 0.2.x | 2 boards |
-| Dec 3 | Fairness clock fix: rank on host clock (`rx_us − age_us`), channel beacon, held-at-ARM fix | 0.3.0 | 3 boards, both orders |
+| Dec 3 | Fairness clock fix: rank on Hive clock (`rx_us − age_us`), channel beacon, held-at-ARM fix | 0.3.0 | 3 boards, both orders |
 | Dec 3 | UNLOCK fix: previous winner sits out, others can steal | 0.3.1 | 3 boards, both directions |
-| Dec 4 | BuzzAirHost (as `host_pico`): drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
+| Dec 4 | BuzzAirHive (as `host_pico`): drop-in Buzz Pico (presses, clock votes, lockout, CLOCK_EXPIRED, LED mirroring, NVS labels, 3× command repeat, `BEACON_FLAG_FORWARD_ALL`) | 0.4.0 | 3 boards, laptop as Pi |
 | Dec 4 | CI; repo cleanup to 3 envs; `host_pico` → `airbuzz_host` | 0.4.1 | CI |
 | Dec 4 | Acked/resent presses, dedup + loss count, health + `ready`, channel survey/select, re-scan, test mode (soak / tie), modem sleep off | 0.5.0 | 3 boards: 6000/6000 soak, tie 200/200 at 1 ms (2 ctrl) |
 | Dec 4 | Game state in the beacon (`state_seq`, 3× burst on change), eligible list up to 20, `round` in `status` | 0.6.0 | board 26 reset mid-round recovered state; soak 6000/6000 |
-| Dec 5 | Integrity suite (`tools/integrity_suite.py`); BuzzAirHost e2e test hooks + `lat_us` | 0.6.1 (host) | full run, `test-reports/2026-12-05-integrity.md` |
-| Dec 5 | BuzzAirHost moved to board 14 (XIAO C3, whip antenna); board 24 → controller | 0.6.1 | **8 / 11**: 158 lost — acks from the host often did not reach controllers |
+| Dec 5 | Integrity suite (`tools/integrity_suite.py`); BuzzAirHive e2e test hooks + `lat_us` | 0.6.1 (Hive) | full run, `test-reports/2026-12-05-integrity.md` |
+| Dec 5 | BuzzAirHive moved to board 14 (XIAO C3, whip antenna); board 24 → controller | 0.6.1 | **8 / 11**: 158 lost — acks from the Hive often did not reach controllers |
 | Dec 5 | First S3 SuperMini boots (4 MB flash, quad PSRAM), MAC from eFuse, WS2812 is GRB, watchdog reset after flashing | 0.6.2 | LED colors and BOOT button checked |
-| Dec 6 | BuzzAirHost moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (host) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 |
+| Dec 6 | BuzzAirHive moved to board 13 (XIAO C3, A-01 antenna) | 0.6.2 (Hive) | **10 / 11** with 5 controllers: soak 0 / 15 000, channel 0 / 1000; burst lost 1302 / 5000 |
 | Dec 6 | S3 SuperMinis #31–39 flashed as controllers | 0.6.2 | 12 live controllers: soak 300 / 300 each, 0 resends; armed white and BOOT checked on all |
 | Dec 6 | Renamed AirBuzz → BuzzAir in all docs; S3s numbered `"1"`–`"10"` in board order, C3s `"11"`–`"14"` | — | numbers checked board by board |
-| Dec 7 | Host receive queue 32 → 256, `rx_drops` / `hello_drops`, loop wakes on each press; tie test takes `ids`; order test covers 2 / 5 ms with fewer controllers | 0.6.3 (host) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s — channel capacity, not the host |
-| Dec 7 | Press PHY rate set by the host (`set_rate`, default 12 Mbps, 1 Mbps fallback from the 3rd attempt); controller press queue 8 → 32; HELLO unicast to the host; host USB TX buffer 8 KB, diagnostics yield to game lines; soak start re-sent until every controller has started | 0.7.1 | **11 / 11** with 14 controllers: soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000; HELLO loss 15–28 % → 0 |
+| Dec 7 | Hive receive queue 32 → 256, `rx_drops` / `hello_drops`, loop wakes on each press; tie test takes `ids`; order test covers 2 / 5 ms with fewer controllers | 0.6.3 (Hive) | 14 controllers: e2e / lockout / order pass; soak and burst lose above ~700 presses / s — channel capacity, not the Hive |
+| Dec 7 | Press PHY rate set by the Hive (`set_rate`, default 12 Mbps, 1 Mbps fallback from the 3rd attempt); controller press queue 8 → 32; HELLO unicast to the Hive; Hive USB TX buffer 8 KB, diagnostics yield to game lines; soak start re-sent until every controller has started | 0.7.1 | **11 / 11** with 14 controllers: soak 0 / 42 000, burst 0 / 14 000, e2e 14 000 / 14 000; HELLO loss 15–28 % → 0 |
 | Dec 7 | Board 37 reflashed (its cable had been power-only) — every board on 0.7.1 | 0.7.1 | 14 / 14 alive at 12 Mbps |
 | Dec 7 | `[slow]` send log on controllers; tie test logs late rounds with measured gaps | 0.7.2 | found the cause of the rare misses: ~1 % of sends wait 2–10 ms in the radio after `age_us` |
-| Dec 7 | Late-press correction (`PressFixPacket`): controller reports a slow send's extra time, host moves the press earlier while its window is open | 0.8.0 | **11 / 11**; order 200 / 200 at 0.5–5 ms; 10 000 / 10 000 at 10 ms, worst error 10.7 → 1.95 ms |
+| Dec 7 | Late-press correction (`PressFixPacket`): controller reports a slow send's extra time, Hive moves the press earlier while its window is open | 0.8.0 | **11 / 11**; order 200 / 200 at 0.5–5 ms; 10 000 / 10 000 at 10 ms, worst error 10.7 → 1.95 ms |
 | Dec 7 | Chip temperature and reset reason in the HELLO and `status` | 0.9.0 | **11 / 11** on the second full run (the first, right after flashing, had 4 single misses — `integrity-tests.md`) |
-| Dec 9 | Auto channel: BuzzAirHost scans at every boot and moves only to a ≥ 6 dB quieter channel (`channel auto` / fixed `channel N`, `boot_scan` in `status`); blinks in step on every controller from the host's clock in the beacon; a controller whose scan hears nothing stays on its channel | 0.12.0 | all 15 boards; boot scan kept ch 1 (1: −82, 6: −42, 11: −81 dBm); suite 10 / 11 — channel slow because C3 board #26 cannot hear ch 11; every S3 followed a move in ≤ 8 s |
+| Dec 9 | Auto channel: BuzzAirHive scans at every boot and moves only to a ≥ 6 dB quieter channel (`channel auto` / fixed `channel N`, `boot_scan` in `status`); blinks in step on every controller from the Hive's clock in the beacon; a controller whose scan hears nothing stays on its channel | 0.12.0 | all 15 boards; boot scan kept ch 1 (1: −82, 6: −42, 11: −81 dBm); suite 10 / 11 — channel slow because C3 board #26 cannot hear ch 11; every S3 followed a move in ≤ 8 s |
 | Dec 9 | LED shows on the controllers (`{"buzzair":"show",…}`): 12 effects plus a demo, all in step from a shared show time; a press sends a pulse along the row; `sync` measures the flashes; `ids` picks and orders the controllers; idle only, the game stops a show | 0.11.0 | 10 S3s: sync flashes 1.05 ms apart (median), 90 % within 1.6 ms, 60 / 60 flashes complete |
-| Dec 8 | Code and repo renamed AirBuzz → BuzzAir: `buzzair_host` env and `src/buzzair_host/`, `tools/buzzair_cli.py`, `"buzzair"` command key (`"airbuzz"` still accepted), `BUZZAIR_*`, repo `dbetts-dev/BuzzAir`. NVS namespace stays `airbuzz` | 0.10.0 | **11 / 11** on the first full run after flashing |
+| Dec 8 | Code and repo renamed AirBuzz → BuzzAir: `buzzair_hive` env and `src/buzzair_hive/`, `tools/buzzair_cli.py`, `"buzzair"` command key (`"airbuzz"` still accepted), `BUZZAIR_*`, repo `dbetts-dev/BuzzAir`. NVS namespace stays `airbuzz` | 0.10.0 | **11 / 11** on the first full run after flashing |
 
 The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
-and UNLOCK logic they verified lives on in BuzzAirHost.
+and UNLOCK logic they verified lives on in BuzzAirHive.
 
 Dec 9, after the table above: console press sound; console bridge mode
 for the Pi (tested on the laptop with a stand-in game, 390 presses,
@@ -42,7 +46,7 @@ not yet run on Linux); first 700 mAh cell and power switch on board
 #30; walk test (`radio-reliability.md`); battery sense on S3 (fw
 0.13.0, flashed to #31 only).
 
-## Where BuzzAirHost has lived
+## Where BuzzAirHive has lived
 
 | Dates | Board | Notes |
 | --- | --- | --- |
@@ -57,12 +61,12 @@ not yet run on Linux); first 700 mAh cell and power switch on board
 | 0.5.0 | Press and HELLO format | a 0.4.x controller shows `offline` |
 | 0.6.0 | Beacon format (game state) | a 0.5.0 controller still delivers presses, but its LED does not follow the game (`round` stays 0) |
 | 0.7.0 | `press_rate` appended to the beacon | older controllers accept the beacon and send at 1 Mbps |
-| 0.7.1 | HELLO unicast to the host | no format change |
-| 0.8.0 | New `PressFixPacket` (type 6) | older hosts ignore it; older controllers just send no corrections |
-| 0.9.0 | HELLO gains `temp_c10` and `reset_reason` at the end | a 0.9.0 host accepts the shorter older HELLO (fields `null`); older hosts read the start and ignore the rest |
+| 0.7.1 | HELLO unicast to the Hive | no format change |
+| 0.8.0 | New `PressFixPacket` (type 6) | older Hives ignore it; older controllers just send no corrections |
+| 0.9.0 | HELLO gains `temp_c10` and `reset_reason` at the end | a 0.9.0 Hive accepts the shorter older HELLO (fields `null`); older Hives read the start and ignore the rest |
 | 0.12.0 | Beacon v5: `host_us` appended | older controllers ignore it (blink on their own clock); 0.12.0 controllers read `press_rate` from v4 beacons as before |
-| 0.11.0 | New `ShowPacket` (type 7) | older controllers ignore it (no show); older hosts never send it. Game packets unchanged |
-| 0.10.0 | Laptop command key `"airbuzz"` → `"buzzair"` | radio unchanged, any mix works. A 0.10.0 host accepts both keys but replies with `"buzzair"`; the 0.10.0 tools need a 0.10.0 host |
+| 0.11.0 | New `ShowPacket` (type 7) | older controllers ignore it (no show); older Hives never send it. Game packets unchanged |
+| 0.10.0 | Laptop command key `"airbuzz"` → `"buzzair"` | radio unchanged, any mix works. A 0.10.0 Hive accepts both keys but replies with `"buzzair"`; the 0.10.0 tools need a 0.10.0 Hive |
 
 ## Where the older docs came from
 

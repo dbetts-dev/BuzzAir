@@ -2,17 +2,17 @@
 
 Source: the Game Show Controller Plan web artifact (`game-show-controller-plan`,
 Rev 2, Dec 2, 2026) and the 10-page technical brief
-(`archive/technical-brief.md`), updated Dec 4, 2026 for BuzzAirHost (one
+(`archive/technical-brief.md`), updated Dec 4, 2026 for BuzzAirHive (one
 ESP on USB serial to Brian's Pi; the original two-host Wi-Fi design is
 dropped). Where this file and the repo code disagree, the repo is current.
 Firmware, protocol and telemetry details live in `../README.md` and
-`buzzair-host.md`.
+`buzzair-hive.md`.
 
 ## The product
 
 BuzzAir is a drop-in wireless/battery core module for hand-controller
 housings and buttons the customer already owns (RJ45 cables today), plus
-BuzzAirHost, which arbitrates presses and hands them to the game system
+BuzzAirHive, which arbitrates presses and hands them to the game system
 over USB serial.
 
 - **You keep:** housings, buttons, player feel, the gaming system's
@@ -22,7 +22,7 @@ over USB serial.
   arbitrated, auditable record of who pressed first.
 
 Audience: the game-system creator — heavily technical, more software than
-hardware. The gaming system is the configurator; BuzzAirHost never decides
+hardware. The gaming system is the configurator; BuzzAirHive never decides
 game logic, it arbitrates presses and reports them.
 
 ## Controller core module (Rev 2)
@@ -47,7 +47,7 @@ game logic, it arbitrates presses and reports them.
   soft power latch (`roadmap.md`, R1).
 - Radio: ESP-NOW, private network, no Wi-Fi/internet for buzzers.
   Presses go unicast and are acknowledged and resent; game state rides
-  in BuzzAirHost's beacon. Channel chosen per venue with a survey
+  in BuzzAirHive's beacon. Channel chosen per venue with a survey
   (default 6); controllers follow the beacon — see `../README.md` and
   `radio-reliability.md`.
 - Soldering: wires to through-holes / connectors only. No surface-mount
@@ -70,13 +70,13 @@ Per controller, from the Amazon orders (prices before tax):
   ~$16 / controller, ~$255 for 16. The three orders so far (10
   boards, 10 batteries, 50 switches) came to $70.34 before tax.
 - 20 S3 boards cover 16 controllers + 4 spares, from 2× 10-packs; 16
-  batteries need a second battery pack. BuzzAirHost is a C3 (bench
+  batteries need a second battery pack. BuzzAirHive is a C3 (bench
   boards on hand).
 - Always-armed draw on S3 is ~90 mA, so 700 mAh is ~6.6 h; polling
   ~22 mA is ~27 h. Charge at 100 mA is ~7 h, at 300 mA ~2.3 h plus
   CV taper. Current draw / lifetime is secondary to cost, per Dave.
 
-## BuzzAirHost
+## BuzzAirHive
 
 - One ESP32-C3, **no Wi-Fi**, USB-powered by Brian's venue Pi and
   connected to it over USB serial in place of his Buzz Pico. Speaks the
@@ -85,25 +85,25 @@ Per controller, from the Amazon orders (prices before tax):
 - ESP-NOW only, so the radio never stalls on Wi-Fi activity — the
   15 ms fairness window holds.
 - No local buttons or status LEDs other than power; BOOT/RST hidden.
-- Protocol and bench results: `buzzair-host.md`.
+- Protocol and bench results: `buzzair-hive.md`.
 
 ## Arbitration
 
 - Gate: Brian's judge decides early / locked / clock-vote presses;
-  BuzzAirHost forwards every press and drops only those from
+  BuzzAirHive forwards every press and drops only those from
   controllers the judge lists as failed (lockout).
 - Timestamp: press timestamped in the button ISR (`micros()`).
-  BuzzAirHost re-stamps each press on its own clock
+  BuzzAirHive re-stamps each press on its own clock
   (`receive time − age_us`).
 - Fairness window: 15 ms, collected and ranked by timestamp, not
   arrival order; sent to the Pi earliest first, so Brian's judge (which
   locks on the first line) agrees.
-- Lock: Brian's judge locks and sends `BUZZ_ACCEPTED`; BuzzAirHost
+- Lock: Brian's judge locks and sends `BUZZ_ACCEPTED`; BuzzAirHive
   mirrors it onto the controller LEDs.
 - Edge cases: early presses go to Brian's judge, which applies its own
   early-buzz rule; one press per button edge, so a held button never
   repeats; contact bounce debounced (20 ms); a controller dropping out
-  mid-round doesn't stop the round for the rest, and BuzzAirHost
+  mid-round doesn't stop the round for the rest, and BuzzAirHive
   reports it stale / offline (fw 0.5.0).
 
 ## Configuration model
@@ -111,7 +111,7 @@ Per controller, from the Amazon orders (prices before tax):
 The gaming system configures what varies — today through Brian's
 existing judge messages (arming, lockout, winner, team color). Per-
 controller identity is a fixed label `"1"`–`"20"` per MAC, stored on
-BuzzAirHost. Per-state / team colors on the S3 RGB LED are a future
+BuzzAirHive. Per-state / team colors on the S3 RGB LED are a future
 item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
 
 ## Prototype (on hand, Dec 2026)
@@ -122,7 +122,7 @@ item (Brian's `BUZZ_ACCEPTED` already carries `teamColor`).
   controllers `"11"`–`"14"`: BOOT GPIO9, blue LED GPIO8 (no RGB).
   Bench only — production controllers are S3s (Dec 9); 10 more S3s
   on order will take `"11"`–`"20"`.
-- BuzzAirHost on a Seeed XIAO ESP32-C3 with an external antenna.
+- BuzzAirHive on a Seeed XIAO ESP32-C3 with an external antenna.
 
 C3 and S3 controllers run the same code and packets; the board is a
 build option. Board list: `operations.md`.

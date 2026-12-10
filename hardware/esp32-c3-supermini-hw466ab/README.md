@@ -2,7 +2,7 @@
 
 Role: bench controllers. Boards 23–26, the whole 4-pack, now
 controllers `"11"`–`"14"` (MACs in `docs/operations.md`; board 24 was
-BuzzAirHost Dec 4–5). USB-powered, no battery.
+BuzzAirHive Dec 4–5). USB-powered, no battery.
 
 ## Known facts (verified on our boards unless noted)
 

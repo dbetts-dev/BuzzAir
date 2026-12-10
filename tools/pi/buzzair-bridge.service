@@ -1,4 +1,4 @@
-# BuzzAir bridge: owns BuzzAirHost's USB port, gives Brian's game a
+# BuzzAir bridge: owns BuzzAirHive's USB port, gives Brian's game a
 # virtual serial port at /run/buzzair/game, and serves the BuzzAir
 # Console on port 8765. See docs/pi-bridge.md.
 #

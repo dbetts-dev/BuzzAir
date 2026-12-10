@@ -10,7 +10,7 @@ unless noted. Where a decision was later superseded, that is stated.
 - Firmware is plain Arduino / ESP-IDF in PlatformIO, not ESPHome.
 - Stay on Brian's current API: nothing may require changes on his
   side for v1.
-- Arbitration stays on BuzzAirHost, not the game system. BuzzAirHost
+- Arbitration stays on BuzzAirHive, not the game system. BuzzAirHive
   has no buttons or LEDs other than power.
 - Cost first: offshore and long transit are OK; small and handheld.
   Current draw and battery life come second to cost.
@@ -23,9 +23,9 @@ unless noted. Where a decision was later superseded, that is stated.
   (TP4054, B+/B- pads) and an onboard RGB LED (WS2812, GPIO48) — the
   two things the controller needs that no other cheap SuperMini has.
 - ACEIRMC 10-pack, $35.98/10 on Walmart = $3.60/board; 20 boards
-  (16 controllers + 2 host ESPs + 2 spares) from 2 packs. Update
+  (16 controllers + 2 Hive ESPs + 2 spares) from 2 packs. Update
   Dec 4: a DWEII 10-pack (same board, $35.99) was ordered instead;
-  BuzzAirHost is one C3, so 20 S3s = 16 controllers + 4 spares.
+  BuzzAirHive is one C3, so 20 S3s = 16 controllers + 4 spares.
 - S3 is the thirstiest ESP32 (RX ~88–91 mA vs C3 ~84–87 mA, modem-sleep
   27.6 mA vs 16 mA, light-sleep 240 µA vs 130 µA). Current draw /
   lifetime was explicitly made secondary to cost (Dave, Dec 2).
@@ -62,23 +62,23 @@ unless noted. Where a decision was later superseded, that is stated.
 - A note to this effect was *not* added to the technical brief at
   Dave's request ("Not yet", Dec 2) — the repo README does state it.
 
-## One Host, serial to Brian's Pi — no Host-B (Dec 4, 2026)
+## One Hive, serial to Brian's Pi — no Host-B (Dec 4, 2026)
 
-- Production host is **BuzzAirHost**: one ESP, no Wi-Fi (firmware env
-  `buzzair_host`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
+- Production Hive is **BuzzAirHive**: one ESP, no Wi-Fi (firmware env
+  `buzzair_hive`, first built as `host_pico`), plugged into Brian's venue Pi over USB in place of
   his Buzz Pico. It speaks the Pico's JSON-lines serial protocol, so
-  nothing changes on Brian's side (`docs/buzzair-host.md`).
+  nothing changes on Brian's side (`docs/buzzair-hive.md`).
 - Host-B (the Wi-Fi gateway) is dropped: Brian's Pi already serves the
   tablet and TV, so a second network path adds a board and a failure
-  point for nothing. With no Wi-Fi on BuzzAirHost, the shared-radio
+  point for nothing. With no Wi-Fi on BuzzAirHive, the shared-radio
   stall that motivated the split (below) cannot happen.
-- Arbitration stays on BuzzAirHost: it timestamps every press on its own
+- Arbitration stays on BuzzAirHive: it timestamps every press on its own
   clock, ranks a 15 ms window, and sends presses earliest first.
   Brian's judge locks on the first line it reads, so it agrees.
 - The Host-A / Host-B / `host_single` code and the REST + WebSocket
   API were removed from the repo the same day (in git history).
 
-## Two-ESP production host vs one-ESP prototype host (superseded Dec 4, 2026)
+## Two-ESP production Hive vs one-ESP prototype Hive (superseded Dec 4, 2026)
 
 Superseded by the decision above; kept for the reasoning.
 
@@ -95,17 +95,17 @@ Superseded by the decision above; kept for the reasoning.
   bench test needs only 3 boards. Known Wi-Fi jitter caveat; do not
   ship as production. The code is structured so the split is a flash
   choice, not a rewrite.
-- Arbitration stays on the Host, never on the gaming system or the
+- Arbitration stays on the Hive, never on the gaming system or the
   server: the winner must be decided at one measurement point, on
   one clock, before any Wi-Fi / TCP / OS scheduling.
 
 ## Presses acknowledged; channel chosen per venue (Dec 4, 2026)
 
-- Presses go unicast to BuzzAirHost so the radio acknowledges them;
-  the controller resends up to 6× and the host drops repeats by
+- Presses go unicast to BuzzAirHive so the radio acknowledges them;
+  the controller resends up to 6× and the Hive drops repeats by
   `boot_id` + `seq`. A lost press is now counted, not silent.
-- Host → controller state is broadcast, unacknowledged: it only drives
-  LEDs; controllers send every press and the host filters, so a lost
+- Hive → controller state is broadcast, unacknowledged: it only drives
+  LEDs; controllers send every press and the Hive filters, so a lost
   state cannot change the winner. Acks from 20 controllers per change
   were rejected as too much traffic for LED state. Instead (fw 0.6.0)
   the state rides in every beacon with a `state_seq`, so a missed
@@ -122,16 +122,16 @@ Superseded by the decision above; kept for the reasoning.
   Update Dec 7: done — 12 Mbps presses (0.7.1) and the late-press
   correction (0.8.0) give the first press right in 200 / 200 rounds at
   1–5 ms and 198 / 199 at 0.5 ms (`integrity-tests.md`).
-- Dec 9 (Dave): BuzzAirHost scans and picks the channel at **every
+- Dec 9 (Dave): BuzzAirHive scans and picks the channel at **every
   boot** (fw 0.12.0, auto mode, default), so no laptop step is needed
   at the venue. Guard: it moves only to a channel ≥ 6 dB quieter, so
   a mid-show reboot (USB glitch, Pi restart) almost always comes back
   on the same channel and costs ~1.5 s of scan, not a fleet-wide
   search. A fixed channel (`set_channel N`) turns the scan off.
 
-## LED shows: idle only, show time from the host (Dec 9, 2026)
+## LED shows: idle only, show time from the Hive (Dec 9, 2026)
 
-- Bench and demo light shows (fw 0.11.0). BuzzAirHost broadcasts the
+- Bench and demo light shows (fw 0.11.0). BuzzAirHive broadcasts the
   show time; each controller anchors to it on receive and draws its
   own part from the time and its position. Rejected: sending
   animation frames (radio traffic, and a lost frame is a visible
@@ -139,7 +139,7 @@ Superseded by the decision above; kept for the reasoning.
   broadcast reaches all at the same instant, like the tie test).
 - **The game always wins:** shows run only while the judge is idle;
   any other state in the beacon ends one on every controller, and the
-  host refuses to start one. Presses are never blocked by a show.
+  Hive refuses to start one. Presses are never blocked by a show.
 - Started from the laptop only; Brian's Pi never sends `show`. A
   game-driven light API is roadmap R2.
 
@@ -154,7 +154,7 @@ Superseded by the decision above; kept for the reasoning.
   so the lock event could only ever list the winner.
 - Repo status (Dec 4, 2026): the per-round setting and the
   `COLLECTING` / lock logic belonged to the removed Wi-Fi hubs. On
-  BuzzAirHost the window is a build-time 15 ms
+  BuzzAirHive the window is a build-time 15 ms
   (`BUZZAIR_FAIRNESS_WINDOW_MS`); it orders the presses it sends to
   the Pi, and Brian's judge locks on the first.
 - Press-to-decision budget is ~2–5 ms (button to packet <1 ms,
@@ -167,11 +167,11 @@ Superseded by the decision above; kept for the reasoning.
 
 - The gaming system configures, per round, which controllers are
   armed (`arm_set[]`), and per controller, which color each state
-  shows. There is no fixed "red means winner" in firmware. The Host
+  shows. There is no fixed "red means winner" in firmware. The Hive
   is a boundary, not a game engine: it stores and distributes the
   gaming system's configuration.
 - Repo status (Dec 4, 2026): arming and lockout come from Brian's
-  judge messages via BuzzAirHost (eligible vs `failedControllers`).
+  judge messages via BuzzAirHive (eligible vs `failedControllers`).
   Per-state colors are not implemented; Brian's `BUZZ_ACCEPTED`
   carries `teamColor`, a natural first source for the S3 RGB LED.
 

@@ -48,7 +48,7 @@ core 4.0, flashed and driven from Dave's Windows laptop. Board 25
 ### 1. Integration with Brian: stay on his current API — the Buzz Pico serial protocol
 
 **Status (Dec 4, 2026): first cut built and bench-tested as
-`host_pico` (fw 0.4.0), now BuzzAirHost — see `docs/buzzair-host.md`.** Everything below
+`host_pico` (fw 0.4.0), now BuzzAirHost — see `docs/buzzair-hive.md`.** Everything below
 except the LED strip is implemented; a real-Pi test is next.
 
 Yes, stay with Brian's current API. For the chosen "Pico-only

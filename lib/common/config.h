@@ -5,10 +5,10 @@
 #include <stdint.h>
 
 // --- Radio ---------------------------------------------------------------
-// Default ESP-NOW channel. BuzzAirHost has no Wi-Fi; its channel can be
+// Default ESP-NOW channel. BuzzAirHive has no Wi-Fi; its channel can be
 // changed at runtime ({"buzzair":"set_channel"}, stored in NVS).
 // Controllers do NOT need a manual channel change: they scan for the
-// host's beacon at boot and whenever beacons stop (see controller).
+// Hive's beacon at boot and whenever beacons stop (see controller).
 inline constexpr uint8_t ESPNOW_CHANNEL = 6;
 // Bench override: build with -DBUZZAIR_FAIRNESS_WINDOW_MS=1000 to test
 // ranking with presses made by hand in a known order.
@@ -17,20 +17,20 @@ inline constexpr uint8_t ESPNOW_CHANNEL = 6;
 #endif
 inline constexpr uint32_t FAIRNESS_WINDOW_MS = BUZZAIR_FAIRNESS_WINDOW_MS;
 inline constexpr uint32_t FAIRNESS_WINDOW_US = FAIRNESS_WINDOW_MS * 1000UL;
-// Host broadcasts a beacon this often on its ESP-NOW channel so
+// Hive broadcasts a beacon this often on its ESP-NOW channel so
 // controllers can find it and follow the game state (packet.h
 // BeaconPacket).
 inline constexpr uint32_t BEACON_INTERVAL_MS = 500;
-// Controller re-scans for the host after this long without a beacon
-// (host moved channel, rebooted, or out of range).
+// Controller re-scans for the Hive after this long without a beacon
+// (Hive moved channel, rebooted, or out of range).
 inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
-// Firmware version, reported in every HELLO and in BuzzAirHost's boot
+// Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
 inline constexpr const char *BUZZAIR_FW_VERSION = "0.13.0";
 
 // --- Heartbeat -----------------------------------------------------------
-// Controllers send HELLO every HELLO_INTERVAL_MS. BuzzAirHost assigns
+// Controllers send HELLO every HELLO_INTERVAL_MS. BuzzAirHive assigns
 // labels from it and tracks health: a controller is alive if any
 // packet arrived within STALE_AFTER_MS (two missed HELLOs + margin),
 // stale until OFFLINE_AFTER_MS, then offline.
@@ -39,18 +39,18 @@ inline constexpr uint32_t STALE_AFTER_MS = 12000;
 inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 
 // --- Press delivery -------------------------------------------------------
-// A press is sent unicast to the host and retried until the radio
+// A press is sent unicast to the Hive and retried until the radio
 // reports it acknowledged, at most PRESS_MAX_ATTEMPTS sends, with a
 // short random backoff between them. Then it is dropped and counted
-// (HelloPacket.press_drops); the host sees the gap in seq.
+// (HelloPacket.press_drops); the Hive sees the gap in seq.
 inline constexpr uint8_t PRESS_MAX_ATTEMPTS = 6;
-// From this attempt on, a press is sent at 1 Mbps whatever the host's
+// From this attempt on, a press is sent at 1 Mbps whatever the Hive's
 // press_rate: a controller at the edge of range still gets through.
 inline constexpr uint8_t PRESS_FALLBACK_ATTEMPT = 2;
 // Presses waiting to be sent per controller. 8 overflowed on a busy
 // channel (Dec 7, 14 controllers); 32 rides out ~300 ms of backlog.
 inline constexpr uint8_t PRESS_QUEUE_LEN = 32;
-// Default press PHY rate (Mbps) for a host with nothing in NVS. Dec 7,
+// Default press PHY rate (Mbps) for a Hive with nothing in NVS. Dec 7,
 // 14 controllers: 1 Mbps lost 37 % at 1400 presses / s; 12, 18 and 24
 // lost 0 up to 2800 / s, 6 lost 25 % there. 12 is the slowest clean
 // one, so the most range margin. Range at show distance not tested yet.
@@ -68,16 +68,16 @@ inline constexpr uint32_t PRESS_SLOW_US = 5000;
 // of 10 000). Only slow sends print, so normal presses cost nothing.
 inline constexpr uint32_t PRESS_LOG_SLOW_US = 2000;
 // Late-press correction (fw 0.8.0). About 1 % of sends wait 2-10 ms
-// inside the radio after age_us is stamped, so the host places that
-// press too late. Dec 7 bench: the host's error was the send's
+// inside the radio after age_us is stamped, so the Hive places that
+// press too late. Dec 7 bench: the Hive's error was the send's
 // send->ack time minus the controller's usual ack time, +/- 0.3 ms,
 // in 27 of 28 cases. So after a send slower than PRESS_FIX_MIN_US the
-// controller sends a PressFixPacket with the extra time, and the host
+// controller sends a PressFixPacket with the extra time, and the Hive
 // moves the press earlier if its window is still open.
 inline constexpr uint32_t PRESS_FIX_MIN_US = 1500;
 inline constexpr uint32_t PRESS_FIX_MAX_US = 15000;  // never move further
 inline constexpr uint32_t ACK_BASE_INIT_US = 700;    // until measured
-// BuzzAirHost waits this long after the last press of a tie round
+// BuzzAirHive waits this long after the last press of a tie round
 // before scoring it, so a correction can still arrive.
 inline constexpr uint32_t TIE_FIX_GRACE_MS = 5;
 // --- Board selection -----------------------------------------------------
@@ -132,7 +132,7 @@ inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
 
 // --- Game state ----------------------------------------------------------
-// Controller-side round state, driven by host commands.
+// Controller-side round state, driven by Hive commands.
 enum class GameState : uint8_t { IDLE = 0, ARMED = 1, LOCKED = 2 };
 
 // LED blink patterns. C3: blue LED only, same patterns, no color.

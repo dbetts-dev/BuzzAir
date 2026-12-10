@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""BuzzAir Console: a live web page for BuzzAirHost, and on the Pi a
-bridge that shares BuzzAirHost's port with Brian's game.
+"""BuzzAir Console: a live web page for BuzzAirHive, and on the Pi a
+bridge that shares BuzzAirHive's port with Brian's game.
 
 Laptop (bench and setup): owns the serial port and serves the console
 page on this machine only.
@@ -14,11 +14,11 @@ lines through it both ways; the console is served to the LAN.
 
   python3 tools/buzzair_console.py /dev/ttyACM0 --game-port /run/buzzair/game --listen 0.0.0.0 --no-browser
 
-The port is opened without toggling DTR/RTS, so BuzzAirHost is not
+The port is opened without toggling DTR/RTS, so BuzzAirHive is not
 reset; if USB drops, the console reopens it. Needs pyserial.
 
 Housing tags (the sticker on each board, e.g. "#30") are kept per MAC
-in a JSON file next to this script (--tags); BuzzAirHost only knows
+in a JSON file next to this script (--tags); BuzzAirHive only knows
 MACs and numbers.
 """
 import argparse
@@ -46,7 +46,7 @@ GAME_OFF = {"IDLE", "WAITING"}
 
 
 def game_line(line):
-    """BuzzAirHost line for the game: anything that is not a "buzzair"
+    """BuzzAirHive line for the game: anything that is not a "buzzair"
     diagnostic (controllerId, event lines). Non-JSON (boot text) stays
     off the game side, as Brian's parser ignores it anyway."""
     try:
@@ -57,7 +57,7 @@ def game_line(line):
 
 
 def allowed(obj, game_active, locked):
-    """None if a console command may go to BuzzAirHost, else why not."""
+    """None if a console command may go to BuzzAirHive, else why not."""
     k = obj.get("buzzair")
     if k is None:
         return "game lines come from the game" if game_active else None
@@ -119,12 +119,12 @@ class Link:
         self.add("out", line)
 
     def from_game(self, line):
-        """A line from Brian's server: straight to BuzzAirHost, then
+        """A line from Brian's server: straight to BuzzAirHive, then
         noted for the console and the game-state lockout."""
         try:
             self.write(line)
         except IOError:
-            pass  # host unplugged: the game's line is lost, as with the Pico
+            pass  # Hive unplugged: the game's line is lost, as with the Pico
         self.add("game", line)
         try:
             obj = json.loads(line)
@@ -397,7 +397,7 @@ def make_handler(link, tags_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("port", help="BuzzAirHost's serial port, e.g. COM18 or /dev/ttyACM0")
+    ap.add_argument("port", help="BuzzAirHive's serial port, e.g. COM18 or /dev/ttyACM0")
     ap.add_argument("--http-port", type=int, default=8765)
     ap.add_argument("--listen", default="127.0.0.1",
                     help="address for the page; 0.0.0.0 serves it to the LAN (Pi)")
