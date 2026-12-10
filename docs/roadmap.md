@@ -46,10 +46,9 @@ Smaller items:
     (`reset_reason`). Not yet checked: that a real watchdog reset or
     brownout shows as such (every board read `power_on` after
     flashing).
-  - Battery voltage: two 100k resistors, B+ → GPIO1 (see step 5), and
-    two more from 5V → GPIO2 for "on charger". Wiring and pin picture:
-    `../hardware/esp32-s3-supermini-hw747/README.md`. Firmware to read
-    them is not written.
+  - Battery voltage: done in fw 0.13.0 from the divider already on the
+    board (GPIO3). Still to do: check it against a meter, then show
+    percent and a low-battery warning.
   - Plugged into a computer: the S3 can tell when USB data is
     connected (not a plain wall charger). Firmware only.
   - Charging / full: the charger's status pin only drives its LED; a
@@ -249,7 +248,7 @@ shows").
 - 10–20 WS2812B LEDs around the head of each controller: a
   ready-made ring or strip with three solder pads (5V/VBAT, GND,
   data), about $1–2 each. Powered from the battery, not the 3.3 V
-  regulator; data from a spare GPIO (GPIO1 is the battery divider,
+  regulator; data from a spare GPIO (GPIO3 is the battery sense,
   GPIO4 the button). Check the 3.3 V data level against a full
   4.2 V cell.
 - **Brian's game decides what to show.** The host keeps a table of

@@ -244,17 +244,24 @@ static void led_update() {
   led_write(on);
 }
 
-// Battery — STUB on both boards, returns BATTERY_MV_NOT_PRESENT (-1).
-// C3: USB-powered, no battery pads — nothing to read, never faked.
-// S3 HW-747: B+/B- pads + TP4054 charger exist, but no reliable
-// HW-747 schematic / battery-sense ADC pin or divider ratio was
-// found (web search Dec 3, 2026). TODO before relying on
-// battery_mv on S3: measure the BAT node on the actual board,
-// check whether any GPIO is tied to a divider, and if there is
-// none, add an external divider (e.g. 100k + 100k, BAT -> ADC1
-// GPIO1) and implement this with analogReadMilliVolts() x2.
-// Do NOT guess a pin and ship it — a wrong ADC pin reads 0 V.
+// Battery (config.h). S3: from the 5V-rail divider on GPIO3. -1 on USB,
+// on a board without the divider, and on the C3.
+#ifdef BUZZAIR_S3
+static int read_rail_mv() {
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(RAIL_SENSE_PIN);
+  return (int)(sum / 16) * 2;
+}
+
+static int16_t read_battery_mv() {
+  int rail = read_rail_mv();
+  if (rail >= RAIL_USB_MIN_MV) return BATTERY_MV_NOT_PRESENT;
+  int cell = rail + BATTERY_DIODE_DROP_MV;
+  return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
+}
+#else
 static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
+#endif
 
 // Chip temperature (S3 and C3 built-in sensor). It reads the die, not
 // the room, so it runs well above ambient; useful to spot a board
@@ -1126,6 +1133,17 @@ void loop() {
 
   // Re-announce every HELLO_INTERVAL_MS so the host can learn /
   // re-learn MACs (and, later, track liveness).
+#ifdef BUZZAIR_S3
+  // For checking the divider against a meter, only with a computer
+  // attached.
+  static uint32_t last_rail_ms = 0;
+  if (Serial && millis() - last_rail_ms > 5000) {
+    last_rail_ms = millis();
+    Serial.printf("[power] rail=%d mV battery_mv=%d\n", read_rail_mv(),
+                  read_battery_mv());
+  }
+#endif
+
   static uint32_t last_hello_ms = 0;
   if (millis() - last_hello_ms > HELLO_INTERVAL_MS && in_flight < 0) {
     last_hello_ms = millis();

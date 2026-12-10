@@ -201,7 +201,7 @@ Superseded by the decision above; kept for the reasoning.
 - If a PCB-antenna board is ever required, the S3 SuperMini is the
   wrong board and this decision must be revisited.
 
-## Battery: 700 mAh, TP4054, stub ADC
+## Battery: 700 mAh, TP4054, rail sense on GPIO3
 
 - Planned as a 500 mAh 602535 (6.0 x 25 x 35 mm, ~10 g); Dec 6, 2026
   a 10-pack of 3.7 V 700 mAh cells was ordered instead ($2.50 each):
@@ -209,13 +209,9 @@ Superseded by the decision above; kept for the reasoning.
   pouch's volume and twice its weight, so housing fit is still to check.
   Charge at 100 mA default, 300 mA with BOOST bridged
   (board-dependent).
-- `battery_mv` is still a stub on both C3 and S3: `read_battery_mv()`
-  returns -1 and the host reports `null`. No reliable HW-747
-  schematic / battery-sense ADC pin or divider ratio was found
-  (sellers publish no schematic). Before relying on `battery_mv`:
-  measure the BAT node on the actual board, check whether any GPIO
-  is tied to a divider, and if there is none, add an external
-  divider (e.g. 100k + 100k, BAT -> ADC1 GPIO1). Do not guess a pin.
+- `battery_mv` (S3, fw 0.13.0) comes from the on-board 100k + 100k
+  divider on GPIO3, which reads the 5V rail: the cell less a diode
+  drop. No parts added. See `../hardware/esp32-s3-supermini-hw747/`.
 
 ## Cost-optimized, offshore OK, long transit OK
 

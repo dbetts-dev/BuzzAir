@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHost's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "0.12.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "0.13.0";
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. BuzzAirHost assigns
@@ -98,6 +98,13 @@ inline constexpr uint8_t BUTTON_PIN = 0;
 inline constexpr uint8_t LED_PIN = 48;
 inline constexpr bool LED_IS_WS2812 = true;
 inline constexpr bool LED_ACTIVE_LOW = false;  // N/A for WS2812
+inline constexpr uint8_t RAIL_SENSE_PIN = 3;   // half the 5V rail
+// Typical diode drop at the radio's ~100 mA; calibrate with a meter.
+inline constexpr int BATTERY_DIODE_DROP_MV = 250;
+// A rail above this is USB; a "cell" below the minimum means no
+// divider or nothing sensible to report.
+inline constexpr int RAIL_USB_MIN_MV = 4500;
+inline constexpr int BATTERY_MIN_MV = 2800;
 #else
 // ESP32-C3 SuperMini HW-466AB.
 // BOOT button = GPIO9, active-low. Press AFTER boot only —
@@ -113,19 +120,12 @@ inline constexpr bool LED_ACTIVE_LOW = true;
 // from the existing button contacts. See README.
 inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 
-// Battery — STUB on both boards for now, returning
-// BATTERY_MV_NOT_PRESENT (-1); the host reports battery_mv: null.
-// C3: USB-powered, no battery pads — nothing to read, never faked.
-// S3 HW-747: B+/B- pads + TP4054 charger exist, but no reliable
-// HW-747 schematic / battery-sense ADC pin or divider ratio was
-// found (web search Dec 3, 2026 — sellers publish no schematic,
-// and the pinout guides say "verify before use"). TODO before
-// relying on battery_mv on S3: on the actual board, measure the
-// BAT node with a multimeter, check whether any GPIO is tied to a
-// divider, and if there is none, add an external divider
-// (e.g. 100k + 100k, BAT -> ADC1 GPIO1) and implement
-// read_battery_mv() in src/controller/main.cpp with that pin/ratio.
-// Do NOT guess a pin and ship it — a wrong ADC pin reads 0 V.
+// Battery. C3: no battery pads, always BATTERY_MV_NOT_PRESENT.
+// S3 SuperMini (published schematic, to be confirmed on our boards):
+// GPIO3 sits on a 100k + 100k divider from the 5V rail. The cell
+// feeds that rail through a Schottky diode, so on battery the rail is
+// the cell less the diode drop; on USB it is about 5 V and the cell
+// cannot be read (reported as not present).
 inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.

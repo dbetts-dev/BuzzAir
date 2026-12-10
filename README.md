@@ -78,6 +78,7 @@ them.
 | [docs/buzzair-host.md](docs/buzzair-host.md) | BuzzAirHost ↔ Pi protocol and every `"buzzair"` command and response |
 | [docs/radio-reliability.md](docs/radio-reliability.md) | How presses are delivered, health, channel and press rate, test mode |
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
+| [docs/battery-test.md](docs/battery-test.md) | Measuring a controller's runtime on its cell |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open questions, planned work (R1: no power switch) |
 | [docs/history.md](docs/history.md) | What was built and verified, by date; board moves |
 | [docs/decisions.md](docs/decisions.md) | Standing constraints, design decisions and why |

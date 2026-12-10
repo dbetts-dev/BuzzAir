@@ -82,7 +82,7 @@ controllers. Re-apply:
   the charging state, then full *(open item: charge display)*.
 - Power shows through the light pipe (the RGB LED): a dead controller
   is obvious on a glance down the row. The board has no power LED; its
-  red LED is battery/charger related.
+  blue LED lights while charging.
 - 700 mAh charges at 100 mA in ~7 h, at 300 mA in ~2.3 h plus CV
   taper.
 - Between shows: switch controllers off for storage (roadmap R1
@@ -171,7 +171,7 @@ once, so a show can never hide who is armed or who won.
    only BOOT today — roadmap R1 phase B0)*.
 4. Battery: red wire → power switch → B+ pad, black → B-.
 5. Seat the light pipe over the RGB LED (GPIO48), line up a
-   pinhole over the red charge LED, close the housing.
+   pinhole over the blue charge LED, close the housing.
 6. Switch ON, plug in USB-C, check the charge LED, then a final arm
    and press test in the closed housing.
 
