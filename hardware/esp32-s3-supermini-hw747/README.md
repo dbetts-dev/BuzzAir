@@ -71,29 +71,31 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 
 ## Power: indicators and battery monitoring
 
-| Indicator | What it tells you |
-| --- | --- |
-| Red LED | Battery/charger related; **not** a power LED (the board has none). A 4054-type charger usually lights it while charging and turns it off when full (not yet confirmed on our boards). Firmware cannot read it |
-| RGB LED (GPIO48) | Whatever the firmware shows; nothing about power yet |
+From the [published SuperMini schematic](https://www.nologo.tech/product/esp32/esp32s3/esp32s3supermini/esp32S3SuperMini.html)
+(another seller's board; LED behavior matches what we see on ours).
+There is no power LED.
+
+| LED | Wired to | Meaning |
+| --- | --- | --- |
+| Blue | Charger (TP4054) `CHRG` pin, powered from USB | Lit while charging; off when full or without USB. Flickers with USB and no cell (seen on ours). Firmware cannot read it |
+| Red | **GPIO48**, with the RGB LED's data line | Not a status light: it flickers when the firmware sends colors (seen on ours) |
+| RGB (WS2812) | GPIO48 | Whatever the firmware shows |
 
 The power switch is in series with B+, so it must be **on to charge**.
 
-To add battery monitoring (planned, not yet fitted; no firmware yet):
+**Battery sense needs no added parts** (fw 0.13.0). The board has two
+100 kΩ resistors from the 5V rail to **GPIO3**, and the cell feeds
+that rail through a Schottky diode:
 
-| Reading | Wiring | Gives |
+| Rail | Meaning | `battery_mv` |
 | --- | --- | --- |
-| Battery voltage | Two 100 kΩ in series from B+ (board side of the switch) to GND, midpoint to **GPIO1**; 100 nF from GPIO1 to GND | `battery_mv` within about 2–3 %. About 20 µA, none with the switch off |
-| On charger | Two 100 kΩ from the **5V** pin to GND, midpoint to **GPIO2** | Plugged into any charger or computer |
+| 4500 mV or more | On USB | `null` |
+| Below that | On the cell | rail + 250 mV (diode drop) |
 
-Together: on the charger below about 4.15 V = charging, at 4.15 V or
-more = full, off the charger = on battery. No wire to the charge LED
-is needed. The `BAT` label is still unchecked: use B+, or meter `BAT`
-first.
-
-![Back of the board: GPIO1, GPIO2, 5V, GND and B+ marked](photos/pinout-s3-back.png)
-
-Marked on the seller's photo; check the printed numbers on the real
-board before soldering.
+Checked Dec 9: board #31 on USB reads a 5032 mV rail. The reading on
+a cell, and the 250 mV drop, are **not yet checked against a meter**.
+Plugged into a computer, the firmware prints `[power] rail=… mV` every
+5 s. Don't use GPIO3 for anything else.
 
 ## Files
 
@@ -112,7 +114,7 @@ Linked, not committed:
 
 - TP4054 charger datasheet.
 - Board schematic (or our own traced one), especially the BAT node,
-  any divider to a GPIO, and what drives the red LED.
+  the real diode drop on the battery path.
 - Dimension drawing / 3D model for housing fit and light pipe placement.
 - Photos of front, back and silkscreen of one of our boards.
 - Measured battery runtime over a show length.

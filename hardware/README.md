@@ -29,12 +29,10 @@ Pin differences are selected by `-D BUZZAIR_S3`. The onboard BOOT
 button is for bench tests; the customer's button goes on GPIO4. LED
 patterns per game state: `docs/operations.md`.
 
-**Battery sense is still a stub.** `read_battery_mv()` in
-`src/controller/main.cpp` returns -1, reported as `battery_mv: null`.
-No reliable S3 SuperMini schematic exists: measure on a real board
-(check the `BAT` pad), look for a divider to a GPIO, and if there is
-none add one (100k + 100k, B+ → ADC1 GPIO1; wiring and pin picture in
-[the S3 notes](esp32-s3-supermini-hw747/README.md)). Do not guess a pin.
+**Battery sense (S3, fw 0.13.0):** GPIO3 reads the 5V rail through
+a divider already on the board; `battery_mv` is `null` on USB, on the
+C3, and on a board without the divider. Not yet checked against a
+meter: [the S3 notes](esp32-s3-supermini-hw747/README.md).
 The S3 draws ~88–91 mA receiving: ~6.6 h always-armed on 700 mAh.
 
 ## Bringing up a new board

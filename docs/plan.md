@@ -43,7 +43,7 @@ game logic, it arbitrates presses and reports them.
   charger on the board. Charge via USB-C; a self-locking (push on, push
   off) switch in series with the red battery wire to B+ must be ON to
   charge. Power is visible via the RGB light pipe; a 2 mm hole over the
-  red battery/charge LED near USB-C shows charging. Roadmap: replace the switch with a
+  blue charge LED near USB-C shows charging. Roadmap: replace the switch with a
   soft power latch (`roadmap.md`, R1).
 - Radio: ESP-NOW, private network, no Wi-Fi/internet for buzzers.
   Presses go unicast and are acknowledged and resent; game state rides

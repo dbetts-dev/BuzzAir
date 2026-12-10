@@ -39,7 +39,8 @@ and UNLOCK logic they verified lives on in BuzzAirHost.
 Dec 9, after the table above: console press sound; console bridge mode
 for the Pi (tested on the laptop with a stand-in game, 390 presses,
 not yet run on Linux); first 700 mAh cell and power switch on board
-#30; walk test (`radio-reliability.md`).
+#30; walk test (`radio-reliability.md`); battery sense on S3 (fw
+0.13.0, flashed to #31 only).
 
 ## Where BuzzAirHost has lived
 
