@@ -69,25 +69,73 @@ void oled_lines(const String &l1, const String &l2 = "", const String &l3 = "",
   display.display();
 }
 
+String html_escape(const String &in) {
+  String out;
+  for (size_t i = 0; i < in.length(); i++) {
+    switch (in[i]) {
+      case '&': out += "&amp;"; break;
+      case '<': out += "&lt;"; break;
+      case '>': out += "&gt;"; break;
+      case '"': out += "&quot;"; break;
+      case '\'': out += "&#39;"; break;
+      default: out += in[i];
+    }
+  }
+  return out;
+}
+
+// The networks in range as a tap-to-pick list, strongest first.
+String network_list;
+
+void scan_networks() {
+  int n = WiFi.scanNetworks();  // blocks a few seconds
+  String list, seen = "\n";
+  // Results come sorted by signal, so the first of each name is the best.
+  for (int i = 0; i < n; i++) {
+    String name = WiFi.SSID(i);
+    if (name.isEmpty() || seen.indexOf("\n" + name + "\n") >= 0) continue;
+    seen += name + "\n";
+    int rssi = WiFi.RSSI(i);
+    list += "<label class=net><input type=radio name=pick value=\"" +
+            html_escape(name) + "\"><span>" + html_escape(name) +
+            "</span><small>" +
+            (rssi > -60 ? "strong" : rssi > -75 ? "fair" : "weak") +
+            (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? ", open" : "") +
+            "</small></label>";
+  }
+  WiFi.scanDelete();
+  network_list = list.length() ? list : "<p>No networks found.</p>";
+}
+
+// Shared page head. 16px inputs: iPhones zoom in on anything smaller.
+String page_head() {
+  return "<!DOCTYPE html><html><head><meta charset=utf-8>"
+         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+         "<title>Hive Bridge setup</title><style>"
+         "*{box-sizing:border-box}"
+         "body{font:16px/1.4 -apple-system,sans-serif;margin:0 auto;"
+         "max-width:420px;padding:16px;overflow-wrap:anywhere}"
+         "h2{font-size:20px;margin:0 0 12px}"
+         "input[type=text],input[type=password],button{width:100%;"
+         "font-size:16px;padding:10px}"
+         ".net{display:flex;align-items:center;gap:10px;padding:10px 0;"
+         "border-bottom:1px solid #ddd}"
+         ".net span{flex:1;min-width:0}.net small{color:#666}"
+         "</style></head><body>";
+}
+
 String html_form(const String &message = "") {
-  String s =
-      "<!DOCTYPE html><html><head><meta name=viewport "
-      "content='width=device-width,initial-scale=1'>"
-      "<title>Hive Bridge setup</title></head>"
-      "<body style='font-family:sans-serif;max-width:420px;margin:2em auto'>"
-      "<h2>Hive Bridge Wi-Fi setup</h2>";
+  String s = page_head() + "<h2>Hive Bridge Wi-Fi setup</h2>";
   if (message.length()) {
     s += "<p style='color:#b00020'>" + message + "</p>";
   }
-  s +=
-      "<form method='POST' action='/save'>"
-      "<p>Network name (SSID)<br>"
-      "<input name='ssid' style='width:100%' autofocus></p>"
-      "<p>Password<br>"
-      "<input name='pass' type='password' style='width:100%'></p>"
-      "<p><button type='submit' style='width:100%;padding:0.6em'>"
-      "Join</button></p>"
-      "</form></body></html>";
+  s += "<form method=POST action=/save>" + network_list +
+       "<p><a href=/scan>Scan again</a> &middot; 2.4 GHz networks only</p>"
+       "<p>Or type a hidden network's name"
+       "<input type=text name=ssid autocapitalize=off autocorrect=off></p>"
+       "<p>Password<input type=password name=pass></p>"
+       "<p><button type=submit>Join</button></p>"
+       "</form></body></html>";
   return s;
 }
 
@@ -96,19 +144,25 @@ String html_form(const String &message = "") {
 // gets the same setup page, so phones pop it up on their own.
 void handle_not_found() { server.send(200, "text/html", html_form()); }
 
+void handle_scan() {
+  scan_networks();
+  server.sendHeader("Location", "/");
+  server.send(302, "text/plain", "");
+}
+
 void handle_save() {
-  String ssid = server.arg("ssid");
+  String ssid = server.arg("ssid");  // typed name wins over the list
+  if (ssid.isEmpty()) ssid = server.arg("pick");
   String pass = server.arg("pass");
   if (ssid.isEmpty()) {
-    server.send(200, "text/html", html_form("Network name can't be blank."));
+    server.send(200, "text/html", html_form("Pick a network or type its name."));
     return;
   }
   prefs.putString("ssid", ssid);
   prefs.putString("pass", pass);
   server.send(200, "text/html",
-              "<html><body style='font-family:sans-serif;max-width:420px;"
-              "margin:2em auto'><h2>Saved.</h2><p>Rebooting to join " +
-                  ssid + "&hellip;</p></body></html>");
+              page_head() + "<h2>Saved.</h2><p>Rebooting to join " +
+                  html_escape(ssid) + "&hellip;</p></body></html>");
   delay(1500);
   ESP.restart();
 }
@@ -123,13 +177,15 @@ void start_ap() {
   snprintf(name, sizeof(name), "HiveBridge-%02X%02X%02X", mac[3], mac[4], mac[5]);
   ap_ssid = name;
 
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(WIFI_AP_STA);  // the station half is only for scanning
+  scan_networks();
   WiFi.softAP(ap_ssid.c_str());
   IPAddress ip = WiFi.softAPIP();  // 192.168.4.1 by default
 
   dns.start(53, "*", ip);  // answer every lookup with our own IP
 
   server.on("/", HTTP_GET, []() { server.send(200, "text/html", html_form()); });
+  server.on("/scan", HTTP_GET, handle_scan);
   server.on("/save", HTTP_POST, handle_save);
   server.onNotFound(handle_not_found);
   server.begin();

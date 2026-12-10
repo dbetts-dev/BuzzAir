@@ -72,7 +72,8 @@ only gets this one board onto a network and keeps it there.
 3. Most phones/laptops pop up the setup page on their own (it answers
    every DNS lookup with itself, standard captive-portal behavior).
    If nothing pops up, browse to `http://192.168.4.1`.
-4. Enter the venue Wi-Fi's SSID and password, submit. It saves them to
+4. Tap the venue network in the list (strongest first, 2.4 GHz only;
+   or type a hidden one's name), enter the password, submit. It saves them to
    flash (NVS) and reboots to join.
 5. Wrong password, or the network isn't reachable: it fails the join
    after 15 s and puts the same AP back up — resubmit with the right
