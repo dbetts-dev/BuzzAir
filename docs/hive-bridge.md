@@ -46,11 +46,9 @@ only gets this one board onto a network and keeps it there.
   4 MB + 2 MB PSRAM version (PID 5477), change the `board =` line to
   `adafruit_feather_esp32s3` — nothing else needs to change. Getting
   this wrong is a build-time PSRAM mismatch, not damage to the board.
-- **OLED:** STEMMA QT, SH1107 driver, 128x64, I2C address 0x3D. The
-  panel is physically 64x128 (portrait); the code calls
-  `setRotation(1)` to show it landscape — a documented quirk of this
-  specific Adafruit board, not a bug if it looks sideways before that
-  line runs.
+- **OLED:** Adafruit 1.3" 128x64 STEMMA QT (product 938), SSD1306
+  driver, I2C address 0x3D. The first build assumed an SH1107 and the
+  screen stayed dark.
 - **Power:** onboard LiPo charging over USB-C, standard on every
   Feather board — no separate charge module needed, unlike the bare
   XIAO/SuperMini boards used elsewhere in this project.

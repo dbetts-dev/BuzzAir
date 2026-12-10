@@ -13,7 +13,7 @@
 //   - uplink to the VPS (phase 3)
 // See docs/hive-bridge.md.
 //
-// The OLED (STEMMA QT, SH1107 driver, 128x64, addr 0x3D) shows which
+// The OLED (STEMMA QT, SSD1306 driver, 128x64, addr 0x3D) shows which
 // state the board is in, so this is checkable without a laptop.
 //
 // Flow:
@@ -38,7 +38,7 @@
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SH110X.h>
+#include <Adafruit_SSD1306.h>
 
 namespace {
 
@@ -52,12 +52,10 @@ constexpr uint8_t BOOT_BUTTON_PIN = 0;
 Preferences prefs;
 WebServer server(80);
 DNSServer dns;
-// Panel is physically 64x128 (portrait); setRotation(1) below turns it
-// landscape 128x64 to match the silkscreen — a known quirk of this
-// specific Adafruit board, not a typo.
-Adafruit_SH1107 display(64, 128, &Wire, -1, 1000000, 100000);
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
 
 bool ap_mode = false;
+bool oled_ok = false;
 String ap_ssid;
 
 void oled_lines(const String &l1, const String &l2 = "", const String &l3 = "",
@@ -174,10 +172,12 @@ void setup() {
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
   Wire.begin();  // Feather's STEMMA QT pins, wired by the board variant
-  display.begin(0x3D, true);
-  display.setRotation(1);
+  delay(250);  // the panel is still powering up and ignores I2C until then
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3D);
+  Wire.beginTransmission(0x3D);
+  oled_ok = Wire.endTransmission() == 0;  // begin() succeeds with no panel
   display.setTextSize(1);
-  display.setTextColor(SH110X_WHITE);
+  display.setTextColor(SSD1306_WHITE);
   oled_lines("Hive Bridge", String("fw ") + HIVE_BRIDGE_FW_VERSION, "booting...");
 
   prefs.begin("hivebridge", false);
@@ -207,7 +207,32 @@ void setup() {
   }
 }
 
+// Boot messages are gone before a laptop can reopen the native USB
+// port, so repeat the state for the serial monitor.
+void print_status() {
+  static uint32_t last = 0;
+  if (millis() - last < 5000) return;
+  last = millis();
+  Serial.printf("[hive_bridge] fw %s oled=%s ", HIVE_BRIDGE_FW_VERSION,
+                oled_ok ? "ok" : "MISSING");
+  Serial.print("i2c=");
+  for (uint8_t addr = 8; addr < 120; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) Serial.printf("0x%02X,", addr);
+  }
+  Serial.print(" ");
+  if (ap_mode) {
+    Serial.printf("ap %s http://%s clients=%d\n", ap_ssid.c_str(),
+                  WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
+  } else {
+    Serial.printf("sta %s ssid=%s ip=%s\n",
+                  WiFi.status() == WL_CONNECTED ? "joined" : "LOST",
+                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+  }
+}
+
 void loop() {
+  print_status();
   if (ap_mode) {
     dns.processNextRequest();
     server.handleClient();
