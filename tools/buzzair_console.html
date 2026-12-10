@@ -308,6 +308,7 @@ function handle(e) {
   if (e.dir === "sys" && obj && (obj.console === "open" || obj.console === "closed")) {
     const was = S.conn;
     S.conn = obj.console === "open";
+    S.hiveMac = obj.hive_mac;
     if ("game_active" in obj) { S.gameActive = obj.game_active; S.locked = obj.locked; S.bridge = obj.bridge; }
     if (S.conn && !was && live) { send({buzzair: "status"}); send({buzzair: "labels"}); }
   }
@@ -402,7 +403,7 @@ function draw() {
 
 function drawChips() {
   const st = S.status;
-  let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HIVE · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HIVE PORT NOT OPEN", "#ff7a7a");
+  let h = !S.es ? chip("CONSOLE SERVER STOPPED", "#ff7a7a") : S.conn ? chip(`HIVE ${esc(tag(S.hiveMac))} · fw ${st ? st.fw : "?"}`, "#4cff91") : chip(S.conn === null ? "CONNECTING…" : "HIVE PORT NOT OPEN", "#ff7a7a");
   if (st) h += chip(`CH ${st.channel} ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
   if (S.test) h += chip(`TEST · ${S.test.mode || ""}`, "#ffb14a");
   if (S.show) h += chip(`SHOW · ${S.show.step}`, "#b07cff");
