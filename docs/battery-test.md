@@ -1,7 +1,7 @@
 # Battery runtime test
 
-**Status: not yet run on a cell.** The script has been tried only
-against a stand-in console.
+**Status: run once (Dec 10, 2026): 5.25 h on #30.** Findings and cell
+readings: [`test-reports/2026-12-10-battery.md`](test-reports/2026-12-10-battery.md).
 
 How long does one controller last as an active controller on a 700 mAh
 cell? The estimate is 6.6 hours. The test also gives the voltage curve
