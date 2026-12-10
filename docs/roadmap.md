@@ -26,6 +26,17 @@ in direction but not scheduled. What is already done: `history.md`.
 
 Smaller items:
 
+- **BuzzAirHive status light (tabled, Dec 10, 2026):** the XIAO has no
+  LED the firmware can use. Wire 1-3 pixels cut from the input end of
+  the WS2812B strip on hand (BTF, 160/m, 5 V only), keeping its factory
+  wires: red to the `5V` pin (not 3V3), white to GND, green to D10. If
+  the 3.3 V data proves unreliable, put a diode in the red wire. Limit
+  brightness, and leave a hole for it in the case. Proposed colors:
+  blue blink starting up; green slow pulse ready, all heard; amber a
+  controller gone quiet; yellow blink none heard; white armed; green
+  winner; brief flash on a press; purple test or show; red fast blink
+  radio failed. Keep it out of the press path and rerun the integrity
+  suite.
 - **Spare BuzzAirHive (on hold, Dec 10, 2026):** a backup Hive, with
   board 15 as the candidate (ESP32-C3, 4 MB, runs ESPHome today). Do
   not power a second Hive yet: a controller follows whichever Hive it
