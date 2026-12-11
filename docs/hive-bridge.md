@@ -292,6 +292,25 @@ USB stays free for the Pi, and the console works either way.
 - `hive_bridge_c3_relay` is the same board fed through the laptop relay
   instead of the wires, for a bench check.
 
+## Hive+ on two S3 SuperMinis (boards 48 and 49, Dec 11)
+
+`buzzair_hive_s3sm` (Hive) and `hive_bridge_s3sm` (Bridge, UART wired on
+the TX and RX pads: GPIO43 sends, GPIO44 receives) or
+`hive_bridge_s3sm_relay` (Bridge fed through `tools/hive_relay.py`).
+4 MB flash, 2 MB PSRAM. Which sticker is which: the Hive is MAC
+`...48:B6:48`, the Bridge `...4B:5D:E8` (confirm against the stickers).
+
+- **Memory:** the Bridge idles at about 116 KB free (C3: 47 KB), 89 KB
+  after the soak (C3: 17 KB). The console buffers go to PSRAM. The Hive
+  idles at 221 KB free (C3: 171 KB).
+- **Bench, through the relay, 10 controllers:** 1000 of 1000 presses on
+  the page, lockout 270 of 270, 50 of 50 close ties in order. The first
+  run lost presses while controllers moved over from the other Hive
+  (channel 1 to 11); the second was clean.
+- **Not wired yet:** the UART link on this pair, range of the onboard
+  antenna, the Pi.
+- Controller numbers were copied from board 13 with `set_label`.
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:

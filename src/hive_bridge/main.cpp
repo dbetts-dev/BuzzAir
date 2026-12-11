@@ -242,7 +242,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
-#ifdef PIN_NEOPIXEL
+#if defined(PIN_NEOPIXEL) && defined(NEOPIXEL_POWER)
   // Color comes from the board's own NeoPixel: bee yellow, dim.
   pinMode(NEOPIXEL_POWER, OUTPUT);
   digitalWrite(NEOPIXEL_POWER, HIGH);
