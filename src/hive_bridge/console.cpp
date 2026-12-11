@@ -564,7 +564,11 @@ void handle_bridge(AsyncWebServerRequest *req) {
 #ifdef HIVE_BRIDGE_TFT
   d["board"] = "ESP32-S2 TFT Feather";
 #else
+#ifdef CONFIG_IDF_TARGET_ESP32C3
+  d["board"] = "XIAO ESP32-C3";
+#else
   d["board"] = "ESP32-S3 Feather";
+#endif
 #endif
   d["fw"] = fw;
   d["ssid"] = WiFi.SSID();
