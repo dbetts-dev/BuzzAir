@@ -1,5 +1,5 @@
 """Shared by the Hive Bridge bench scripts: a console page client and the
-bridge's HTTP calls. BRIDGE (default hivebridge.local) and BRIDGE_PORT
+bridge's HTTP calls. BRIDGE (default buzzair.local) and BRIDGE_PORT
 (default COM28) say where it is. The bridge must have no console password.
 """
 import json
@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
-HOST = os.environ.get("BRIDGE", "hivebridge.local")
+HOST = os.environ.get("BRIDGE", "buzzair.local")
 IP = socket.gethostbyname(HOST)  # once: .local lookups are slow
 PORT = os.environ.get("BRIDGE_PORT", "COM28")
 

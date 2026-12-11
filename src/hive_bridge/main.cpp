@@ -43,8 +43,8 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.8.0";
-constexpr char HOST_NAME[] = "hivebridge";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.8.1";
+constexpr char HOST_NAME[] = "buzzair";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
@@ -276,7 +276,7 @@ void setup() {
     ap_mode = false;
     WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
     console_begin(HIVE_BRIDGE_FW_VERSION);
-    // http://hivebridge.local, so nobody needs to know the IP address.
+    // http://buzzair.local, so nobody needs to know the IP address.
     if (MDNS.begin(HOST_NAME)) MDNS.addService("http", "tcp", 80);
     // Phase 1 ends here: on the venue Wi-Fi, nothing else running yet.
     // Phase 2 adds hosting BuzzAirHive/the Pico over USB; phase 3 adds

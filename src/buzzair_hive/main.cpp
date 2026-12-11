@@ -1262,6 +1262,9 @@ static void send_status() {
   doc["hello_drops"] = hello_drops;
   doc["serial_short"] = serial_short;
   doc["uart_dropped"] = uart_dropped;
+  doc["free_heap"] = ESP.getFreeHeap();
+  doc["min_free_heap"] = ESP.getMinFreeHeap();
+  doc["max_block"] = ESP.getMaxAllocHeap();  // largest piece left: fragmentation
   doc["diag_skipped"] = diag_skipped;
   bool ready = true;
   uint8_t n = 0;

@@ -65,6 +65,14 @@ the Hive, `tools/hive_relay.py` carries the lines through a laptop.
   (USB-C host side to micro-USB male), not the same coupler used for
   BuzzAirHive. Confirm Brian's exact Pico board before ordering one.
 
+## Which board (Dec 11)
+
+The Bridge is the XIAO ESP32-C3 on board #15, wired to the Hive on #13
+(`hive_bridge_c3`, see "Two XIAO C3s" below). Its page is
+`http://buzzair.local`. The S3 Feather (#10) builds are kept as a spare
+and may not be tested again; two Bridges on one network would both
+answer to that name.
+
 ## Using it (phase 1)
 
 1. Flash: `pio run -t upload -e hive_bridge --upload-port COMx`.
@@ -85,7 +93,7 @@ the Hive, `tools/hive_relay.py` carries the lines through a laptop.
 
 ## The console on the bridge (0.2.0)
 
-Once joined, `http://hivebridge.local` serves the BuzzAir Console:
+Once joined, `http://buzzair.local` serves the BuzzAir Console:
 the same page as `tools/buzzair_console.py` (embedded at build time,
 with the housing tags), with the same `/events`, `/send` and `/tags`.
 The bridge's USB serial port is treated as the Hive's link.
@@ -326,8 +334,8 @@ loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
 
 ## Finding the console page
 
-Open `http://hivebridge.local` (mDNS, firmware 0.6.1). The router's client list
-also shows `hivebridge`, and the address prints on USB serial every 5 s. In
+Open `http://buzzair.local` (mDNS, firmware 0.6.1). The router's client list
+also shows `buzzair`, and the address prints on USB serial every 5 s. In
 setup mode (no Wi-Fi saved) the page is at `http://192.168.4.1`. Some phones and
 guest networks do not resolve `.local` names. Two bridges on one network would
 claim the same name. Only the person viewing the console needs the address: the

@@ -1,7 +1,7 @@
 # Hive Bridge bench scripts
 
 Run from this folder with the bridge on the bench (console password off).
-Where the bridge is: `BRIDGE` (default `hivebridge.local`), `BRIDGE_PORT`
+Where the bridge is: `BRIDGE` (default `buzzair.local`), `BRIDGE_PORT`
 (default `COM28`). Needs pyserial.
 
 | Script | What it checks | Laptop relay |
