@@ -220,3 +220,12 @@ loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
   this is something left running at a venue unattended.
 - Exact Feather S3 PID (5323 vs. 5477) not physically confirmed against
   the board in hand — see "Hardware notes" above for what to check.
+
+## Finding the console page
+
+Open `http://hivebridge.local` (mDNS, firmware 0.6.1). The router's client list
+also shows `hivebridge`, and the address prints on USB serial every 5 s. In
+setup mode (no Wi-Fi saved) the page is at `http://192.168.4.1`. Some phones and
+guest networks do not resolve `.local` names. Two bridges on one network would
+claim the same name. Only the person viewing the console needs the address: the
+bridge dials out to the VPS.

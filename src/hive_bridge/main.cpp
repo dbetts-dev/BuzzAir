@@ -35,6 +35,7 @@
 #include <esp_mac.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 
 #include "console.h"
@@ -42,7 +43,8 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.6.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.6.1";
+constexpr char HOST_NAME[] = "hivebridge";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
@@ -197,6 +199,7 @@ bool try_join_saved() {
   String pass = prefs.getString("pass", "");
 
   oled_lines("Hive Bridge", "joining:", ssid, "...");
+  WiFi.setHostname(HOST_NAME);  // before mode(): the router's client list
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid.c_str(), pass.c_str());
 
@@ -253,6 +256,8 @@ void setup() {
     ap_mode = false;
     WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
     console_begin(HIVE_BRIDGE_FW_VERSION);
+    // http://hivebridge.local, so nobody needs to know the IP address.
+    if (MDNS.begin(HOST_NAME)) MDNS.addService("http", "tcp", 80);
     // Phase 1 ends here: on the venue Wi-Fi, nothing else running yet.
     // Phase 2 adds hosting BuzzAirHive/the Pico over USB; phase 3 adds
     // the VPS uplink.
