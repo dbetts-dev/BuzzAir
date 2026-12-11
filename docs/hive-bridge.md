@@ -275,9 +275,14 @@ USB stays free for the Pi, and the console works either way.
   port. Prefer one cable at a time.
 - **With a Pi,** the Pi judges and the Bridge's server link stays off.
   Without one, the Bridge judges as before.
-- **Untested on the bench:** the UART link itself, the C3 Bridge's
-  speed and memory, and press timing with the UART added (rerun the
-  integrity suite).
+- **Bench results (Dec 11, wired, one USB cable):** 1000 of 1000 presses
+  reached the Hive and the page; lockout 270 of 270; the 14-check
+  WebSocket judge test passed. Of 50 close ties (1000 us) 47 showed in
+  full. **Heap is thin:** free memory fell to 18 KB during the
+  stalled-server test. Not yet tried: the Pi on the Hive's USB at the
+  same time, the integrity suite with the UART added, a long run.
+- `hive_bridge_c3_relay` is the same board fed through the laptop relay
+  instead of the wires, for a bench check.
 
 ## USB host build (untested)
 

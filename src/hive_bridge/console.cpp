@@ -609,7 +609,7 @@ void console_begin(const char *fw_version) {
   tag_store.begin("console", false);
   configTime(0, 0, "pool.ntp.org");  // line times shown on the page
 
-#if !defined(HIVE_BRIDGE_TFT) && !defined(HIVE_BRIDGE_UART)  // no gauge on the C3
+#if !defined(HIVE_BRIDGE_TFT) && !defined(CONFIG_IDF_TARGET_ESP32C3)  // no gauge on the C3
   pinMode(PIN_I2C_POWER, OUTPUT);  // the I2C pull-ups
   digitalWrite(PIN_I2C_POWER, HIGH);
   Wire.begin();
