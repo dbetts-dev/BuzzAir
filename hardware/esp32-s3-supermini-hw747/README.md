@@ -148,6 +148,13 @@ Linked, not committed:
 - TP4054 charger datasheet (distributor copy):
   https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6128/TP4054-5272.pdf
 
+## Interim housing
+
+Fleet modules are currently boxed in an off-the-shelf i-BoxIt case
+(solid bottom, 3-wire-hole variant) while the custom grip-button
+controller housing is in progress — see
+`mechanical/interim-standalone-case/README.md`.
+
 ## Wanted
 
 - A schematic of our DWEII board (or our own traced one), especially
