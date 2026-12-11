@@ -111,16 +111,34 @@ The console must stay up, and watchable, for a whole game night:
 
 - Buffers are reserved once at startup, in PSRAM where there is some,
   sized for 20 controllers (a status reply is about 7.5 KB).
-- Only the newest status reply is kept; the backlog is 8 short lines.
-- 3 viewers at most. A slow or sleeping one loses updates (8-message
-  queue); under 24 KB free, all viewers are dropped and reconnect.
-- Viewers share status requests: at most one every 2 s reaches the Hive.
-- The Bridge card shows free memory, the lowest since boot, viewers,
-  drops and over-long lines.
+- Only the newest status reply is kept. Short lines wait in a queue of 64
+  and go out as fast as the page takes them.
+- **One live page, the newest.** Only it is sent data. An older page is
+  told, closes itself and offers "Use here"; it is refused if it
+  reconnects by itself. A reminder every 20 s frees dead connections.
+  Commands are not restricted: anyone on the network can still POST.
+- Under 24 KB free, updates are skipped.
+- Status requests are shared: at most one every 2 s reaches the Hive.
+- The Bridge card shows free memory, the lowest since boot, the battery,
+  and drops, missed and over-long lines.
+
+The battery figures are from the S3 Feather's MAX17048 gauge. With no
+cell attached they are not meaningful.
 
 Setup commands are not yet blocked during a round: the bridge doesn't
 carry the game yet, so it can't tell. Monitoring must stay live when it
 can.
+
+### Bench results (Dec 10, board 10, 0.5.0, no screen)
+
+19 of 20 checks passed with a script acting as a 20-controller Hive:
+takeover, refusal, request sharing, bad input, 200 presses at 50 and
+20 ms spacing and 60 at once, a stalled page, 150 rapid takeovers, 8
+pages that never close, Hive unplugged and back. The failure: 200
+presses 2 ms apart (500 a second, far past 20 controllers) showed 105;
+the rest were counted as missed. Free memory about 100 KB, lowest 64 KB.
+With the real Hive: status, labels and a soak test ran through the page.
+No multi-hour run yet on 0.5.0.
 
 ## No-screen version
 

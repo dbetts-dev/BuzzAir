@@ -7,6 +7,7 @@
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <sys/time.h>
 
 // Embedded from tools/ (platformio.ini), so there is one copy of each.
@@ -18,12 +19,14 @@ namespace {
 // Memory: the buffers here are reserved once at startup (in PSRAM where
 // the board has it), sized for 20 controllers. Only the newest status
 // reply is kept; the backlog holds short lines.
-constexpr size_t BACKLOG = 8;
+constexpr size_t BACKLOG = 64;      // short lines waiting or replayable
 constexpr size_t SHORT_ENTRY = 1024;
 constexpr size_t STATUS_ENTRY = 14336;
 constexpr size_t MAX_LINE = 12000;  // a 20-controller status is about 8 KB
-constexpr uint32_t REPLAY = 5;      // fits the send queue with the rest
-constexpr size_t VIEWERS = 3;
+constexpr uint32_t REPLAY = 5;      // short lines a new page is given
+constexpr size_t IN_FLIGHT = 4;     // under the library's 8-message queue
+constexpr uint32_t REMIND_MS = 20000;
+constexpr uint32_t GAUGE_EVERY_MS = 5000;
 constexpr uint32_t HEAP_FLOOR = 24000;      // below this, drop the viewers
 constexpr uint32_t STATUS_SHARE_MS = 2000;  // viewers share one request
 constexpr uint32_t UNPLUGGED_MS = 12000;    // three missed relay hellos
@@ -47,11 +50,43 @@ size_t rx_len = 0;
 bool rx_overflow = false;
 
 uint32_t seq = 0;
+uint32_t sent_id = 0;  // newest event the live page has been given
+uint32_t missed = 0;   // short lines overwritten before they went out
 uint32_t oversize = 0, drops = 0, last_status_ask = 0;
 const char *fw = "";
 bool hive_open = false;
 String hive_mac;
 uint32_t last_hello = 0;
+String owner;        // the session id of the page that is live
+String retired[8];   // ids taken over: refused if they come back
+size_t retired_next = 0;
+AsyncEventSourceClient *live = nullptr;  // the only stream fed
+float battery_v = 0, battery_pct = 0;
+
+// The S3 Feather's MAX17048 fuel gauge.
+#ifndef HIVE_BRIDGE_TFT
+bool gauge_read(uint8_t reg, uint16_t &value) {
+  Wire.beginTransmission(0x36);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(0x36, 2) != 2) return false;
+  value = Wire.read() << 8;
+  value |= Wire.read();
+  return true;
+}
+#endif
+
+void read_gauge() {
+#ifndef HIVE_BRIDGE_TFT
+  uint16_t v, soc;
+  if (gauge_read(0x02, v) && gauge_read(0x04, soc)) {
+    battery_v = v * 78.125e-6f;
+    battery_pct = soc / 256.0f;
+  } else {
+    battery_v = battery_pct = 0;
+  }
+#endif
+}
 
 void *reserve(size_t n) {
   void *p = psramFound() ? ps_calloc(1, n) : calloc(1, n);
@@ -93,10 +128,43 @@ String state_line() {
   return out;
 }
 
+// Hands the live page what it hasn't had, oldest first, only as fast as
+// it takes it: a burst waits here instead of being dropped. Call with the
+// lock held.
+void pump() {
+  while (live && live->packetsWaiting() < IN_FLIGHT && ESP.getFreeHeap() > HEAP_FLOOR) {
+    const char *json = nullptr;
+    uint32_t id = 0;
+    for (size_t i = 0; i < BACKLOG; i++)
+      if (ring[i].id > sent_id && (!id || ring[i].id < id)) {
+        id = ring[i].id;
+        json = ring[i].json;
+      }
+    if (status_id > sent_id && (!id || status_id < id)) {
+      id = status_id;
+      json = status_json;
+    }
+    if (!id || !live->send(json, nullptr, id)) break;
+    sent_id = id;
+  }
+}
+
+// Old pages close themselves on this; writing to a dead one lets TCP
+// notice and free its connection.
+void announce() {
+  if (owner.isEmpty()) return;
+  JsonDocument who;
+  who["owner"] = owner;
+  String line;
+  serializeJson(who, line);
+  if (entry(scratch, STATUS_ENTRY, 0, "sys", line.c_str()))
+    events.send(scratch);
+}
+
 void add(const char *dir, const char *line) {
   bool status = !strcmp(dir, "in") && strstr(line, "\"uptime_s\"") &&
                 strstr(line, "\"controllers\"");
-  xSemaphoreTake(lock, portMAX_DELAY);
+  xSemaphoreTakeRecursive(lock, portMAX_DELAY);
   uint32_t id = ++seq;
   size_t n = entry(scratch, STATUS_ENTRY, id, dir, line);
   if (!n) {
@@ -105,12 +173,18 @@ void add(const char *dir, const char *line) {
     memcpy(status_json, scratch, n + 1);
     status_id = id;
   } else if (n < SHORT_ENTRY) {
+    if (live && ring[ring_next].id > sent_id) missed++;
     ring[ring_next].id = id;
     memcpy(ring[ring_next].json, scratch, n + 1);
     ring_next = (ring_next + 1) % BACKLOG;
   }
-  if (n && events.count()) events.send(scratch, nullptr, id);
-  xSemaphoreGive(lock);
+  pump();
+  // Too long for the queue and not a status: send it now.
+  if (n >= SHORT_ENTRY && !status && live) {
+    live->send(scratch, nullptr, id);
+    sent_id = id;
+  }
+  xSemaphoreGiveRecursive(lock);
 }
 
 void on_hive_line(const char *line) {
@@ -131,33 +205,56 @@ void on_hive_line(const char *line) {
   add("in", line);
 }
 
-// A new viewer: the state, a few recent short lines, the newest status,
-// in the order they happened.
-void greet(AsyncEventSourceClient *c) {
-  if (events.count() > VIEWERS) {
+bool is_retired(const String &id) {
+  for (const String &r : retired)
+    if (r == id) return true;
+  return false;
+}
+
+// Runs before a connection joins. One session is live, the newest; an
+// older page is told so and closes, and is refused if it comes back.
+// Nothing here closes a stream: the library can't do that safely.
+bool admit(AsyncWebServerRequest *req) {
+  String id = req->hasParam("id") ? req->getParam("id")->value().substring(0, 16) : "";
+  xSemaphoreTakeRecursive(lock, portMAX_DELAY);
+  bool ok = id.isEmpty() ? owner.isEmpty() : !is_retired(id);
+  if (!ok) {
     drops++;
-    c->close();
-    return;
+  } else if (id != owner) {
+    if (!owner.isEmpty()) {
+      retired[retired_next] = owner;
+      retired_next = (retired_next + 1) % 8;
+    }
+    owner = id;
+    announce();  // reaches only the pages already there
   }
-  xSemaphoreTake(lock, portMAX_DELAY);
+  xSemaphoreGiveRecursive(lock);
+  return ok;
+}
+
+// The accepted stream: the state, a few recent short lines and the newest
+// status, in order. Only this stream is sent anything from now on.
+void greet(AsyncEventSourceClient *c) {
+  xSemaphoreTakeRecursive(lock, portMAX_DELAY);
+  live = c;
   uint32_t after = c->lastId();
   if (entry(scratch, STATUS_ENTRY, 0, "sys", state_line().c_str()))
     c->send(scratch);
-  bool status_due = status_id > after;
-  uint32_t have = 0;
-  for (size_t i = 0; i < BACKLOG; i++) have += ring[i].id > after;
-  for (size_t i = 0; i < BACKLOG; i++) {  // oldest first
-    const Short &s = ring[(ring_next + i) % BACKLOG];
-    if (s.id <= after) continue;
-    if (have-- > REPLAY) continue;
-    if (status_due && status_id < s.id) {
-      c->send(status_json, nullptr, status_id);
-      status_due = false;
-    }
-    c->send(s.json, nullptr, s.id);
+  // Replay from just before the REPLAY newest short lines.
+  sent_id = after;
+  for (size_t i = 0; i < BACKLOG; i++) {
+    uint32_t newer = 0;
+    for (size_t j = 0; j < BACKLOG; j++) newer += ring[j].id > ring[i].id;
+    if (ring[i].id && newer == REPLAY) sent_id = max(sent_id, ring[i].id);
   }
-  if (status_due) c->send(status_json, nullptr, status_id);
-  xSemaphoreGive(lock);
+  pump();
+  xSemaphoreGiveRecursive(lock);
+}
+
+void gone(AsyncEventSourceClient *c) {
+  xSemaphoreTakeRecursive(lock, portMAX_DELAY);
+  if (c == live) live = nullptr;
+  xSemaphoreGiveRecursive(lock);
 }
 
 String body;
@@ -212,9 +309,15 @@ void handle_bridge(AsyncWebServerRequest *req) {
   d["uptime_s"] = millis() / 1000;
   d["free_heap"] = ESP.getFreeHeap();
   d["min_free_heap"] = ESP.getMinFreeHeap();
-  d["viewers"] = events.count();
+  d["viewers"] = live ? 1 : 0;
+  d["streams"] = events.count();
   d["viewer_drops"] = drops;
   d["oversize_lines"] = oversize;
+  d["missed_lines"] = missed;
+  if (battery_v > 0) {
+    d["battery_v"] = roundf(battery_v * 100) / 100;
+    d["battery_pct"] = static_cast<int>(battery_pct + 0.5f);
+  }
   String out;
   serializeJson(d, out);
   req->send(200, "application/json", out);
@@ -224,7 +327,7 @@ void handle_bridge(AsyncWebServerRequest *req) {
 
 void console_begin(const char *fw_version) {
   fw = fw_version;
-  lock = xSemaphoreCreateMutex();
+  lock = xSemaphoreCreateRecursiveMutex();
   ring = static_cast<Short *>(reserve(BACKLOG * sizeof(Short)));
   status_json = static_cast<char *>(reserve(STATUS_ENTRY));
   scratch = static_cast<char *>(reserve(STATUS_ENTRY));
@@ -232,7 +335,15 @@ void console_begin(const char *fw_version) {
   tag_store.begin("console", false);
   configTime(0, 0, "pool.ntp.org");  // line times shown on the page
 
+#ifndef HIVE_BRIDGE_TFT
+  pinMode(PIN_I2C_POWER, OUTPUT);  // the I2C pull-ups
+  digitalWrite(PIN_I2C_POWER, HIGH);
+  Wire.begin();
+  read_gauge();
+#endif
+  events.authorizeConnect(admit);
   events.onConnect(greet);
+  events.onDisconnect(gone);
   web.addHandler(&events);
   web.on("/", HTTP_GET, [](AsyncWebServerRequest *req) {
     req->send(200, "text/html; charset=utf-8",
@@ -248,6 +359,14 @@ void console_begin(const char *fw_version) {
 }
 
 void console_loop() {
+  static uint32_t last_remind = 0;
+  xSemaphoreTakeRecursive(lock, portMAX_DELAY);
+  pump();
+  if (millis() - last_remind > REMIND_MS) {
+    last_remind = millis();
+    announce();
+  }
+  xSemaphoreGiveRecursive(lock);
   while (Serial.available()) {
     char c = Serial.read();
     if (c != '\n') {
@@ -266,9 +385,10 @@ void console_loop() {
     rx_len = 0;
     rx_overflow = false;
   }
-  if (events.count() && ESP.getFreeHeap() < HEAP_FLOOR) {
-    drops++;
-    events.close();  // pages reconnect by themselves
+  static uint32_t last_gauge = 0;
+  if (millis() - last_gauge > GAUGE_EVERY_MS) {
+    last_gauge = millis();
+    read_gauge();
   }
   if (hive_open && millis() - last_hello > UNPLUGGED_MS) {
     hive_open = false;

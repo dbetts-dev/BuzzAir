@@ -42,7 +42,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.4.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.5.0";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
