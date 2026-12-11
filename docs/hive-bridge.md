@@ -240,14 +240,15 @@ anyone.
 - **During a round** (from `open-window` until close or reset) the console
   accepts only status, labels and stopping a test; anything else gets a 409.
   A test still running when a round opens is stopped.
-- **Password, optional, off by default.** Set it on the Wi-Fi setup page,
-  or on USB serial: `password <text>`, `password off`. Sign in as `buzz`.
-  It covers every page and call (digest login, so the password itself is
-  not sent in the clear; the traffic is still plain HTTP). Setup mode
-  (the bridge's own open network) has no password.
-- Tested on board 10: refusals during a round; every call answers 401
-  without the password. **Signing in with it has not been tried.** The
-  bench scripts do not log in.
+- **Password, optional, off by default** (0.7.2). Set it on the Wi-Fi setup
+  page, or on USB serial: `password <text>`, `password off`. The console has
+  its own sign-in page and remembers the browser for a year; a new password
+  signs everyone out. It covers every page and call. **The password crosses
+  the venue Wi-Fi in the clear** when signing in (plain HTTP), so reuse none.
+  Setup mode (the bridge's own open network) has no password.
+- 0.7.1 used the browser's digest box; on an iPhone it ended in a blank
+  page (cause not found: a mistyped password is possible). The bench scripts
+  do not log in.
 
 ## USB host build (untested)
 

@@ -42,7 +42,9 @@ AsyncWebServer web(80);
 AsyncEventSource events("/events");
 Preferences tag_store;
 Preferences settings;  // shared with Wi-Fi setup
-AsyncAuthenticationMiddleware login;
+String password;  // blank: no sign-in
+String session;   // the cookie that proves one signed in
+uint32_t last_wrong = 0;
 bool testing = false;  // the console started a test on the Hive
 SemaphoreHandle_t lock;
 SemaphoreHandle_t hive_lock;  // one writer to the Hive at a time
@@ -295,10 +297,66 @@ void on_link_up() {
   uplink_send(out.c_str());
 }
 
-// A blank password means none. The name is always "buzz".
-void use_password(const String &password) {
-  login.setPassword(password.c_str());
-  login.generateHash();
+// A new password signs every browser out. A blank one means none.
+void use_password(const String &next, bool changed) {
+  password = next;
+  if (changed || session.isEmpty()) {
+    session = String(esp_random(), HEX) + String(esp_random(), HEX) +
+              String(esp_random(), HEX) + String(esp_random(), HEX);
+    settings.putString("session", session);
+  }
+}
+
+bool signed_in(AsyncWebServerRequest *req) {
+  if (password.isEmpty()) return true;
+  if (!req->hasHeader("Cookie")) return false;
+  String cookies = "; " + req->header("Cookie") + ";";
+  return cookies.indexOf("; hb=" + session + ";") >= 0;
+}
+
+// The console's own sign-in page: the browser's built-in box left a blank
+// screen on an iPhone and said nothing about a wrong password.
+void login_page(AsyncWebServerRequest *req, int code, const char *message) {
+  String page =
+      "<!DOCTYPE html><html><head><meta charset=utf-8>"
+      "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
+      "<title>BuzzAir Console</title><style>"
+      "body{font:16px/1.4 -apple-system,sans-serif;margin:0 auto;max-width:340px;"
+      "padding:24px;background:#15110c;color:#fff}"
+      "input,button{box-sizing:border-box;width:100%;font-size:16px;padding:12px;"
+      "margin:6px 0;border-radius:8px;border:0}"
+      "button{background:#f2b632;font-weight:700}p{color:#ff8080}"
+      "</style></head><body><h2>BuzzAir Console</h2>";
+  if (*message) page += String("<p>") + message + "</p>";
+  page +=
+      "<form method=POST action=/login><label>Password"
+      "<input type=password name=password autofocus autocomplete=current-password>"
+      "</label><button>Sign in</button></form></body></html>";
+  req->send(code, "text/html; charset=utf-8", page);
+}
+
+void handle_login(AsyncWebServerRequest *req) {
+  // One try every two seconds slows guessing.
+  if (last_wrong && millis() - last_wrong < 2000)
+    return login_page(req, 429, "Wait a moment, then try again.");
+  String given = req->hasParam("password", true) ? req->getParam("password", true)->value() : "";
+  given.trim();
+  if (!password.isEmpty() && given != password) {
+    last_wrong = millis();
+    return login_page(req, 401, "Wrong password.");
+  }
+  AsyncWebServerResponse *r = req->beginResponse(303);
+  r->addHeader("Location", "/");
+  r->addHeader("Set-Cookie", "hb=" + session +
+                   "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict");
+  req->send(r);
+}
+
+// Every request goes through here, the live stream too.
+void gate(AsyncWebServerRequest *req, ArMiddlewareNext next) {
+  if (req->url() == "/login" || signed_in(req)) return next();
+  if (req->url() == "/") return login_page(req, 200, "");
+  req->send(401, "text/plain", "sign in first");
 }
 
 // While a round is open only reads and stopping a test get through: a
@@ -362,12 +420,12 @@ void judge_line(const char *line) {
 void on_command(const char *line) {
   // password <text>     password off
   if (!strncmp(line, "password ", 9)) {
-    String password = line + 9;
-    password.trim();
-    if (password == "off") password = "";
-    settings.putString("conpw", password);
-    use_password(password);
-    Serial.printf("[hive_bridge] console password %s\n", password.length() ? "set" : "off");
+    String next = line + 9;
+    next.trim();
+    if (next == "off") next = "";
+    settings.putString("conpw", next);
+    use_password(next, true);
+    Serial.printf("[hive_bridge] console password %s\n", next.length() ? "set" : "off");
     return;
   }
   if (strncmp(line, "uplink ", 7)) return;
@@ -525,7 +583,7 @@ void handle_bridge(AsyncWebServerRequest *req) {
     d["battery_pct"] = static_cast<int>(battery_pct + 0.5f);
   }
   uplink_report(d);
-  d["password"] = login.hasCredentials();
+  d["password"] = !password.isEmpty();
   d["round_open"] = judge_window_open();
   String out;
   serializeJson(d, out);
@@ -554,11 +612,10 @@ void console_begin(const char *fw_version) {
   read_gauge();
 #endif
   settings.begin("hivebridge", false);
-  login.setUsername("buzz");
-  login.setRealm("Hive Bridge");
-  login.setAuthType(AsyncAuthType::AUTH_DIGEST);
-  use_password(settings.getString("conpw", ""));
-  web.addMiddleware(&login);  // every page and call, the live stream too
+  session = settings.getString("session", "");
+  use_password(settings.getString("conpw", ""), false);
+  web.addMiddleware(gate);
+  web.on("/login", HTTP_POST, handle_login);
   events.authorizeConnect(admit);
   events.onConnect(greet);
   events.onDisconnect(gone);

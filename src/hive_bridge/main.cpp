@@ -43,7 +43,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.7.1";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.7.2";
 constexpr char HOST_NAME[] = "hivebridge";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;
@@ -131,7 +131,7 @@ String html_form(const String &message = "") {
        "<input type=text name=ssid autocapitalize=off autocorrect=off></p>"
        "<p>Password<input type=password name=pass></p>"
        "<p>Console password, to stop others on this network using it (blank "
-       "for none). Sign in as <b>buzz</b>.<input type=password name=console></p>"
+       "for none).<input type=password name=console></p>"
        "<p><button type=submit>Join</button></p>"
        "</form></body></html>";
   return s;
@@ -159,6 +159,7 @@ void handle_save() {
   prefs.putString("ssid", ssid);
   prefs.putString("pass", pass);
   prefs.putString("conpw", server.arg("console"));
+  prefs.remove("session");  // signs every browser out
   server.send(200, "text/html",
               page_head() + "<h2>Saved.</h2><p>Rebooting to join " +
                   html_escape(ssid) +
