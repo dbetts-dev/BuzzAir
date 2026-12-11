@@ -98,8 +98,8 @@ in for the cable:
     py tools/hive_relay.py COM18 COM28    # Hive, bridge
 
 Differences from the laptop console: 20 lines
-of backlog, edited tags are kept on the bridge. It has no password:
-anyone on its network can send commands.
+of backlog, edited tags are kept on the bridge. It has no password
+unless one is set (below).
 
 **To re-provision** (new venue, wrong network saved): power on, and
 press BOOT while the screen says "press BOOT now to forget" (3 seconds).
@@ -225,6 +225,20 @@ WebSockets accepts anything if not given one).
 Brian's judge has a quirk, copied here: if every listed player presses
 early, the list empties, which means "everyone", so arming then accepts
 anyone.
+
+## Console protections (0.7.1)
+
+- **During a round** (from `open-window` until close or reset) the console
+  accepts only status, labels and stopping a test; anything else gets a 409.
+  A test still running when a round opens is stopped.
+- **Password, optional, off by default.** Set it on the Wi-Fi setup page,
+  or on USB serial: `password <text>`, `password off`. Sign in as `buzz`.
+  It covers every page and call (digest login, so the password itself is
+  not sent in the clear; the traffic is still plain HTTP). Setup mode
+  (the bridge's own open network) has no password.
+- Tested on board 10: refusals during a round; every call answers 401
+  without the password. **Signing in with it has not been tried.** The
+  bench scripts do not log in.
 
 ## USB host build (untested)
 

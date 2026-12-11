@@ -41,6 +41,9 @@ constexpr uint32_t UNPLUGGED_MS = 12000;    // three missed relay hellos
 AsyncWebServer web(80);
 AsyncEventSource events("/events");
 Preferences tag_store;
+Preferences settings;  // shared with Wi-Fi setup
+AsyncAuthenticationMiddleware login;
+bool testing = false;  // the console started a test on the Hive
 SemaphoreHandle_t lock;
 SemaphoreHandle_t hive_lock;  // one writer to the Hive at a time
 
@@ -292,6 +295,20 @@ void on_link_up() {
   uplink_send(out.c_str());
 }
 
+// A blank password means none. The name is always "buzz".
+void use_password(const String &password) {
+  login.setPassword(password.c_str());
+  login.generateHash();
+}
+
+// While a round is open only reads and stopping a test get through: a
+// test mutes real presses or makes false ones.
+bool allowed_in_round(JsonDocument &d) {
+  const char *what = d["buzzair"] | "";
+  if (!strcmp(what, "status") || !strcmp(what, "labels")) return true;
+  return !strcmp(what, "test") && !strcmp(d["mode"] | "", "stop");
+}
+
 // {"cmd":..., "id":n, "body":{...}} from the relay: what the Pi took over
 // HTTP. Answered with the window state.
 void server_command(JsonDocument &d) {
@@ -307,8 +324,13 @@ void server_command(JsonDocument &d) {
     String line;
     serializeJson(out, line);
     to_hive(line.c_str());
-  } else if (!judge_command(cmd, d["body"])) {
-    return;
+  } else {
+    // A round starting ends any test the console left running.
+    if (testing && !strcmp(cmd, "open-window")) {
+      to_hive("{\"buzzair\":\"test\",\"mode\":\"stop\"}");
+      testing = false;
+    }
+    if (!judge_command(cmd, d["body"])) return;
   }
   JsonDocument reply;
   reply["reply"] = d["id"];
@@ -338,6 +360,16 @@ void judge_line(const char *line) {
 // Uplink settings, typed on the USB port:
 //   uplink <url> [token] [noverify]     uplink off
 void on_command(const char *line) {
+  // password <text>     password off
+  if (!strncmp(line, "password ", 9)) {
+    String password = line + 9;
+    password.trim();
+    if (password == "off") password = "";
+    settings.putString("conpw", password);
+    use_password(password);
+    Serial.printf("[hive_bridge] console password %s\n", password.length() ? "set" : "off");
+    return;
+  }
   if (strncmp(line, "uplink ", 7)) return;
   String rest = line + 7;
   rest.trim();
@@ -444,6 +476,9 @@ void handle_send(AsyncWebServerRequest *req) {
   if (line.indexOf('\n') >= 0 || deserializeJson(d, line) || !d.is<JsonObject>())
     return req->send(400, "text/plain", "not one JSON object");
   if (!hive_open) return req->send(503, "text/plain", "no BuzzAirHive on USB");
+  if (judge_window_open() && !allowed_in_round(d))
+    return req->send(409, "text/plain", "a round is open: tests and settings wait until it ends");
+  if (d["buzzair"] == "test") testing = d["mode"] != "stop";
   // Every open page asks for status; one request serves them all, since
   // the reply goes to everyone.
   if (d["buzzair"] == "status") {
@@ -490,6 +525,8 @@ void handle_bridge(AsyncWebServerRequest *req) {
     d["battery_pct"] = static_cast<int>(battery_pct + 0.5f);
   }
   uplink_report(d);
+  d["password"] = login.hasCredentials();
+  d["round_open"] = judge_window_open();
   String out;
   serializeJson(d, out);
   req->send(200, "application/json", out);
@@ -516,6 +553,12 @@ void console_begin(const char *fw_version) {
   Wire.begin();
   read_gauge();
 #endif
+  settings.begin("hivebridge", false);
+  login.setUsername("buzz");
+  login.setRealm("Hive Bridge");
+  login.setAuthType(AsyncAuthType::AUTH_DIGEST);
+  use_password(settings.getString("conpw", ""));
+  web.addMiddleware(&login);  // every page and call, the live stream too
   events.authorizeConnect(admit);
   events.onConnect(greet);
   events.onDisconnect(gone);
