@@ -2,6 +2,7 @@
 // WebServer can't share a file (both define HTTP_GET).
 #include "console.h"
 #include "hive_port.h"
+#include "judge.h"
 #include "uplink.h"
 
 #include <Arduino.h>
@@ -30,6 +31,8 @@ constexpr uint32_t REPLAY = 5;      // short lines a new page is given
 constexpr size_t BATCH = 5600;      // lines packed into one message
 constexpr size_t IN_FLIGHT = 4;     // under the library's 8-message queue
 constexpr uint32_t REMIND_MS = 20000;
+constexpr uint32_t ORPHAN_MS = 30000;   // no server this long: close the window
+constexpr int HIVE_LABELS = 20;
 constexpr uint32_t GAUGE_EVERY_MS = 5000;
 constexpr uint32_t HEAP_FLOOR = 24000;      // below this, drop the viewers
 constexpr uint32_t STATUS_SHARE_MS = 2000;  // viewers share one request
@@ -239,11 +242,97 @@ void hive_write(const char *line) {
   xSemaphoreGive(hive_lock);
 }
 
-// A message from the game server, on its way to the Hive.
-void from_server(const char *line) {
-  if (line[0] != '{' || strchr(line, '\n') || !hive_open) return;
+void to_hive(const char *line) {
+  if (!hive_open) return;
   hive_write(line);
   add("out", line);
+}
+
+// A judge event goes to the game server as it is, and to the Hive in the
+// shape Brian's hardwareInput.ts gives the Pico: no list of who may buzz,
+// only who to show as locked out.
+void on_judge(JsonDocument &event) {
+  JsonDocument up;
+  up["judge"] = event;
+  String out;
+  serializeJson(up, out);
+  uplink_send(out.c_str());
+
+  // The Hive acts on these three; the rest would only crowd the link and
+  // the console, a few lines for every press.
+  if (event["type"] != "WINDOW_STATE" && event["type"] != "BUZZ_ACCEPTED" &&
+      event["type"] != "RESET")
+    return;
+  JsonObject p = event["payload"];
+  if (event["type"] == "WINDOW_STATE" && p["eligibleControllers"].is<JsonArray>()) {
+    JsonDocument eligible;
+    eligible.set(p["eligibleControllers"]);
+    p.remove("eligibleControllers");
+    JsonArray failed = p["failedControllers"].to<JsonArray>();
+    if (p["earlyBuzzPenalty"].as<bool>())
+      for (int i = 1; i <= HIVE_LABELS; i++) {
+        String id(i);
+        bool may = false;
+        for (JsonVariant v : eligible.as<JsonArray>()) may |= v.as<String>() == id;
+        if (!may) failed.add(id);
+      }
+  }
+  out = "";
+  serializeJson(event, out);
+  to_hive(out.c_str());
+}
+
+// The server learns the window state afresh each time the link comes up.
+void on_link_up() {
+  JsonDocument d;
+  d["judge"]["type"] = "WINDOW_STATE";
+  judge_state(d["judge"]["payload"].to<JsonObject>());
+  String out;
+  serializeJson(d, out);
+  uplink_send(out.c_str());
+}
+
+// {"cmd":..., "id":n, "body":{...}} from the relay: what the Pi took over
+// HTTP. Answered with the window state.
+void server_command(JsonDocument &d) {
+  const char *cmd = d["cmd"] | "";
+  const char *led = !strcmp(cmd, "led-effect")  ? "LED_EFFECT"
+                    : !strcmp(cmd, "led-test")  ? "LED_TEST"
+                    : !strcmp(cmd, "led-pixel") ? "LED_PIXEL"
+                                                : nullptr;
+  if (led) {
+    JsonDocument out;
+    out["event"] = led;
+    for (JsonPair kv : d["body"].as<JsonObject>()) out[kv.key()] = kv.value();
+    String line;
+    serializeJson(out, line);
+    to_hive(line.c_str());
+  } else if (!judge_command(cmd, d["body"])) {
+    return;
+  }
+  JsonDocument reply;
+  reply["reply"] = d["id"];
+  judge_state(reply["state"].to<JsonObject>());
+  String line;
+  serializeJson(reply, line);
+  uplink_send(line.c_str());
+}
+
+// The server can send only the judge's commands, never a line for the
+// Hive: the console's settings and tests stay local.
+void from_server(const char *line) {
+  JsonDocument d;
+  if (!deserializeJson(d, line) && d["cmd"].is<const char *>()) server_command(d);
+}
+
+// A button press, for the judge. With no server and no window open the
+// bridge stays out of the way and the Hive behaves as it does alone.
+void judge_line(const char *line) {
+  if (!strstr(line, "\"controllerId\"") || !(uplink_up() || judge_window_open())) return;
+  JsonDocument d;
+  if (deserializeJson(d, line) || d.size() != 1) return;
+  const char *id = d["controllerId"] | "";
+  if (*id) judge_buzz(id);
 }
 
 // Uplink settings, typed on the USB port:
@@ -280,8 +369,11 @@ void on_hive_line(const char *line) {
     }
     return;
   }
-  uplink_send(line);
+  // The server hears what it heard from the Pi: the judge's events, and
+  // that the countdown ran out. Everything else stays here.
+  if (strstr(line, "\"CLOCK_EXPIRED\"")) uplink_send("{\"event\":\"CLOCK_EXPIRED\"}");
   add("in", line);
+  judge_line(line);
 }
 
 bool is_retired(const String &id) {
@@ -440,7 +532,8 @@ void console_begin(const char *fw_version) {
   web.on("/bridge", HTTP_GET, handle_bridge);
   web.begin();
   hive_port_begin();
-  uplink_begin(from_server);
+  judge_begin(on_judge);
+  uplink_begin(from_server, on_link_up);
 }
 
 void console_loop() {
@@ -452,6 +545,13 @@ void console_loop() {
     announce();
   }
   xSemaphoreGiveRecursive(lock);
+  // A window nobody can reach any more is closed, so the Hive's lights
+  // don't stay armed.
+  static uint32_t last_up = 0;
+  if (uplink_up() || !judge_window_open())
+    last_up = millis();
+  else if (millis() - last_up > ORPHAN_MS)
+    judge_command("reset", JsonVariantConst());
   Stream &hive = hive_port();
   while (hive.available()) {
     char c = hive.read();

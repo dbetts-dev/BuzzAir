@@ -6,7 +6,9 @@
 #include <ArduinoJson.h>
 
 // `to_hive` is called, from the uplink task, with each server message.
-void uplink_begin(void (*to_hive)(const char *line));
+// `on_up` is called, from the same task, each time the link comes up.
+void uplink_begin(void (*to_hive)(const char *line), void (*on_up)());
+bool uplink_up();
 // Queues a Hive line for the server. Dropped (and counted) if the link is
 // down or full: a late press is worse than a missing one.
 void uplink_send(const char *line);

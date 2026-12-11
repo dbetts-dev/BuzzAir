@@ -3,7 +3,6 @@
 to bench it without the real VPS. Standard library only.
 
   py tools/mock_vps.py                     prints what the bridge sends
-  py tools/mock_vps.py --test              runs test presses and times replies
   py tools/mock_vps.py --tls cert.pem key.pem
 
 Then, on the bridge's USB serial (with the relay stopped):
@@ -17,7 +16,6 @@ import json
 import queue
 import socket
 import ssl
-import statistics
 import struct
 import threading
 import time
@@ -91,42 +89,11 @@ class Bridge:
                 obj = json.loads(text)
             except (queue.Empty, ValueError):
                 continue
-            got.append((at, obj))
-            if test(obj):
+            objs = obj if isinstance(obj, list) else [obj]  # a burst is an array
+            got.extend((at, o) for o in objs)
+            if any(test(o) for o in objs):
                 break
         return got
-
-
-def judge(type_, payload):
-    return {"type": type_, "timestamp": int(time.time() * 1000), "payload": payload}
-
-
-def run_test(b, count):
-    rtt = []
-    for _ in range(20):
-        t = time.perf_counter()
-        b.say({"buzzair": "labels"})
-        got = b.wait(lambda o: o.get("buzzair") == "labels", 3)
-        if got and got[-1][1].get("buzzair") == "labels":
-            rtt.append((got[-1][0] - t) * 1000)
-        time.sleep(0.2)
-    if rtt:
-        print("round trip server->Hive->server: %d/20, median %.0f ms, worst %.0f ms"
-              % (len(rtt), statistics.median(rtt), max(rtt)))
-    b.say(judge("RESET", {}))
-    time.sleep(1)
-    b.say({"buzzair": "test", "mode": "soak", "count": count, "interval_ms": 60, "e2e": True})
-    got = b.wait(lambda o: o.get("buzzair") == "test_result", count * 0.1 + 30)
-    got += b.wait(lambda o: False, 3)
-    res = next((o for _, o in got if o.get("buzzair") == "test_result"), None)
-    lines = sum("controllerId" in o for _, o in got)
-    b.say(judge("RESET", {}))
-    if res:
-        sent = sum(c["sent"] for c in res["controllers"])
-        print("test presses: %d controllers, %d pressed, %d reached the server" % (len(res["controllers"]), sent, lines))
-    else:
-        # test_result is over the uplink's 2 KB line limit with many controllers
-        print("test presses: %d controllerId lines reached the server (result line not forwarded)" % lines)
 
 
 def main():
@@ -134,8 +101,6 @@ def main():
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--token", default="")
     ap.add_argument("--tls", nargs=2, metavar=("CERT", "KEY"))
-    ap.add_argument("--test", action="store_true")
-    ap.add_argument("--count", type=int, default=100)
     a = ap.parse_args()
     ctx = None
     if a.tls:
@@ -158,10 +123,6 @@ def main():
             continue
         print("bridge connected from", peer[0], flush=True)
         threading.Thread(target=b.read, daemon=True).start()
-        if a.test:
-            time.sleep(1)
-            run_test(b, a.count)
-            return
         while b.open:
             for _, o in b.wait(lambda o: False, 1):
                 print(json.dumps(o)[:160], flush=True)

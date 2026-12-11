@@ -17,8 +17,8 @@ extern const uint8_t ca_end[] asm("_binary_x509_crt_bundle_end");
 namespace {
 
 constexpr size_t MAX_UP = 2048;     // longer lines (status) stay local
-constexpr size_t QUEUE = 8192;      // about 100 presses
-constexpr size_t PER_TURN = 20;     // lines sent before listening again
+constexpr size_t QUEUE = 8192;      // about 40 presses
+constexpr size_t PACK = 6144;       // waiting messages go as one JSON array
 constexpr uint32_t RETRY_MS = 2000;
 
 struct Config {
@@ -32,10 +32,12 @@ Config config;
 volatile bool changed = false;
 volatile bool up = false;
 SemaphoreHandle_t config_lock;
+SemaphoreHandle_t send_lock;  // a message buffer takes one writer at a time
+void (*came_up)() = nullptr;
 MessageBufferHandle_t queue;
 void (*deliver)(const char *) = nullptr;
 uint32_t sent = 0, received = 0, dropped = 0, connects = 0;
-char *line;  // line taken from the queue
+char *pack;  // the message being built
 
 struct Target {
   bool tls;
@@ -66,11 +68,12 @@ bool parse(const String &url, Target &t) {
 void on_event(WStype_t type, uint8_t *data, size_t) {
   switch (type) {
     case WStype_CONNECTED:
-      while (xMessageBufferReceive(queue, line, MAX_UP, 0)) {
+      while (xMessageBufferReceive(queue, pack, MAX_UP, 0)) {
       }  // nothing old goes out
       connects++;
       up = true;
       Serial.println("[hive_bridge] uplink connected");
+      came_up();
       break;
     case WStype_DISCONNECTED:
       if (up) Serial.println("[hive_bridge] uplink lost");
@@ -103,6 +106,31 @@ void start(const Config &c) {
   ws.enableHeartbeat(5000, 3000, 2);
 }
 
+// Waits briefly for a message, so a press leaves at once, then takes
+// whatever else has piled up: a burst costs a few packets, not hundreds.
+void send_waiting() {
+  size_t used = 1, count = 0;
+  TickType_t wait = pdMS_TO_TICKS(5);
+  while (used + MAX_UP < PACK) {
+    size_t n = xMessageBufferReceive(queue, pack + used, MAX_UP, wait);
+    if (!n) break;
+    used += n;
+    pack[used++] = ',';
+    count++;
+    wait = 0;
+  }
+  if (!count) return;
+  bool ok;
+  if (count == 1) {
+    ok = ws.sendTXT(pack + 1, used - 2);
+  } else {
+    pack[0] = '[';
+    pack[used - 1] = ']';
+    ok = ws.sendTXT(pack, used);
+  }
+  (ok ? sent : dropped) += count;
+}
+
 void task(void *) {
   Config c;
   bool running = false;
@@ -122,26 +150,18 @@ void task(void *) {
       continue;
     }
     ws.loop();
-    // Wait here for a line, briefly, so a press leaves at once.
-    TickType_t wait = pdMS_TO_TICKS(5);
-    for (size_t i = 0; up && i < PER_TURN; i++) {
-      size_t len = xMessageBufferReceive(queue, line, MAX_UP, wait);
-      if (!len) break;
-      if (ws.sendTXT(line, len))
-        sent++;
-      else
-        dropped++;
-      wait = 0;
-    }
+    if (up) send_waiting();
     if (!up) vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
 
 }  // namespace
 
-void uplink_begin(void (*to_hive)(const char *line)) {
+void uplink_begin(void (*to_hive)(const char *line), void (*on_up)()) {
   deliver = to_hive;
-  line = static_cast<char *>(malloc(MAX_UP));
+  came_up = on_up;
+  send_lock = xSemaphoreCreateMutex();
+  pack = static_cast<char *>(malloc(PACK));
   queue = xMessageBufferCreate(QUEUE);
   config_lock = xSemaphoreCreateMutex();
   store.begin("uplink", false);
@@ -149,15 +169,20 @@ void uplink_begin(void (*to_hive)(const char *line)) {
   config.token = store.getString("token", "");
   config.verify = store.getBool("verify", true);
   changed = true;
-  xTaskCreate(task, "uplink", 8192, nullptr, 2, nullptr);
+  // Core 0, with the radio: the Hive's lines are read on the other one.
+  xTaskCreatePinnedToCore(task, "uplink", 8192, nullptr, 1, nullptr, 0);
 }
 
 void uplink_send(const char *text) {
   if (!up) return;
   size_t n = strlen(text);
   if (n >= MAX_UP) return;
+  xSemaphoreTake(send_lock, portMAX_DELAY);
   if (xMessageBufferSend(queue, text, n, 0) != n) dropped++;
+  xSemaphoreGive(send_lock);
 }
+
+bool uplink_up() { return up; }
 
 bool uplink_set(const char *url, const char *token, bool verify) {
   Target t;

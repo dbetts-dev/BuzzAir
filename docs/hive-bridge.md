@@ -32,7 +32,7 @@ Bridge interchangeably.
 | --- | --- | --- |
 | 1 | Join Wi-Fi; fall back to its own AP + a captive-portal page to collect credentials if it can't | **This is what's here now** |
 | 2 | Host BuzzAirHive or the Pico over USB (needs real USB-host hardware — why this board is an S3, not a C3; a plain C3's USB is device-only) | Written (`hive_bridge_usbhost`), compiles, **never run on hardware** |
-| 3 | Uplink the judge traffic to the VPS over Wi-Fi, in place of the Pi's Tailscale link | Board side done, bench-tested against `tools/mock_vps.py`; needs Brian's server (below) |
+| 3 | Judge presses and carry the results to the VPS over Wi-Fi, in place of the Pi | Judge and relay written and bench-tested; needs Brian to run the relay (below) |
 
 Phase 1 does not touch BuzzAirHive, the Pico, or the VPS at all — it
 only gets this one board onto a network and keeps it there.
@@ -97,7 +97,7 @@ in for the cable:
 
     py tools/hive_relay.py COM18 COM28    # Hive, bridge
 
-Differences from the laptop console: no game bridge or lockout, 20 lines
+Differences from the laptop console: 20 lines
 of backlog, edited tags are kept on the bridge. It has no password:
 anyone on its network can send commands.
 
@@ -151,37 +151,80 @@ in the end-to-end run below.
 - Not covered: physical button presses, #23-#26 (offline), USB hosting,
   a multi-hour run.
 
-## VPS uplink (0.6.0)
+## Judge on the bridge, relay on the VPS (0.7.0)
 
-The bridge dials out, so the venue needs no open ports and no Tailscale.
+The bridge takes the Pi's whole job: it judges, and Brian's server needs
+**no code change**. The Pi was reached by the VPS; the bridge can't be
+(no Tailscale on an ESP32), so it dials out to a small relay that stands
+where the Pi stood.
 
-- Set it on the bridge's USB serial (stop the relay first):
-  `uplink wss://host[:port]/path <token>`, or `uplink off`. Kept across
-  reboots. `noverify` at the end skips the certificate check (bench only).
-- The token goes as `Authorization: Bearer <token>`.
-- One WebSocket text message per line, both ways. Up: every Hive line
-  under 2 KB (presses, events; not status replies). Down: one JSON
-  object, written to the Hive as it is.
-- Nothing is queued while the link is down: a late press is worse than a
-  lost one. Lost lines are counted on the Bridge card.
-- Reconnects every 2 s; pings every 5 s; gives up after 12 s of silence.
+    host, screen -> game server --HTTP/WS--> relay <--WebSocket-- bridge <-USB-> Hive
+                    (JUDGE_URL = relay)      (VPS)                (judge)
 
-**What the server needs.** Today the Pi runs the judge and the VPS
-connects in to it (`JUDGE_URL`). With the bridge, the judge runs on the
-VPS: a `/ws/hive` endpoint that checks the token, feeds each message to
-the same line handler as `hardwareInput.ts`, and sends judge events back.
-Not written yet; to agree with Brian, early-buzz penalties included (the
-VPS sees a press later than the Pi did).
+- `src/hive_bridge/judge.cpp` ports `judgeController.ts`. A change to
+  Brian's judge has to be made here too; `parity_board.py` shows whether
+  they still agree.
+- The Hive gets what Brian's `hardwareInput.ts` sent the Pico, limited to
+  what it acts on: `WINDOW_STATE` (with `failedControllers`),
+  `BUZZ_ACCEPTED`, `RESET`, and the light effects. `teamColor` is not
+  sent (the Pi could not fill it in either).
+- The server can send only the judge's commands. It cannot send the Hive
+  settings or test commands.
 
-The WebSocket client is Links2004's WebSockets library. Given no
-certificate bundle it accepts any certificate, so `uplink.cpp` passes
-the core's built-in one.
+### Setting it up (needs Brian)
 
-Bench (Dec 10, board 10, `wss`, real Hive and 10 controllers, console
-page open): 4 000 of 4 000 test presses reached the server and the page;
-server to Hive and back 19 ms median, 41 ms worst; free memory 85 KB
-connected, 41 KB lowest. An untrusted certificate was refused; a genuine
-one has not been tried.
+1. On the VPS, in `tools/judge_relay`: `npm install`, then
+   `HIVE_TOKEN=<secret> node relay.mjs` (a service, for real use).
+2. Point the game server at it: `JUDGE_URL=http://127.0.0.1:3002`.
+   Leave `BIND_ADDR` unset, or set `PI_HOST` to the same address.
+   Switching back to the Pi is that one setting.
+3. Publish only the bridge side (port 3003) with TLS, for example
+   `tailscale funnel --bg --https=8443 http://127.0.0.1:3003`. **Not on
+   443:** other dashboards share it and would become public. Not tried.
+4. On the bridge's USB serial (relay stopped):
+   `uplink wss://<vps name>:8443/ws/hive <token>`. `uplink off` clears it.
+
+### When things fail
+
+| Failure | What happens |
+| --- | --- |
+| VPS or relay unreachable | Console and Hive work as usual; the bridge retries every 2 s |
+| Lost during a round | The open window still picks a winner and lights it; after 30 s it closes and the Hive's lights reset. Results from the gap are not replayed |
+| Bridge unreachable | The game gets 503 and its buzzer link drops, as with the Pi off |
+| Router not up when the bridge boots | Setup network appears; after 2 minutes with nobody on it, the bridge restarts and tries again |
+
+The console does **not** work without the venue Wi-Fi.
+
+### Messages
+
+JSON over one WebSocket, `Authorization: Bearer <token>`. Down:
+`{"cmd":"open-window","id":7,"body":{...}}`. Up: `{"judge":{type,payload}}`,
+`{"reply":7,"state":{windowId,windowState}}`, `{"event":"CLOCK_EXPIRED"}`;
+a burst comes as one array. Nothing old is sent after a reconnect.
+Certificates are checked against the core's built-in bundle (Links2004
+WebSockets accepts anything if not given one).
+
+### Bench results (Dec 11, board 10, 0.7.0, real Hive, 10 controllers)
+
+- Same judge: 600 and 400 random commands against Brian's own code, 989
+  and 661 events, all identical. Command round trip 14 ms median on the
+  home network.
+- Stress, 1 000 presses at 166 a second with a server connected: all
+  judged and on the page in 3 of 4 runs, 999 on the page in the fourth.
+- Relay, with a real game server and a pretend bridge
+  (`relay_test.mjs`): all 12 checks.
+- Server refused, killed during a round, or not reading: console answered
+  and showed presses.
+- Two runs lost page lines (576 and 896 of 1 000), one with an
+  unresolvable server name and one with no server set. Twelve repeats of
+  those cases lost one line in total. Cause not found.
+- **Not tried:** the relay and the board together (this laptop's firewall
+  blocks Node), the real VPS, TLS with a genuine certificate, a Wi-Fi
+  drop, the router-late restart, a long run.
+
+Brian's judge has a quirk, copied here: if every listed player presses
+early, the list empties, which means "everyone", so arming then accepts
+anyone.
 
 ## USB host build (untested)
 
@@ -217,7 +260,7 @@ loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
 ## Not yet
 
 - No USB host code — it doesn't talk to BuzzAirHive or the Pico yet.
-- No VPS uplink.
+- Not connected to the real VPS.
 - No password on the setup AP itself. Fine on the bench; revisit before
   this is something left running at a venue unattended.
 - Exact Feather S3 PID (5323 vs. 5477) not physically confirmed against

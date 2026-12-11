@@ -24,3 +24,6 @@ Thumbs.db
 # No firmware uses secrets.h since the Dec 4, 2026 cleanup; keep it
 # ignored in case an old local copy is still around.
 lib/common/secrets.h
+
+# Node packages
+node_modules/

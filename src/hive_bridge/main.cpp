@@ -43,9 +43,10 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.6.2";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.7.0";
 constexpr char HOST_NAME[] = "hivebridge";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
+constexpr uint32_t REJOIN_AFTER_MS = 120000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
 // rule as BUTTON_PIN in lib/common/config.h for the other boards.
@@ -298,6 +299,11 @@ void loop() {
   if (ap_mode) {
     dns.processNextRequest();
     server.handleClient();
+    // The router may simply have come up after us: try the saved network
+    // again, unless someone is using the setup page.
+    if (millis() > REJOIN_AFTER_MS && !WiFi.softAPgetStationNum() &&
+        prefs.getString("ssid", "").length())
+      ESP.restart();
   } else {
     console_loop();
   }
