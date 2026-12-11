@@ -27,8 +27,10 @@ plan; same board family, same price. 10 boards covers the pilot; a
   `D4:05:92…` (2). The `90:DA` boards lost broadcast HELLOs on a
   crowded USB hub (fixed in fw 0.7.1 by sending them unicast; cause
   unknown).
+- Battery runtime on #30: 5.25 h (Dec 10,
+  `docs/test-reports/2026-12-10-battery.md`).
 - Not yet checked: the back silkscreen (`HW-747` or not), the `BAT`
-  pad, the charger, battery runtime.
+  pad, the charger current.
 
 Listing photos: `photos/listing-dweii-10pack.png`,
 `photos/listing-dweii-front-back.png`.
@@ -65,9 +67,38 @@ Listing photos: `photos/listing-dweii-10pack.png`,
 | LED | WS2812 RGB, GPIO48, GRB pixel order (checked Dec 5, 2026 on a DWEII board) |
 | Customer button | GPIO4 + GND |
 | Battery | B+/B- pads, TP4054 LiPo charger on board |
-| Battery sense | **unknown** — no reliable schematic; measure the BAT node, do not guess a pin |
+| Battery sense | GPIO3, 5 V rail through a divider (below) |
 | Antenna | ceramic chip antenna |
 | Current (plan estimate) | RX ~88–91 mA; ~6.6 h always-armed on 700 mAh |
+
+## Pins and power path
+
+From the published schematic (another seller's, see below), so
+**unverified** on ours.
+
+| Where | Pins |
+| --- | --- |
+| Edge, one side | GPIO7 down to GPIO1, RX (44), TX (43) |
+| Edge, other side | GPIO8–13, `3V3`, `GND`, `5V` |
+| Back pads | `B+`, `B-`, GPIO14–18, 21, 33–42, 45–48 |
+
+BuzzAir uses GPIO0 (BOOT), 3 (rail sense), 4 (customer button) and 48
+(LED).
+
+| Part | Wiring |
+| --- | --- |
+| Regulator | ME6217C33 3.3 V, fed from the `5V` rail |
+| Cell to rail | BAT60B Schottky diode, `B+` to `5V` |
+| Charger | TP4054 from the `5V` rail to `B+`; program resistor 10 k (100 mA) |
+| Antenna | chip antenna, labeled `ANT-C3` on the schematic too |
+
+**Do not bridge `BOOST` without checking.** On this schematic it puts
+1.5 k in parallel with the 10 k, which by the TP4054's formula is about
+**770 mA**, not the 300 mA that `docs/decisions.md` and
+`docs/operations.md` assume. That is over 1C for a 700 mAh cell.
+
+On #30 the loss from `B+` to `5V` measured about 0.8 V (Dec 10), much
+more than a Schottky diode should drop; cause unknown, one board only.
 
 ## Power: indicators and battery monitoring
 
@@ -92,8 +123,10 @@ that rail through a Schottky diode:
 | 4500 mV or more | On USB | `null` |
 | Below that | On the cell | rail + 250 mV (diode drop) |
 
-Checked Dec 9: board #31 on USB reads a 5032 mV rail. The reading on
-a cell, and the 250 mV drop, are **not yet checked against a meter**.
+Checked Dec 9: board #31 on USB reads a 5032 mV rail. Checked Dec 10
+on a cell: #30's `battery_mv` is about 0.7 V below the meter, so the
+250 mV figure is too small for that board. A second board is not yet
+checked.
 Plugged into a computer, the firmware prints `[power] rail=… mV` every
 5 s. Don't use GPIO3 for anything else.
 
@@ -110,11 +143,14 @@ Linked, not committed:
 - ESP32-S3 Hardware Design Guidelines:
   https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/
 
+- Nologo's product page and schematic (the source for the above):
+  https://www.nologo.tech/product/esp32/esp32s3/esp32s3supermini/esp32S3SuperMini.html
+- TP4054 charger datasheet (distributor copy):
+  https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/6128/TP4054-5272.pdf
+
 ## Wanted
 
-- TP4054 charger datasheet.
-- Board schematic (or our own traced one), especially the BAT node,
-  the real diode drop on the battery path.
+- A schematic of our DWEII board (or our own traced one), especially
+  the real path from `B+` to `5V`.
 - Dimension drawing / 3D model for housing fit and light pipe placement.
 - Photos of front, back and silkscreen of one of our boards.
-- Measured battery runtime over a show length.

@@ -30,7 +30,13 @@ Linked, not committed:
 - ESP32-C3 Hardware Design Guidelines:
   https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32c3/
 
+- Product page of the generic design (Nologo), with pinout, dimension
+  and schematic images; **not checked against our boards**, and its
+  schematic image was not reviewed:
+  https://www.nologo.tech/product/esp32/esp32c3/esp32c3supermini/esp32C3SuperMini.html
+
 ## Wanted
 
-- Board schematic and dimension drawing (none from the seller yet).
+- A schematic and dimension drawing for our boards (none from the
+  seller).
 - Photos of front, back and silkscreen of one of our boards.
