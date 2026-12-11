@@ -54,10 +54,12 @@ only gets this one board onto a network and keeps it there.
   XIAO/SuperMini boards used elsewhere in this project.
 - **Link to BuzzAirHive (phase 2):** a single male-male USB-C coupler
   (full-pinout, e.g. a 40 Gbps/240 W-rated one), joining this board's
-  native USB-C port directly to BuzzAirHive's. Once this board is
-  genuinely hosting that port, CC negotiates normally (BuzzAirHive
-  pulls down as a device, Hive Bridge pulls up and sources VBUS), so
-  this is ordinary USB-C behavior, not a backfeed hack.
+  native USB-C port directly to BuzzAirHive's. **The Feather cannot power the
+  Hive from its battery:** it has no 5 V boost, and hosting in software does not
+  switch VBUS on. VBUS on that port is the Feather's `USB` pin, so 5 V fed into
+  `USB` and `GND` powers both boards and charges the Feather's cell. For battery
+  use, give the Hive its own cell on the XIAO's BAT pads. Not yet tried on
+  hardware.
 - **Link to the Pico (phase 2):** the Pico is micro-USB, not USB-C, and
   it's a female port on the Pico board — so this needs an actual cable
   (USB-C host side to micro-USB male), not the same coupler used for
