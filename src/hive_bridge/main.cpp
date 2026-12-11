@@ -40,9 +40,11 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
+#include "console.h"
+
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.1.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.2.0";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
@@ -162,18 +164,6 @@ String html_form(const String &message = "") {
   return s;
 }
 
-// What http://<its address> shows once joined. Read-only: anyone on
-// the network can open it.
-void handle_status() {
-  server.send(200, "text/html",
-              page_head() + "<h2>Hive Bridge</h2><p>Firmware " +
-                  HIVE_BRIDGE_FW_VERSION + "<br>Network " +
-                  html_escape(WiFi.SSID()) + "<br>Address " +
-                  WiFi.localIP().toString() + "<br>Signal " + WiFi.RSSI() +
-                  " dBm<br>Up " + String(millis() / 1000) +
-                  " s</p></body></html>");
-}
-
 // Captive-portal catch-all: every unmatched path (including the OS's
 // own connectivity-check URLs, e.g. /generate_204, /hotspot-detect.html)
 // gets the same setup page, so phones pop it up on their own.
@@ -259,6 +249,7 @@ bool try_join_saved() {
 }  // namespace
 
 void setup() {
+  Serial.setRxBufferSize(16384);  // a status reply is a few KB
   Serial.begin(115200);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
@@ -296,8 +287,7 @@ void setup() {
   if (!forget && try_join_saved()) {
     ap_mode = false;
     WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
-    server.on("/", HTTP_GET, handle_status);
-    server.begin();
+    console_begin();
     // Phase 1 ends here: on the venue Wi-Fi, nothing else running yet.
     // Phase 2 adds hosting BuzzAirHive/the Pico over USB; phase 3 adds
     // the VPS uplink.
@@ -312,19 +302,14 @@ void print_status() {
   static uint32_t last = 0;
   if (millis() - last < 5000) return;
   last = millis();
-  Serial.printf("[hive_bridge] fw %s oled=%s ", HIVE_BRIDGE_FW_VERSION,
-                oled_ok ? "ok" : "MISSING");
-  Serial.print("i2c=");
-  for (uint8_t addr = 8; addr < 120; addr++) {
-    Wire.beginTransmission(addr);
-    if (Wire.endTransmission() == 0) Serial.printf("0x%02X,", addr);
-  }
-  Serial.print(" ");
+  // One printf per line: the console's commands share this port.
   if (ap_mode) {
-    Serial.printf("ap %s http://%s clients=%d\n", ap_ssid.c_str(),
+    Serial.printf("[hive_bridge] fw %s oled=%s ap %s http://%s clients=%d\n",
+                  HIVE_BRIDGE_FW_VERSION, oled_ok ? "ok" : "MISSING", ap_ssid.c_str(),
                   WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
   } else {
-    Serial.printf("sta %s ssid=%s ip=%s\n",
+    Serial.printf("[hive_bridge] fw %s oled=%s sta %s ssid=%s ip=%s\n",
+                  HIVE_BRIDGE_FW_VERSION, oled_ok ? "ok" : "MISSING",
                   WiFi.status() == WL_CONNECTED ? "joined" : "LOST",
                   WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
   }
@@ -332,6 +317,10 @@ void print_status() {
 
 void loop() {
   print_status();
-  if (ap_mode) dns.processNextRequest();
-  server.handleClient();
+  if (ap_mode) {
+    dns.processNextRequest();
+    server.handleClient();
+  } else {
+    console_loop();
+  }
 }

@@ -81,8 +81,22 @@ only gets this one board onto a network and keeps it there.
 6. The OLED always shows current state: booting, which AP is up and
    its address, or which network it joined and its IP.
 
-Once joined, `http://<address on the OLED>` shows a read-only status
-page (firmware, network, signal, uptime).
+## The console on the bridge (0.2.0)
+
+Once joined, `http://<address on the OLED>` serves the BuzzAir Console:
+the same page as `tools/buzzair_console.py` (embedded at build time,
+with the housing tags), with the same `/events`, `/send` and `/tags`.
+The bridge's USB serial port is treated as the Hive's link.
+`http://<address>/bridge` shows the bridge's own status.
+
+Until the bridge can host the Hive over USB (phase 2), a laptop stands
+in for the cable:
+
+    py tools/hive_relay.py COM18 COM28    # Hive, bridge
+
+Differences from the laptop console: no game bridge or lockout, 20 lines
+of backlog, edited tags are kept on the bridge. It has no password:
+anyone on its network can send commands.
 
 **To re-provision** (new venue, wrong network saved): power on, and
 press BOOT while the screen says "press BOOT now to forget" (3 seconds).
