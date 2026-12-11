@@ -27,7 +27,13 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "0.13.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "0.14.0";
+
+// UART between BuzzAirHive and a Hive Bridge, both XIAO ESP32-C3: D7
+// (GPIO20) receives, D6 (GPIO21) sends, crossed between the boards.
+inline constexpr uint8_t HIVE_UART_RX_PIN = 20;
+inline constexpr uint8_t HIVE_UART_TX_PIN = 21;
+inline constexpr uint32_t HIVE_UART_BAUD = 921600;
 
 // --- Heartbeat -----------------------------------------------------------
 // Controllers send HELLO every HELLO_INTERVAL_MS. BuzzAirHive assigns

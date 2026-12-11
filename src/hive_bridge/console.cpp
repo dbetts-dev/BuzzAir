@@ -605,7 +605,7 @@ void console_begin(const char *fw_version) {
   tag_store.begin("console", false);
   configTime(0, 0, "pool.ntp.org");  // line times shown on the page
 
-#ifndef HIVE_BRIDGE_TFT
+#if !defined(HIVE_BRIDGE_TFT) && !defined(HIVE_BRIDGE_UART)  // no gauge on the C3
   pinMode(PIN_I2C_POWER, OUTPUT);  // the I2C pull-ups
   digitalWrite(PIN_I2C_POWER, HIGH);
   Wire.begin();
@@ -668,13 +668,27 @@ void console_loop() {
       oversize++;
     else if (rx[0] == '{')
       on_hive_line(rx);
-#ifndef HIVE_BRIDGE_USB_HOST  // there, these lines would be the Hive's
+#if !defined(HIVE_BRIDGE_USB_HOST) && !defined(HIVE_BRIDGE_UART)  // else these are the Hive's
     else if (rx_len)
       on_command(rx);
 #endif
     rx_len = 0;
     rx_overflow = false;
   }
+#ifdef HIVE_BRIDGE_UART
+  // The Hive has the UART, so settings are typed on this board's USB.
+  static String typed;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n') {
+      typed.trim();
+      if (typed.length()) on_command(typed.c_str());
+      typed = "";
+    } else if (typed.length() < 256) {
+      typed += c;
+    }
+  }
+#endif
   static uint32_t last_gauge = 0;
   if (millis() - last_gauge > GAUGE_EVERY_MS) {
     last_gauge = millis();

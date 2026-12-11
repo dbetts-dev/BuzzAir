@@ -249,6 +249,32 @@ anyone.
   do not log in. Sign-in, wrong password included, was checked by hand on
   an iPhone (Dec 11).
 
+## Two XIAO C3s: Hive #13 and Bridge #15 (0.8.0, Dec 11)
+
+`pio run -e hive_bridge_c3` for the Bridge; the Hive needs 0.14.0 or
+later, which also sends and takes its lines on the UART. The C3 cannot
+host USB, so the two boards are wired together and the Bridge keeps its
+own USB port for logs and settings (`password`, `uplink`). The Hive's
+USB stays free for the Pi, and the console works either way.
+
+![Wiring between Hive #13 and Bridge #15](images/hive-bridge-wiring.png)
+
+- **Signals:** D6 (GPIO21, TX) to the other board's D7 (GPIO20, RX), both
+  ways, plus ground. 921600 baud. The Hive sends a hello with its MAC
+  every 4 s, as the laptop relay did.
+- **Power:** the 5V pins joined through two Schottky diodes facing
+  opposite ways, so a board on USB powers the other. A battery on one
+  does not, since the 5V pin has no boost. The drawing's "LED strip"
+  label is out of date: this build drives no strip.
+- **With both on USB at once**, a few tenths of a volt between the two
+  supplies can push a little current into the lower one, even a Pi's
+  port. Prefer one cable at a time.
+- **With a Pi,** the Pi judges and the Bridge's server link stays off.
+  Without one, the Bridge judges as before.
+- **Untested on the bench:** the UART link itself, the C3 Bridge's
+  speed and memory, and press timing with the UART added (rerun the
+  integrity suite).
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:

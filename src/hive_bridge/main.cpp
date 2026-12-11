@@ -43,14 +43,19 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.7.2";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.8.0";
 constexpr char HOST_NAME[] = "hivebridge";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
-// BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
-// rule as BUTTON_PIN in lib/common/config.h for the other boards.
+// BOOT button (GPIO9 on the C3, GPIO0 on the Feathers) — a strapping
+// pin; only ever read after boot, same rule as BUTTON_PIN in
+// lib/common/config.h for the other boards.
+#ifdef CONFIG_IDF_TARGET_ESP32C3
+constexpr uint8_t BOOT_BUTTON_PIN = 9;
+#else
 constexpr uint8_t BOOT_BUTTON_PIN = 0;
+#endif
 
 Preferences prefs;
 WebServer server(80);
@@ -237,10 +242,12 @@ void setup() {
   Serial.begin(115200);
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
+#ifdef PIN_NEOPIXEL
   // Color comes from the board's own NeoPixel: bee yellow, dim.
   pinMode(NEOPIXEL_POWER, OUTPUT);
   digitalWrite(NEOPIXEL_POWER, HIGH);
   neopixelWrite(PIN_NEOPIXEL, 40, 24, 0);
+#endif
 
   oled_ok = screen_begin();
 #ifdef HIVE_BRIDGE_NO_SCREEN

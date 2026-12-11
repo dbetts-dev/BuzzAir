@@ -1,7 +1,17 @@
 // UNTESTED on hardware (USB-host build): see docs/hive-bridge.md.
 #include "hive_port.h"
 
-#ifndef HIVE_BRIDGE_USB_HOST
+#if defined(HIVE_BRIDGE_UART)
+
+#include "config.h"
+
+Stream &hive_port() { return Serial1; }
+void hive_port_begin() {
+  Serial1.setRxBufferSize(16384);  // a status reply is a few KB
+  Serial1.begin(HIVE_UART_BAUD, SERIAL_8N1, HIVE_UART_RX_PIN, HIVE_UART_TX_PIN);
+}
+
+#elif !defined(HIVE_BRIDGE_USB_HOST)
 
 Stream &hive_port() { return Serial; }
 void hive_port_begin() {}

@@ -85,6 +85,7 @@
 // Bench only (tools/integrity_suite.py) — never on show day.
 
 #include <Arduino.h>
+#include <freertos/stream_buffer.h>
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -130,7 +131,29 @@ static constexpr size_t SERIAL_DIAG_RESERVE = 512;
 static uint32_t serial_short = 0;    // lines cut short (lost to the Pi)
 static uint32_t diag_skipped = 0;    // diagnostic lines not printed
 
+// The same lines also go to a Hive Bridge on the UART, if one is
+// wired. They queue here and a task sends them, so a press never waits
+// on that wire either; a line that does not fit is dropped whole.
+static StreamBufferHandle_t uart_queue;
+static uint32_t uart_dropped = 0;
+
+static void uart_task(void *) {
+  uint8_t buf[256];
+  for (;;) {
+    size_t n = xStreamBufferReceive(uart_queue, buf, sizeof(buf), portMAX_DELAY);
+    if (n) Serial1.write(buf, n);
+  }
+}
+
+static void uart_put(const char *p, size_t n) {
+  if (xStreamBufferSpacesAvailable(uart_queue) < n)
+    uart_dropped++;
+  else
+    xStreamBufferSend(uart_queue, p, n, 0);
+}
+
 static void serial_put(const char *p, size_t n) {
+  uart_put(p, n);
   if (Serial.write(reinterpret_cast<const uint8_t *>(p), n) != n) serial_short++;
 }
 
@@ -141,7 +164,8 @@ static void send_line(JsonDocument &doc, bool diag = false) {
   serializeJson(doc, out);
   out += '\n';
   if (diag && (size_t)Serial.availableForWrite() < out.length() + SERIAL_DIAG_RESERVE) {
-    diag_skipped++;
+    diag_skipped++;  // no room (or nobody) on USB: the Bridge still gets it
+    uart_put(out.c_str(), out.length());
     return;
   }
   serial_put(out.c_str(), out.length());
@@ -1237,6 +1261,7 @@ static void send_status() {
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
   doc["serial_short"] = serial_short;
+  doc["uart_dropped"] = uart_dropped;
   doc["diag_skipped"] = diag_skipped;
   bool ready = true;
   uint8_t n = 0;
@@ -1705,12 +1730,42 @@ static void handle_pi_line(const String &line) {
   }
 }
 
+static void read_lines(Stream &in, String &line) {
+  while (in.available()) {
+    char c = (char)in.read();
+    if (c == '\n') {
+      if (line.length() > 0) handle_pi_line(line);
+      line = "";
+    } else if (c != '\r') {
+      line += c;
+      if (line.length() > 2048) line = "";
+    }
+  }
+}
+
+// Tells a Bridge there is a Hive on the wire, and which one.
+static void bridge_hello_tick() {
+  static uint32_t last = 0;
+  if (millis() - last < 4000) return;
+  last = millis();
+  uint8_t mac[6];
+  char m[18], line[56];
+  WiFi.macAddress(mac);
+  mac_to_str(mac, m, sizeof(m));
+  int n = snprintf(line, sizeof(line), "{\"relay\":{\"hive_mac\":\"%s\"}}\n", m);
+  uart_put(line, (size_t)n);
+}
+
 void setup() {
   Serial.setTxBufferSize(SERIAL_TX_BUF);  // must come before begin()
   Serial.begin(115200);
   // Never block the radio/fairness loop on USB: if the Pi is not
   // reading (or not plugged in), drop output instead of stalling.
   Serial.setTxTimeoutMs(0);
+  Serial1.setRxBufferSize(4096);
+  Serial1.begin(HIVE_UART_BAUD, SERIAL_8N1, HIVE_UART_RX_PIN, HIVE_UART_TX_PIN);
+  uart_queue = xStreamBufferCreate(SERIAL_TX_BUF, 1);
+  xTaskCreate(uart_task, "uart_out", 3072, nullptr, 1, nullptr);
 
   // NVS namespace keeps the old name: renaming it would lose the
   // stored labels, channel and rate on every BuzzAirHive.
@@ -1760,18 +1815,11 @@ void setup() {
 }
 
 void loop() {
-  // Lines from the Pi.
-  static String line;
-  while (Serial.available()) {
-    char c = (char)Serial.read();
-    if (c == '\n') {
-      if (line.length() > 0) handle_pi_line(line);
-      line = "";
-    } else if (c != '\r') {
-      line += c;
-      if (line.length() > 2048) line = "";
-    }
-  }
+  // Lines from the Pi (USB) and from a Hive Bridge (UART).
+  static String usb_line, uart_line;
+  read_lines(Serial, usb_line);
+  read_lines(Serial1, uart_line);
+  bridge_hello_tick();
 
   // Presses and hellos from the radio.
   QueuedPress q;
