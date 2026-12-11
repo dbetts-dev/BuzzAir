@@ -104,6 +104,15 @@ That forgets the saved credentials and forces the AP. Don't hold BOOT
 *while* powering on: that starts the chip's ROM download mode and the
 firmware never runs.
 
+## Color-screen version (board #5)
+
+`env:hive_bridge_tft` is the same firmware for the Adafruit ESP32-S2
+TFT Feather (4 MB flash, 2 MB PSRAM), with the BuzzAir mark in color.
+Bench-run on Dec 10: joined Wi-Fi, served the console with live Hive
+data. Tighter than the S3: about 58 KB of RAM free (the S3 has 146 KB),
+about 300 KB of program space left, one core. Flash it from the ROM
+loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
+
 ## Not yet
 
 - No USB host code — it doesn't talk to BuzzAirHive or the Pico yet.

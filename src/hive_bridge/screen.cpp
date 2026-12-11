@@ -13,7 +13,9 @@ using namespace theme_light;  // the mark is drawn for light grounds
 namespace {
 
 Adafruit_ST7789 tft(TFT_CS, TFT_DC, TFT_RST);
-GFXcanvas16 canvas(240, 135);  // draw off screen, then show it at once
+// Drawn straight to the panel: an off-screen buffer is 65 KB, which the
+// S2 can't spare from its web server.
+Adafruit_ST7789 &canvas = tft;
 
 // design/buzzair-mark.svg at half size, as primitives.
 void draw_mark(int ox, int oy) {
@@ -80,7 +82,6 @@ void screen_lines(const String &l1, const String &l2, const String &l3,
     canvas.setCursor(4, 80 + 19 * i);
     canvas.print(*lines[i]);
   }
-  tft.drawRGBBitmap(0, 0, canvas.getBuffer(), 240, 135);
 }
 
 #else
