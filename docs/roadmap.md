@@ -5,12 +5,19 @@ in direction but not scheduled. What is already done: `history.md`.
 
 ## Hive Bridge — replacing the Pi (new thread, Dec 10, 2026)
 
-A second board (board #10, Adafruit ESP32-S3 Feather) whose job is to
-take over the Pi's role so a Pi is no longer part of the show. Phase 1
-(Wi-Fi provisioning) is built; see `docs/hive-bridge.md` for the phase
-breakdown, what's left, and why this is a separate board rather than
-Wi-Fi on BuzzAirHive itself. Runs alongside the priority list below,
-which is still the path to a pilot on the current Pi-based design.
+A second board (board #10, Adafruit ESP32-S3 Feather) that takes over the
+Pi's role. Built and bench-tested (firmware 0.7.2): Wi-Fi setup, the
+console, the judge and the link to the server. Design, results and why it
+is a separate board: `docs/hive-bridge.md`. Open:
+
+- Brian runs the relay, and agrees how the bridge reaches the VPS (a
+  public address, or a travel router with Tailscale).
+- Host the Hive over USB on real hardware (written, never run), and power
+  it (the Feather cannot from its battery).
+- Real VPS and certificate, a Wi-Fi drop, a long run.
+
+It runs alongside the priority list below, which is still the path to a
+pilot on the current Pi-based design.
 
 ## Next steps, in priority order
 

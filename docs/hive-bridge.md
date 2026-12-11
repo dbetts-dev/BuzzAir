@@ -1,10 +1,11 @@
 # Hive Bridge
 
-The planned replacement for Brian's Pi: a second ESP32 that takes over
-the Pi's job (hold the USB-serial link, carry it onward) so a Pi is no
-longer part of the show. Not installed anywhere yet — **phase 1 only**,
-Wi-Fi provisioning. Board #10, an Adafruit ESP32-S3 Feather w/ STEMMA
-QT, with the 1.3" 128x64 OLED attached over STEMMA QT.
+The replacement for Brian's Pi: a second ESP32 that does the Pi's job, so
+a Pi is no longer part of the show. Not installed at a venue yet. Current
+firmware 0.7.2: Wi-Fi setup, the BuzzAir Console, the buzzer judge and the
+link to the server, bench-tested on board #10 with a laptop standing in for
+the USB cable to the Hive. Hosting the Hive over USB is written but has
+never run. #10 runs `hive_bridge_headless` (no screen).
 
 Firmware: `src/hive_bridge/main.cpp`, PlatformIO env `hive_bridge`.
 
@@ -20,22 +21,21 @@ hence a second, separate board (no shared silicon with BuzzAirHive, so
 none of its fairness-critical timing is at risk), not new Wi-Fi on the
 Hive.
 
-Once later phases land, the plan is for Hive Bridge's one USB port to
-take over the Pi's exact role: host either BuzzAirHive or Brian's
-original wired Pico (both are plain USB-CDC devices, both speak the
-same protocol), so either one can plug into the Pi **or** into Hive
-Bridge interchangeably.
+The plan is for Hive Bridge's one USB port to take over the Pi's role: host
+BuzzAirHive, or Brian's original wired Pico (both are USB serial devices
+speaking the same protocol). Only the Hive has been tried, through the
+laptop.
 
 ## Phases
 
 | Phase | What it does | Status |
 | --- | --- | --- |
-| 1 | Join Wi-Fi; fall back to its own AP + a captive-portal page to collect credentials if it can't | **This is what's here now** |
+| 1 | Join Wi-Fi; fall back to its own AP + a captive-portal page to collect credentials if it can't | Built |
 | 2 | Host BuzzAirHive or the Pico over USB (needs real USB-host hardware — why this board is an S3, not a C3; a plain C3's USB is device-only) | Written (`hive_bridge_usbhost`), compiles, **never run on hardware** |
 | 3 | Judge presses and carry the results to the VPS over Wi-Fi, in place of the Pi | Judge and relay written and bench-tested; needs Brian to run the relay (below) |
 
-Phase 1 does not touch BuzzAirHive, the Pico, or the VPS at all — it
-only gets this one board onto a network and keeps it there.
+The judge does phase 3's work before phase 2: until the bridge can host
+the Hive, `tools/hive_relay.py` carries the lines through a laptop.
 
 ## Hardware notes
 
@@ -85,7 +85,7 @@ only gets this one board onto a network and keeps it there.
 
 ## The console on the bridge (0.2.0)
 
-Once joined, `http://<address on the OLED>` serves the BuzzAir Console:
+Once joined, `http://hivebridge.local` serves the BuzzAir Console:
 the same page as `tools/buzzair_console.py` (embedded at build time,
 with the housing tags), with the same `/events`, `/send` and `/tags`.
 The bridge's USB serial port is treated as the Hive's link.
@@ -127,9 +127,7 @@ The console must stay up, and watchable, for a whole game night:
 The battery figures are from the S3 Feather's MAX17048 gauge. With no
 cell attached they are not meaningful.
 
-Setup commands are not yet blocked during a round: the bridge doesn't
-carry the game yet, so it can't tell. Monitoring must stay live when it
-can.
+Tests and settings are refused during a round (see Console protections).
 
 Findings and results for both boards:
 `test-reports/2026-12-10-hive-bridge.md`.
@@ -248,7 +246,8 @@ anyone.
   Setup mode (the bridge's own open network) has no password.
 - 0.7.1 used the browser's digest box; on an iPhone it ended in a blank
   page (cause not found: a mistyped password is possible). The bench scripts
-  do not log in.
+  do not log in. Sign-in, wrong password included, was checked by hand on
+  an iPhone (Dec 11).
 
 ## USB host build (untested)
 
@@ -283,7 +282,7 @@ loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
 
 ## Not yet
 
-- No USB host code — it doesn't talk to BuzzAirHive or the Pico yet.
+- USB hosting has never run on hardware; the Pico has not been tried.
 - Not connected to the real VPS.
 - No password on the setup AP itself. Fine on the bench; revisit before
   this is something left running at a venue unattended.
