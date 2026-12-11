@@ -120,6 +120,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 </div>
 </div>
 <div class="grid-cards" id="m-cards"></div>
+<div class="grid-cards" id="m-boxes"></div>
 <div class="split">
 <div class="wide">
 <div class="row between"><h2>Controllers</h2><p class="cmd">click one for detail</p></div>
@@ -278,6 +279,7 @@ const S = {
 // ---- talking to BuzzAirHive --------------------------------------------
 async function send(obj) {
   const r = await fetch("/send", {method: "POST", body: JSON.stringify(obj)}).catch(() => null);
+  if (r && r.status === 401) location.reload();  // the bridge wants a sign-in
   if (!r || !r.ok) toast((r && r.status === 409 ? "Waiting: " : "Not sent: ") + (r ? await r.text() : "console server not running"), true);
   return r && r.ok;
 }
@@ -293,14 +295,25 @@ const sel = () => S.sel || (S.status && S.status.controllers[0] && S.status.cont
 const ctrl = (id) => S.status && S.status.controllers.find((c) => c.id === id);
 const tag = (mac) => S.tags[mac] || "";
 
-const es = new EventSource("/events");
-es.onmessage = (e) => handle(JSON.parse(e.data));
+// Hive Bridge serves one page at a time and names it in an "owner" line;
+// the laptop console never does.
+const SESSION = Math.random().toString(36).slice(2, 10);
+const es = new EventSource("/events?id=" + SESSION);
+function takenOver() {
+  if (S.taken) return;
+  S.taken = true;
+  es.close();
+  S.es = false;
+  document.body.insertAdjacentHTML("beforeend", `<div style="position:fixed;inset:0;z-index:99;background:#14100cee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center"><h2>Console opened somewhere else</h2><p class="muted">Only one page is live at a time.</p><button class="btn pri" onclick="location.reload()">Use here</button></div>`);
+}
+es.onmessage = (e) => [].concat(JSON.parse(e.data)).forEach(handle);  // Hive Bridge packs bursts
 es.onopen = () => { S.es = true; render(); setTimeout(() => { if (S.conn) { send({buzzair: "status"}); send({buzzair: "labels"}); } }, 600); };
-es.onerror = () => { S.es = false; render(); };
+es.onerror = () => { S.es = false; if (es.readyState === 2) takenOver(); render(); };
 
 function handle(e) {
   let obj = null;
   try { obj = JSON.parse(e.line); } catch (_) { /* controller log or boot text */ }
+  if (obj && obj.owner) { if (obj.owner !== SESSION) takenOver(); return; }
   e.obj = obj;
   S.log.push(e);
   if (S.log.length > 4000) S.log.splice(0, 1000);
@@ -413,8 +426,33 @@ function drawChips() {
   $("chips").innerHTML = h;
 }
 
+// The two boxes themselves. /bridge only exists when Hive Bridge serves
+// the page; the laptop console shows the Hive alone.
+function drawBoxes() {
+  const st = S.status, b = S.bridgeInfo;
+  const box = (title, name, ok, lines) => `<div class="card"><p class="over">${title}</p><p class="big" style="color:${ok ? "#4cff91" : "#ff7a7a"}">${esc(name)}</p>${lines.map((l) => `<p class="cmd">${esc(l)}</p>`).join("")}</div>`;
+  let h = box("BuzzAirHive", S.conn ? `${tag(S.hiveMac) || "connected"}` : "not connected", S.conn,
+    S.conn && st ? [`fw ${st.fw} · up ${fmtUp(st.uptime_s)}`, `channel ${st.channel} · ${st.press_rate} Mbps`, S.hiveMac || ""] : []);
+  if (b) h += box("Hive Bridge", b.ip, !b.stale,
+    b.stale ? ["not answering"] : [`${b.board} · fw ${b.fw}`, `${b.ssid} · ${b.rssi} dBm`, `up ${fmtUp(b.uptime_s)} · ${Math.round(b.free_heap / 1024)} KB free · low ${Math.round(b.min_free_heap / 1024)} KB`, ...(b.battery_v ? [`battery ${b.battery_v.toFixed(2)} V · ${b.battery_pct} %`] : []), `${b.viewers} viewing · ${b.viewer_drops} dropped · ${b.oversize_lines} long lines`, ...(b.uplink && b.uplink.url ? [`server ${b.uplink.up ? "connected" : "NOT connected"} · ${b.uplink.sent} sent · ${b.uplink.dropped} lost`] : [])]);
+  $("m-boxes").innerHTML = h;
+}
+
+async function askBridge() {
+  if (S.noBridge || S.taken) return;
+  try {
+    const r = await fetch("/bridge", {cache: "no-store"});
+    if (r.status === 404) { S.noBridge = true; return; }
+    S.bridgeInfo = await r.json();
+  } catch (e) {
+    if (S.bridgeInfo) S.bridgeInfo.stale = true;
+  }
+  render();
+}
+
 function drawMonitor() {
   const st = S.status;
+  drawBoxes();
   $("m-sub").textContent = st ? `Status ${Math.round(Date.now() / 1000 - S.statusAt)} s ago · BuzzAirHive up ${fmtUp(st.uptime_s)}` : (S.conn ? "Asking for status…" : "Waiting for BuzzAirHive…");
   if (!st) { $("m-cards").innerHTML = ""; $("m-tiles").innerHTML = ""; }
   else {
@@ -763,7 +801,9 @@ document.addEventListener("click", () => {
 }, {once: true});
 
 fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
+askBridge();
 setInterval(() => {
+  askBridge();
   if ($("auto").checked && S.es && S.conn && !S.test && document.visibilityState === "visible" && ["monitor", "controller", "setup"].includes(S.tab)) send({buzzair: "status"});
   render();
 }, 3000);

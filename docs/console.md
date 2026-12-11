@@ -58,6 +58,9 @@ once so the browser allows sound. Quiet during bench tests.
 
 ## The screens
 
+The Monitor tab has a card for the Hive (number, firmware, uptime,
+channel, MAC), and one for the Hive Bridge when it serves the page.
+
 The header chips show the link (`HIVE #13 · fw …`: the number is the
 Hive board's own, from its tag), the channel and mode,
 and a running test, show or numbering.

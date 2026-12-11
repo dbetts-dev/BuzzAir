@@ -17,6 +17,7 @@ jobs:
           - controller
           - controller_s3
           - buzzair_hive
+          - hive_bridge
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
