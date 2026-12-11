@@ -24,6 +24,7 @@ constexpr size_t SHORT_ENTRY = 1024;
 constexpr size_t STATUS_ENTRY = 14336;
 constexpr size_t MAX_LINE = 12000;  // a 20-controller status is about 8 KB
 constexpr uint32_t REPLAY = 5;      // short lines a new page is given
+constexpr size_t BATCH = 5600;      // lines packed into one message
 constexpr size_t IN_FLIGHT = 4;     // under the library's 8-message queue
 constexpr uint32_t REMIND_MS = 20000;
 constexpr uint32_t GAUGE_EVERY_MS = 5000;
@@ -45,6 +46,7 @@ size_t ring_next = 0;
 char *status_json;  // the newest status reply, as an event
 uint32_t status_id = 0;
 char *scratch;  // where an event is built
+char *batch;    // several events in one message, as a JSON array
 char *rx;       // the line arriving from the Hive
 size_t rx_len = 0;
 bool rx_overflow = false;
@@ -128,24 +130,51 @@ String state_line() {
   return out;
 }
 
+// The oldest event after `after`: a short line, or the newest status.
+const char *next_event(uint32_t after, uint32_t &id) {
+  const char *json = nullptr;
+  id = 0;
+  for (size_t i = 0; i < BACKLOG; i++)
+    if (ring[i].id > after && (!id || ring[i].id < id)) {
+      id = ring[i].id;
+      json = ring[i].json;
+    }
+  if (status_id > after && (!id || status_id < id)) {
+    id = status_id;
+    json = status_json;
+  }
+  return json;
+}
+
 // Hands the live page what it hasn't had, oldest first, only as fast as
-// it takes it: a burst waits here instead of being dropped. Call with the
+// it takes it. Whatever has piled up goes in one message (a JSON array),
+// so a burst of presses costs a few messages, not hundreds. Call with the
 // lock held.
 void pump() {
   while (live && live->packetsWaiting() < IN_FLIGHT && ESP.getFreeHeap() > HEAP_FLOOR) {
-    const char *json = nullptr;
-    uint32_t id = 0;
-    for (size_t i = 0; i < BACKLOG; i++)
-      if (ring[i].id > sent_id && (!id || ring[i].id < id)) {
-        id = ring[i].id;
-        json = ring[i].json;
-      }
-    if (status_id > sent_id && (!id || status_id < id)) {
-      id = status_id;
-      json = status_json;
+    uint32_t id, last = 0;
+    size_t len = 1;
+    const char *json = next_event(sent_id, id);
+    if (!json) break;
+    const char *only = json;
+    size_t count = 0;
+    batch[0] = '[';
+    while (json) {
+      size_t n = strlen(json);
+      if (len + n + 2 >= BATCH) break;
+      if (count++) batch[len++] = ',';
+      memcpy(batch + len, json, n);
+      len += n;
+      last = id;
+      json = next_event(last, id);
     }
-    if (!id || !live->send(json, nullptr, id)) break;
-    sent_id = id;
+    batch[len++] = ']';
+    batch[len] = 0;
+    // A single event, or one too big to pack, goes as it is.
+    const char *out = count > 1 ? batch : only;
+    if (count < 2) next_event(sent_id, last);
+    if (!live->send(out, nullptr, last)) break;
+    sent_id = last;
   }
 }
 
@@ -332,6 +361,7 @@ void console_begin(const char *fw_version) {
   status_json = static_cast<char *>(reserve(STATUS_ENTRY));
   scratch = static_cast<char *>(reserve(STATUS_ENTRY));
   rx = static_cast<char *>(reserve(MAX_LINE + 1));
+  batch = static_cast<char *>(reserve(BATCH));
   tag_store.begin("console", false);
   configTime(0, 0, "pool.ntp.org");  // line times shown on the page
 

@@ -305,7 +305,7 @@ function takenOver() {
   S.es = false;
   document.body.insertAdjacentHTML("beforeend", `<div style="position:fixed;inset:0;z-index:99;background:#14100cee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center"><h2>Console opened somewhere else</h2><p class="muted">Only one page is live at a time.</p><button class="btn pri" onclick="location.reload()">Use here</button></div>`);
 }
-es.onmessage = (e) => handle(JSON.parse(e.data));
+es.onmessage = (e) => [].concat(JSON.parse(e.data)).forEach(handle);  // Hive Bridge packs bursts
 es.onopen = () => { S.es = true; render(); setTimeout(() => { if (S.conn) { send({buzzair: "status"}); send({buzzair: "labels"}); } }, 600); };
 es.onerror = () => { S.es = false; if (es.readyState === 2) takenOver(); render(); };
 

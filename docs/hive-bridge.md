@@ -131,14 +131,20 @@ can.
 
 ### Bench results (Dec 10, board 10, 0.5.0, no screen)
 
-19 of 20 checks passed with a script acting as a 20-controller Hive:
-takeover, refusal, request sharing, bad input, 200 presses at 50 and
-20 ms spacing and 60 at once, a stalled page, 150 rapid takeovers, 8
-pages that never close, Hive unplugged and back. The failure: 200
-presses 2 ms apart (500 a second, far past 20 controllers) showed 105;
-the rest were counted as missed. Free memory about 100 KB, lowest 64 KB.
-With the real Hive: status, labels and a soak test ran through the page.
-No multi-hour run yet on 0.5.0.
+Waiting lines are packed into one message (a JSON array), so a burst
+costs a few messages. Before that, the page showed 192 of 1 000 presses
+in the end-to-end run below.
+
+- Stress suite, a script acting as a 20-controller Hive: 20 of 20
+  (takeover, request sharing, bad input, bursts to 500 a second, a
+  stalled page, 150 rapid takeovers, Hive unplug). Lowest free 45 KB.
+- End to end, real Hive and 10 controllers, test presses through the
+  game path, Hive linked by `tools/hive_relay.py`: 1 000 of 1 000 lines
+  on the page; a locked-out controller's 30 presses dropped, the other
+  270 shown; 50 of 50 near-tie rounds in order at 5, 2 and 1 ms
+  (3, 8 and 10 controllers). Nothing missed.
+- Not covered: physical button presses, #23-#26 (offline), USB hosting,
+  a multi-hour run.
 
 ## No-screen version
 
