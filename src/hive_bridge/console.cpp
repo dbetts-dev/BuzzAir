@@ -1,6 +1,8 @@
 // Kept apart from main.cpp: ESPAsyncWebServer and the setup portal's
 // WebServer can't share a file (both define HTTP_GET).
 #include "console.h"
+#include "hive_port.h"
+#include "uplink.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -19,7 +21,8 @@ namespace {
 // Memory: the buffers here are reserved once at startup (in PSRAM where
 // the board has it), sized for 20 controllers. Only the newest status
 // reply is kept; the backlog holds short lines.
-constexpr size_t BACKLOG = 64;      // short lines waiting or replayable
+constexpr size_t BACKLOG = 128;     // most short lines kept
+constexpr size_t ARENA = 16384;     // the bytes they share
 constexpr size_t SHORT_ENTRY = 1024;
 constexpr size_t STATUS_ENTRY = 14336;
 constexpr size_t MAX_LINE = 12000;  // a 20-controller status is about 8 KB
@@ -36,11 +39,14 @@ AsyncWebServer web(80);
 AsyncEventSource events("/events");
 Preferences tag_store;
 SemaphoreHandle_t lock;
+SemaphoreHandle_t hive_lock;  // one writer to the Hive at a time
 
 struct Short {
   uint32_t id;  // 0: empty
-  char json[SHORT_ENTRY];
+  uint16_t at, len;  // where in the arena
 };
+char *arena;  // short events, end to end, oldest overwritten
+size_t arena_head = 0;
 Short *ring;
 size_t ring_next = 0;
 char *status_json;  // the newest status reply, as an event
@@ -137,7 +143,7 @@ const char *next_event(uint32_t after, uint32_t &id) {
   for (size_t i = 0; i < BACKLOG; i++)
     if (ring[i].id > after && (!id || ring[i].id < id)) {
       id = ring[i].id;
-      json = ring[i].json;
+      json = arena + ring[i].at;
     }
   if (status_id > after && (!id || status_id < id)) {
     id = status_id;
@@ -202,9 +208,19 @@ void add(const char *dir, const char *line) {
     memcpy(status_json, scratch, n + 1);
     status_id = id;
   } else if (n < SHORT_ENTRY) {
-    if (live && ring[ring_next].id > sent_id) missed++;
-    ring[ring_next].id = id;
-    memcpy(ring[ring_next].json, scratch, n + 1);
+    if (arena_head + n + 1 > ARENA) arena_head = 0;
+    // Whatever this overwrites is gone: the slot and the bytes.
+    for (size_t i = 0; i < BACKLOG; i++) {
+      Short &e = ring[i];
+      if (!e.id) continue;
+      if (i == ring_next || (e.at < arena_head + n + 1 && arena_head < e.at + e.len)) {
+        if (live && e.id > sent_id) missed++;
+        e.id = 0;
+      }
+    }
+    ring[ring_next] = {id, static_cast<uint16_t>(arena_head), static_cast<uint16_t>(n + 1)};
+    memcpy(arena + arena_head, scratch, n + 1);
+    arena_head += n + 1;
     ring_next = (ring_next + 1) % BACKLOG;
   }
   pump();
@@ -214,6 +230,39 @@ void add(const char *dir, const char *line) {
     sent_id = id;
   }
   xSemaphoreGiveRecursive(lock);
+}
+
+void hive_write(const char *line) {
+  xSemaphoreTake(hive_lock, portMAX_DELAY);
+  hive_port().print(line);
+  hive_port().print('\n');
+  xSemaphoreGive(hive_lock);
+}
+
+// A message from the game server, on its way to the Hive.
+void from_server(const char *line) {
+  if (line[0] != '{' || strchr(line, '\n') || !hive_open) return;
+  hive_write(line);
+  add("out", line);
+}
+
+// Uplink settings, typed on the USB port:
+//   uplink <url> [token] [noverify]     uplink off
+void on_command(const char *line) {
+  if (strncmp(line, "uplink ", 7)) return;
+  String rest = line + 7;
+  rest.trim();
+  bool verify = true;
+  if (rest.endsWith(" noverify")) {
+    verify = false;
+    rest.remove(rest.length() - 9);
+  }
+  int space = rest.indexOf(' ');
+  String url = space < 0 ? rest : rest.substring(0, space);
+  String token = space < 0 ? "" : rest.substring(space + 1);
+  token.trim();
+  Serial.printf("[hive_bridge] uplink %s\n",
+                uplink_set(url.c_str(), token.c_str(), verify) ? "saved" : "bad url");
 }
 
 void on_hive_line(const char *line) {
@@ -231,6 +280,7 @@ void on_hive_line(const char *line) {
     }
     return;
   }
+  uplink_send(line);
   add("in", line);
 }
 
@@ -308,7 +358,7 @@ void handle_send(AsyncWebServerRequest *req) {
     if (millis() - last_status_ask < STATUS_SHARE_MS) return req->send(204);
     last_status_ask = millis();
   }
-  Serial.println(line);
+  hive_write(line.c_str());
   add("out", line.c_str());
   req->send(204);
 }
@@ -347,6 +397,7 @@ void handle_bridge(AsyncWebServerRequest *req) {
     d["battery_v"] = roundf(battery_v * 100) / 100;
     d["battery_pct"] = static_cast<int>(battery_pct + 0.5f);
   }
+  uplink_report(d);
   String out;
   serializeJson(d, out);
   req->send(200, "application/json", out);
@@ -357,7 +408,9 @@ void handle_bridge(AsyncWebServerRequest *req) {
 void console_begin(const char *fw_version) {
   fw = fw_version;
   lock = xSemaphoreCreateRecursiveMutex();
+  hive_lock = xSemaphoreCreateMutex();
   ring = static_cast<Short *>(reserve(BACKLOG * sizeof(Short)));
+  arena = static_cast<char *>(reserve(ARENA));
   status_json = static_cast<char *>(reserve(STATUS_ENTRY));
   scratch = static_cast<char *>(reserve(STATUS_ENTRY));
   rx = static_cast<char *>(reserve(MAX_LINE + 1));
@@ -386,6 +439,8 @@ void console_begin(const char *fw_version) {
   web.on("/send", HTTP_POST, handle_send, nullptr, collect);
   web.on("/bridge", HTTP_GET, handle_bridge);
   web.begin();
+  hive_port_begin();
+  uplink_begin(from_server);
 }
 
 void console_loop() {
@@ -397,8 +452,9 @@ void console_loop() {
     announce();
   }
   xSemaphoreGiveRecursive(lock);
-  while (Serial.available()) {
-    char c = Serial.read();
+  Stream &hive = hive_port();
+  while (hive.available()) {
+    char c = hive.read();
     if (c != '\n') {
       if (rx_len < MAX_LINE)
         rx[rx_len++] = c;
@@ -412,6 +468,10 @@ void console_loop() {
       oversize++;
     else if (rx[0] == '{')
       on_hive_line(rx);
+#ifndef HIVE_BRIDGE_USB_HOST  // there, these lines would be the Hive's
+    else if (rx_len)
+      on_command(rx);
+#endif
     rx_len = 0;
     rx_overflow = false;
   }
