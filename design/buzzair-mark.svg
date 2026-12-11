@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 160" width="220" height="160">
+  <defs>
+    <clipPath id="bodyClip">
+      <ellipse cx="102" cy="80" rx="44" ry="27"></ellipse>
+    </clipPath>
+  </defs>
+
+  
+  <g opacity="0.85">
+    <ellipse cx="82" cy="50" rx="25" ry="15" fill="#FFFFFF" stroke="#6B6358" stroke-width="1.5" transform="rotate(-18 82 50)"></ellipse>
+    <ellipse cx="112" cy="47" rx="27" ry="16" fill="#FFFFFF" stroke="#6B6358" stroke-width="1.5" transform="rotate(12 112 47)"></ellipse>
+  </g>
+
+  
+  <path d="M 46 66 C 36 54, 30 46, 26 38" fill="none" stroke="#2B2520" stroke-width="3" stroke-linecap="round"></path>
+  <path d="M 54 60 C 48 46, 46 38, 46 30" fill="none" stroke="#2B2520" stroke-width="3" stroke-linecap="round"></path>
+  <circle cx="26" cy="38" r="3" fill="#2B2520"></circle>
+  <circle cx="46" cy="30" r="3" fill="#2B2520"></circle>
+
+  
+  <circle cx="50" cy="80" r="17" fill="#2B2520"></circle>
+
+  
+  <ellipse cx="102" cy="80" rx="44" ry="27" fill="#2B2520"></ellipse>
+  <g clip-path="url(#bodyClip)">
+    <rect x="74" y="48" width="11" height="64" fill="#F2A900"></rect>
+    <rect x="97" y="48" width="11" height="64" fill="#F2A900"></rect>
+    <rect x="120" y="48" width="11" height="64" fill="#F2A900"></rect>
+  </g>
+  <ellipse cx="102" cy="80" rx="44" ry="27" fill="none" stroke="#A66C09" stroke-width="1.5"></ellipse>
+
+  
+  <polygon points="140,70 140,90 170,80" fill="#2B2520"></polygon>
+
+  
+  <path d="M 178.62 68.97 A 14.00 14.00 0 0 1 178.62 91.03" fill="none" stroke="#1D6FB8" stroke-width="5" stroke-linecap="round" opacity="0.95"></path>
+<path d="M 186.62 58.72 A 27.00 27.00 0 0 1 186.62 101.28" fill="none" stroke="#1D6FB8" stroke-width="4" stroke-linecap="round" opacity="0.65"></path>
+<path d="M 195.24 47.69 A 41.00 41.00 0 0 1 195.24 112.31" fill="none" stroke="#1D6FB8" stroke-width="3" stroke-linecap="round" opacity="0.38"></path>
+</svg>

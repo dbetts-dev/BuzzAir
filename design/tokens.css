@@ -1,0 +1,57 @@
+/* BuzzAir — generated from tokens.json */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&family=Inter:wght@400;500;600&display=swap");
+
+:root,
+[data-theme="light"] {
+  --paper: #FFFFFF;
+  --comb: #FDF1D8;
+  --ink: #2B2520;
+  --ink-soft: #6B6358;
+  --honey: #F2A900;
+  --honey-deep: #A66C09;
+  --signal: #1D6FB8;
+  --alert: #C23B2E;
+}
+
+:root {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 32px;
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-full: 999px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1C1813;
+    --comb: #2B2110;
+    --ink: #F3ECE3;
+    --ink-soft: #A79C8C;
+    --honey: #F2A900;
+    --honey-deep: #D99A2B;
+    --signal: #5CA8F0;
+    --alert: #E8695C;
+  }
+}
+
+[data-theme="dark"] {
+  --paper: #1C1813;
+  --comb: #2B2110;
+  --ink: #F3ECE3;
+  --ink-soft: #A79C8C;
+  --honey: #F2A900;
+  --honey-deep: #D99A2B;
+  --signal: #5CA8F0;
+  --alert: #E8695C;
+}
+
+.display-xl { font-family: var(--font-display); font-size: 56px; line-height: 60px; font-weight: 700; }
+.heading-1 { font-family: var(--font-display); font-size: 32px; line-height: 38px; font-weight: 700; }
+.heading-2 { font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 700; }
+.body { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 600; }
