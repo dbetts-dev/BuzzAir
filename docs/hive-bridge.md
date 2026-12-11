@@ -129,6 +129,9 @@ Setup commands are not yet blocked during a round: the bridge doesn't
 carry the game yet, so it can't tell. Monitoring must stay live when it
 can.
 
+Findings and results for both boards:
+`test-reports/2026-12-10-hive-bridge.md`.
+
 ### Bench results (Dec 10, board 10, 0.5.0, no screen)
 
 Waiting lines are packed into one message (a JSON array), so a burst
@@ -156,9 +159,9 @@ about usefulness, not memory.
 
 `env:hive_bridge_tft` is the same firmware for the Adafruit ESP32-S2
 TFT Feather (4 MB flash, 2 MB PSRAM), with the BuzzAir mark in color.
-Bench-run on Dec 10: joined Wi-Fi, served the console with live Hive
-data. Tighter than the S3: about 58 KB of RAM free (the S3 has 146 KB),
-about 300 KB of program space left, one core. Flash it from the ROM
+On 0.5.0 it passed the same stress and end-to-end tests as the S3.
+Tighter than the S3: about 56 KB of RAM free (the S3 has 96 KB), about
+300 KB of program space left, one core. Flash it from the ROM
 loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
 
 ## Not yet
