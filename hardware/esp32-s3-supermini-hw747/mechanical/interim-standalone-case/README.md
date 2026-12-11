@@ -14,9 +14,11 @@ grip-button controller housing (in progress) is ready.
 | License | Standard Digital File License — personal use; designer sells a separate membership for commercial use (see listing) |
 | Downloaded | Dec 2026, via Bambu Studio's built-in online-model browser |
 
-These are the designer's own 3MF/STL files, kept here for internal
-reference and reprints only (this repo is private) — not for further
-redistribution, per the license above.
+Documentation only — the designer's 3MF/STL files themselves are **not**
+committed here, per the Standard Digital File License (no redistribution
+right, only a paid membership for commercial use). Dave's own Bambu
+Studio project (5x of this housing, for the current test fleet) lives
+locally on his machine, built from the designer's stock files.
 
 ## Why this variant
 
@@ -28,19 +30,6 @@ Of the options the listing offers, picked:
 - Single hole in the bottom
 
 Printed in white PLA, with the white diffuser/LED-lens insert.
-
-## Files
-
-| File | What it is |
-| --- | --- |
-| `ESP32-S3_Super_Mini_-_3-Wire-Hole.3mf` | Designer's Bambu Studio project, as downloaded |
-| `Box.stl` | Bottom/base shell |
-| `Lid.stl` | Top shell (button cutouts) |
-| `Diffusor.stl` | LED lens/diffuser insert |
-
-Dave's own Bambu Studio project (5x of this housing, for the current
-test fleet) lives outside the repo on his machine; these are the stock
-designer files it's built from.
 
 ## Status
 
