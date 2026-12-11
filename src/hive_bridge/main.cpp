@@ -42,7 +42,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.2.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.4.0";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
 // BOOT button, GPIO0 — a strapping pin; only ever read after boot, same
@@ -227,6 +227,9 @@ void setup() {
   neopixelWrite(PIN_NEOPIXEL, 40, 24, 0);
 
   oled_ok = screen_begin();
+#ifdef HIVE_BRIDGE_NO_SCREEN
+  oled_ok = true;  // nothing to be missing
+#endif
   oled_lines("Hive Bridge", String("fw ") + HIVE_BRIDGE_FW_VERSION, "booting...");
 
   prefs.begin("hivebridge", false);
@@ -249,7 +252,7 @@ void setup() {
   if (!forget && try_join_saved()) {
     ap_mode = false;
     WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
-    console_begin();
+    console_begin(HIVE_BRIDGE_FW_VERSION);
     // Phase 1 ends here: on the venue Wi-Fi, nothing else running yet.
     // Phase 2 adds hosting BuzzAirHive/the Pico over USB; phase 3 adds
     // the VPS uplink.

@@ -87,7 +87,8 @@ Once joined, `http://<address on the OLED>` serves the BuzzAir Console:
 the same page as `tools/buzzair_console.py` (embedded at build time,
 with the housing tags), with the same `/events`, `/send` and `/tags`.
 The bridge's USB serial port is treated as the Hive's link.
-`http://<address>/bridge` shows the bridge's own status.
+The Monitor tab has a card for the Hive and one for the bridge (from
+`http://<address>/bridge`, JSON; the laptop console has no such card).
 
 Until the bridge can host the Hive over USB (phase 2), a laptop stands
 in for the cable:
@@ -103,6 +104,29 @@ press BOOT while the screen says "press BOOT now to forget" (3 seconds).
 That forgets the saved credentials and forces the AP. Don't hold BOOT
 *while* powering on: that starts the chip's ROM download mode and the
 firmware never runs.
+
+## Memory (0.4.0)
+
+The console must stay up, and watchable, for a whole game night:
+
+- Buffers are reserved once at startup, in PSRAM where there is some,
+  sized for 20 controllers (a status reply is about 7.5 KB).
+- Only the newest status reply is kept; the backlog is 8 short lines.
+- 3 viewers at most. A slow or sleeping one loses updates (8-message
+  queue); under 24 KB free, all viewers are dropped and reconnect.
+- Viewers share status requests: at most one every 2 s reaches the Hive.
+- The Bridge card shows free memory, the lowest since boot, viewers,
+  drops and over-long lines.
+
+Setup commands are not yet blocked during a round: the bridge doesn't
+carry the game yet, so it can't tell. Monitoring must stay live when it
+can.
+
+## No-screen version
+
+`env:hive_bridge_headless` is the S3 build without the OLED. It saves
+about 33 KB of program space and 2 KB of RAM, so the choice of screen is
+about usefulness, not memory.
 
 ## Color-screen version (board #5)
 

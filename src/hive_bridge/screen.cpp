@@ -1,8 +1,13 @@
 #include "screen.h"
 
-#include <Adafruit_GFX.h>
+#if defined(HIVE_BRIDGE_NO_SCREEN)
+// No panel fitted: the console is the only display.
+bool screen_begin() { return false; }
+void screen_lines(const String &, const String &, const String &,
+                  const String &) {}
 
-#ifdef HIVE_BRIDGE_TFT
+#elif defined(HIVE_BRIDGE_TFT)
+#include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 #include <SPI.h>
 #include <math.h>
@@ -85,6 +90,7 @@ void screen_lines(const String &l1, const String &l2, const String &l3,
 }
 
 #else
+#include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Wire.h>
 
