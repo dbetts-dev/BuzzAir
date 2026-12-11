@@ -43,7 +43,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.6.1";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.6.2";
 constexpr char HOST_NAME[] = "hivebridge";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t FORGET_WINDOW_MS = 3000;
@@ -157,7 +157,15 @@ void handle_save() {
   prefs.putString("pass", pass);
   server.send(200, "text/html",
               page_head() + "<h2>Saved.</h2><p>Rebooting to join " +
-                  html_escape(ssid) + "&hellip;</p></body></html>");
+                  html_escape(ssid) +
+                  "&hellip;</p>"
+                  "<p>This setup network now disappears. Put your phone or laptop "
+                  "back on <b>" + html_escape(ssid) +
+                  "</b>, wait about 20 seconds, then open the console:</p>"
+                  "<p><a href=\"http://" + HOST_NAME + ".local/\">http://" +
+                  HOST_NAME + ".local</a></p>"
+                  "<p>If this setup network comes back, the join failed: check "
+                  "the password.</p></body></html>");
   delay(1500);
   ESP.restart();
 }

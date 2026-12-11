@@ -229,3 +229,5 @@ setup mode (no Wi-Fi saved) the page is at `http://192.168.4.1`. Some phones and
 guest networks do not resolve `.local` names. Two bridges on one network would
 claim the same name. Only the person viewing the console needs the address: the
 bridge dials out to the VPS.
+
+The "Saved" page of Wi-Fi setup links to the console (0.6.2).
