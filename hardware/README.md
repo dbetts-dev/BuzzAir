@@ -7,11 +7,14 @@ Which board is which controller: `docs/operations.md`.
 | --- | --- |
 | `esp32-s3-supermini-hw747/` | ESP32-S3 SuperMini — production controller (boards 30–39) |
 | `esp32-c3-supermini-hw466ab/` | ESP32-C3 SuperMini HW-466AB — bench controllers only (boards 23–26); not for production (no RGB, no charger) |
-| `common/` | Parts not tied to one board: battery (700 mAh Li-ion), power switch, light pipe, buttons, RJ45, housings |
+| `xiao-esp32c3/` | Seeed XIAO ESP32-C3 — BuzzAirHive (board 13) and spare (14) |
+| `adafruit-esp32-s3-feather-5323/` | Adafruit ESP32-S3 Feather — Hive Bridge (board 10), planned |
+| `adafruit-oled-938/` | Adafruit 1.3" 128x64 OLED — Hive Bridge's screen |
+| `common/` | Parts not tied to one board: battery, power switch, LED strip, cables, light pipe, buttons, housings, Brian's Pi and Pico |
 
-BuzzAirHive is a Seeed XIAO ESP32-C3 with an external U.FL antenna
-(board 13, A-01 antenna), USB-powered from the Pi. It uses no GPIOs,
-only USB and the radio, so it builds as a plain C3.
+BuzzAirHive is a XIAO ESP32-C3 with an external U.FL antenna (board
+13, A-01 antenna), USB-powered from the Pi. It uses no GPIOs, only USB
+and the radio, so it builds as a plain C3.
 
 ## Controller boards
 
@@ -31,8 +34,8 @@ patterns per game state: `docs/operations.md`.
 
 **Battery sense (S3, fw 0.13.0):** GPIO3 reads the 5V rail through
 a divider already on the board; `battery_mv` is `null` on USB, on the
-C3, and on a board without the divider. Not yet checked against a
-meter: [the S3 notes](esp32-s3-supermini-hw747/README.md).
+C3, and on a board without the divider. On board #30 it reads about
+0.7 V low (Dec 10): [the S3 notes](esp32-s3-supermini-hw747/README.md).
 The S3 draws ~88–91 mA receiving: ~6.6 h always-armed on 700 mAh.
 
 ## Bringing up a new board
