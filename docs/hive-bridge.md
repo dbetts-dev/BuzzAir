@@ -218,9 +218,18 @@ WebSockets accepts anything if not given one).
 - Two runs lost page lines (576 and 896 of 1 000), one with an
   unresolvable server name and one with no server set. Twelve repeats of
   those cases lost one line in total. Cause not found.
-- **Not tried:** the relay and the board together (this laptop's firewall
-  blocks Node), the real VPS, TLS with a genuine certificate, a Wi-Fi
+- Whole chain (`chain_test.mjs`: game server, relay, board 10): 600 and
+  400 random commands, 1 046 and 681 events, identical to Brian's code
+  alone; command round trip 17 ms median, 323 ms worst. Real Hive presses
+  (1 000) reached the game's buzzer socket; a light effect reached the
+  Hive. With the relay stopped the console went on; it reconnected when
+  the relay came back.
+- **Not tried:** the real VPS, TLS with a genuine certificate, a Wi-Fi
   drop, the router-late restart, a long run.
+
+Brian's server never answers a buzzer POST with an empty `{}` body when
+`JUDGE_URL` is set (it forwards nothing and waits). This is his existing
+behavior with the Pi too; his pages send no body for those.
 
 Brian's judge has a quirk, copied here: if every listed player presses
 early, the list empties, which means "everyone", so arming then accepts
