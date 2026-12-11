@@ -266,6 +266,10 @@ USB stays free for the Pi, and the console works either way.
   opposite ways, so a board on USB powers the other. A battery on one
   does not, since the 5V pin has no boost. The drawing's "LED strip"
   label is out of date: this build drives no strip.
+- **No batteries on either board (Dec 11 decision):** with the Pi, the
+  Hive's USB powers both. Without one, any USB charger or battery bank
+  on either board does. Banks that switch off when the draw is small
+  may cut out; each board draws roughly 90 to 130 mA.
 - **With both on USB at once**, a few tenths of a volt between the two
   supplies can push a little current into the lower one, even a Pi's
   port. Prefer one cable at a time.
