@@ -159,6 +159,7 @@ h1{font-size:21px}
 <button data-tab="tests">Tests</button>
 <button data-tab="shows">LED shows</button>
 <button data-tab="console">Console</button>
+<button data-tab="bridge" id="nav-bridge" hidden>Bridge</button>
 </nav>
 <div class="row snd" style="gap:4px">
 <label class="check" title="Beep on every press (not during tests)"><input type="checkbox" id="snd-beep"> Beep</label>
@@ -192,6 +193,12 @@ h1{font-size:21px}
 <div class="card feed"><div class="row between"><h2>Live lines</h2><p class="cmd">no status lines</p></div><div id="m-feed"></div></div>
 </div>
 </div>
+</section>
+
+<!-- BRIDGE (only when Hive Bridge serves this page) -->
+<section class="tab" id="tab-bridge" hidden>
+<div><h1>Hive Bridge</h1><p class="sub">Settings for the box that serves this page.</p></div>
+<div class="grid-cards" id="b-cards"></div>
 </section>
 
 <!-- SETUP -->
@@ -477,6 +484,8 @@ function draw() {
   if (S.tab === "tests") drawTests();
   if (S.tab === "shows") drawShows();
   if (S.tab === "console") drawConsole();
+  $("nav-bridge").hidden = !S.bridgeInfo;
+  if (S.tab === "bridge") drawBridge();
   drawHold();
 }
 
@@ -516,20 +525,42 @@ function drawBoxes() {
     S.conn && st ? [`fw ${st.fw} · up ${fmtUp(st.uptime_s)}`, `channel ${st.channel} · ${st.press_rate} Mbps`, S.hiveMac || ""] : []);
   if (b) h += box("Hive Bridge", b.ip, !b.stale,
     b.stale ? ["not answering"] : [`${b.board} · fw ${b.fw}`, b.ap ? `own network ${b.ssid} · no router` : `${b.ssid} · ${b.rssi} dBm`, `up ${fmtUp(b.uptime_s)} · ${Math.round(b.free_heap / 1024)} KB free · low ${Math.round(b.min_free_heap / 1024)} KB`, ...(b.battery_v ? [`battery ${b.battery_v.toFixed(2)} V · ${b.battery_pct} %`] : []), `${b.viewers} viewing · ${b.viewer_drops} dropped · ${b.oversize_lines} long lines`, ...(b.uplink && b.uplink.url ? [`server ${b.uplink.up ? "connected" : "NOT connected"} · ${b.uplink.sent} sent · ${b.uplink.dropped} lost`] : [])],
-    b.stale ? "" : `<div class="row">${b.link ? `<button class="btn" onclick="bridgeLink('${b.link === "uart" ? "usb" : "uart"}')" title="Where the Bridge listens for the Hive">Hive link: ${b.link === "uart" ? "wire (UART)" : "USB cable"} · switch</button>` : ""}<button class="btn" onclick="bridgeWifiSetup()" title="Restart as its own network with the setup page">Wi-Fi setup</button></div>`);
+    b.stale ? "" : `<div class="row"><button class="btn" onclick="go('bridge')">Bridge settings</button></div>`);
   $("m-boxes").innerHTML = h;
 }
 
-// Bridge settings that restart it: the Hive link and Wi-Fi setup.
+// Bridge settings that restart it. Two taps instead of a pop-up: the
+// mini-browser a phone opens for a Wi-Fi sign-in blocks dialogs.
+let armed = null, armedTimer = 0, bridgeMsg = "";
+function arm(what) {
+  if (armed !== what) { armed = what; clearTimeout(armedTimer); armedTimer = setTimeout(() => { armed = null; render(); }, 6000); render(); return false; }
+  armed = null; return true;
+}
 async function bridgeLink(link) {
-  if (!confirm(`Restart the Bridge and listen for the Hive on the ${link === "uart" ? "wire (UART)" : "USB cable"}?`)) return;
+  if (!arm("link")) return;
   const r = await fetch("/hivelink", {method: "POST", body: JSON.stringify({link})});
-  alert(r.ok ? "Restarting. This page reconnects in about 20 seconds." : "Not changed: " + await r.text());
+  bridgeMsg = r.ok ? "Restarting. This page reconnects in about 20 seconds." : "Not changed: " + await r.text();
+  render();
 }
 async function bridgeWifiSetup() {
-  if (!confirm("Restart the Bridge as its own Wi-Fi network (HiveBridge-xxxxxx) with the setup page? This page will disconnect.")) return;
+  if (!arm("wifi")) return;
   const r = await fetch("/wifisetup", {method: "POST"});
-  alert(r.ok ? "Restarting. Join the HiveBridge network and open http://192.168.4.1" : "Not changed: " + await r.text());
+  bridgeMsg = r.ok ? "Restarting as its own network. Join HiveBridge-xxxxxx, then open http://192.168.4.1 and pick Wi-Fi settings." : "Not changed: " + await r.text();
+  render();
+}
+function drawBridge() {
+  const b = S.bridgeInfo;
+  if (!b) return;
+  const wifi = `<div class="card"><p class="over">Wi-Fi</p>
+<p class="big" style="color:#4cff91">${esc(b.ap ? "Own network: " + b.ssid : b.ssid)}</p>
+<p class="cmd">${b.ap ? "No router: the Bridge is the network. Console at " + esc(b.ip) + ", no internet, no server uplink." : esc(b.ip) + " · " + b.rssi + " dBm"}</p>
+<p class="cmd">${b.ap ? "To join a venue network instead, restart into Wi-Fi setup." : "To change the network, or run without a router, restart into Wi-Fi setup."}</p>
+<div class="row"><button class="btn ${armed === "wifi" ? "danger" : "pri"}" onclick="bridgeWifiSetup()">${armed === "wifi" ? "Tap again to restart" : "Wi-Fi setup"}</button></div></div>`;
+  const link = b.link ? `<div class="card"><p class="over">Hive link</p>
+<p class="big" style="color:#4cff91">${b.link === "uart" ? "Wire (UART)" : "USB cable"}</p>
+<p class="cmd">Where the Bridge listens for the Hive. The USB cable setting is for a laptop running hive_relay.py.</p>
+<div class="row"><button class="btn ${armed === "link" ? "danger" : ""}" onclick="bridgeLink('${b.link === "uart" ? "usb" : "uart"}')">${armed === "link" ? "Tap again to restart" : "Switch to " + (b.link === "uart" ? "USB cable" : "wire (UART)")}</button></div></div>` : "";
+  $("b-cards").innerHTML = wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
 }
 
 async function askBridge() {
