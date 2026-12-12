@@ -92,6 +92,7 @@
 #include <Preferences.h>
 #include <ArduinoJson.h>
 
+#include "identify_led.h"
 #include "config.h"
 #include "packet.h"
 
@@ -1651,6 +1652,11 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "stats_cleared";
     send_line(doc);
+  } else if (strcmp(cmd, "identify_hive") == 0) {
+    identify_led_start();
+    JsonDocument doc;
+    doc["buzzair"] = "identify_hive";
+    send_line(doc);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
   } else if (strcmp(cmd, "show") == 0) {
@@ -1823,6 +1829,7 @@ void loop() {
   read_lines(Serial, usb_line);
   read_lines(Serial1, uart_line);
   bridge_hello_tick();
+  identify_led_tick();
 
   // Presses and hellos from the radio.
   QueuedPress q;

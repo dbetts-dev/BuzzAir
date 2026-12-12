@@ -1,6 +1,7 @@
 // Kept apart from main.cpp: ESPAsyncWebServer and the setup portal's
 // WebServer can't share a file (both define HTTP_GET).
 #include "console.h"
+#include "identify_led.h"
 #include "hive_port.h"
 #include "judge.h"
 #include "uplink.h"
@@ -602,6 +603,12 @@ void handle_bridge(AsyncWebServerRequest *req) {
 }
 
 
+// Blink this board's LED, or the Hive's.
+void handle_identify(AsyncWebServerRequest *req) {
+  identify_led_start();
+  req->send(204);
+}
+
 // Restart a moment after the reply has gone out.
 uint32_t restart_at = 0;
 
@@ -680,6 +687,7 @@ void console_begin(const char *fw_version) {
   web.on("/bridge", HTTP_GET, handle_bridge);
   web.on("/hivelink", HTTP_POST, handle_hivelink, nullptr, collect);
   web.on("/wifisetup", HTTP_POST, handle_wifisetup);
+  web.on("/identify", HTTP_POST, handle_identify);
   web.begin();
   hive_port_begin();
   judge_begin(on_judge);
@@ -687,6 +695,7 @@ void console_begin(const char *fw_version) {
 }
 
 void console_loop() {
+  identify_led_tick();
   if (restart_at && millis() > restart_at) ESP.restart();
   static uint32_t last_remind = 0;
   xSemaphoreTakeRecursive(lock, portMAX_DELAY);
