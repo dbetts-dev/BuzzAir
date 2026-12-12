@@ -19,6 +19,9 @@ jobs:
           - buzzair_hive
           - hive_bridge
           - hive_bridge_c3
+          - buzzair_hive_s3sm
+          - hive_bridge_s3sm
+          - hive_bridge_s3sm_relay
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

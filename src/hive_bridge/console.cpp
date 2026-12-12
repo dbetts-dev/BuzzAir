@@ -564,7 +564,9 @@ void handle_bridge(AsyncWebServerRequest *req) {
 #ifdef HIVE_BRIDGE_TFT
   d["board"] = "ESP32-S2 TFT Feather";
 #else
-#ifdef CONFIG_IDF_TARGET_ESP32C3
+#if defined(HIVE_BRIDGE_S3SM)
+  d["board"] = "ESP32-S3 SuperMini";
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
   d["board"] = "XIAO ESP32-C3";
 #else
   d["board"] = "ESP32-S3 Feather";
@@ -609,7 +611,7 @@ void console_begin(const char *fw_version) {
   tag_store.begin("console", false);
   configTime(0, 0, "pool.ntp.org");  // line times shown on the page
 
-#if !defined(HIVE_BRIDGE_TFT) && !defined(CONFIG_IDF_TARGET_ESP32C3)  // no gauge on the C3
+#if !defined(HIVE_BRIDGE_TFT) && defined(PIN_I2C_POWER)  // only the Feather has a gauge
   pinMode(PIN_I2C_POWER, OUTPUT);  // the I2C pull-ups
   digitalWrite(PIN_I2C_POWER, HIGH);
   Wire.begin();
