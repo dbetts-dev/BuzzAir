@@ -349,6 +349,18 @@ the controllers still flash over USB (stages 2 and 3, not built).
   page. The upload is checked for the sign-in before any byte is written.
 - The first update-capable firmware (0.10.0) still goes on over USB once.
 
+### Bench results (Dec 12, board 49, S3 SuperMini)
+
+| Test | Result |
+|---|---|
+| Install a rebuilt 0.10.1 from a 1.44 MB image | 14 to 17 s upload, restart into the other slot, "updated, new firmware kept" after 60 s |
+| controller_s3 image | refused (400), nothing changed, uptime kept counting |
+| hive_bridge_c3 image | refused (400, wrong chip), nothing changed |
+| Upload with a console password set and no cookie | 401, nothing written (no "[ota] receiving" in the serial log) |
+| Image that calls `abort()` 5 s after boot | after 3 crashes the Bridge boots the previous slot, card says "rolled back: the new firmware crashed 3 times" |
+| Free heap during an upload | 95.6 KB before, 74.8 KB lowest seen |
+| Round open | not run on hardware yet (needs the server uplink); guarded in the code at the start and in every body chunk, and the page disables Install |
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:
