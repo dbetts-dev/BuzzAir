@@ -15,6 +15,10 @@ is a separate board: `docs/hive-bridge.md`. Open:
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
 - Real VPS and certificate, a Wi-Fi drop, a long run.
+- Over-the-air updates (Dec 12): stage 1, the Bridge updating itself from
+  the console, is built (0.10.0) and needs a bench run. Stage 2, the Hive
+  through the Bridge over the UART, and stage 3, controllers joining the
+  Bridge's Wi-Fi briefly to fetch an image, are designed but not built.
 
 It runs alongside the priority list below, which is still the path to a
 pilot on the current Pi-based design.

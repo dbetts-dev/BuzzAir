@@ -199,6 +199,16 @@ h1{font-size:21px}
 <section class="tab" id="tab-bridge" hidden>
 <div><h1>Hive Bridge</h1><p class="sub">Settings for the box that serves this page.</p></div>
 <div class="grid-cards" id="b-cards"></div>
+<!-- Kept out of b-cards, which is redrawn every few seconds: a redraw would drop the chosen file. -->
+<div class="grid-cards"><div class="card">
+<p class="over">Firmware</p>
+<p class="big" style="color:#4cff91" id="b-fw-ver">&ndash;</p>
+<p class="cmd" id="b-fw-info"></p>
+<p class="cmd">Build on a laptop with <b>pio run -e <span id="b-fw-env">hive_bridge_s3sm</span></b>, then pick <b>.pio/build/<span id="b-fw-env2">hive_bridge_s3sm</span>/firmware.bin</b>. A round opening stops the update with nothing changed. If the new firmware crashes three times in its first minute, the Bridge goes back to this one.</p>
+<input type="file" id="b-fw-file" accept=".bin">
+<div class="row"><button class="btn pri" id="b-fw-go" disabled>Install</button></div>
+<p class="cmd" id="b-fw-msg"></p>
+</div></div>
 </section>
 
 <!-- SETUP -->
@@ -571,7 +581,48 @@ function drawBridge() {
   const ident = `<div class="card"><p class="over">Which one is which?</p>
 <p class="cmd">Blinks the board's own LED for 6 seconds, so you can pick the right one out of the case.</p>
 <div class="row"><button class="btn pri" onclick="identifyBridge()">Identify Bridge</button><button class="btn pri" onclick="identifyHive()" ${S.conn ? "" : "disabled"}>Identify Hive</button></div></div>`;
+  drawFirmware(b);
   $("b-cards").innerHTML = ident + wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
+}
+
+// The Bridge's own firmware, uploaded from this page (fw 0.10.0+).
+const FW_ENV = {"s3-supermini": "hive_bridge_s3sm", "xiao-c3": "hive_bridge_c3",
+  "s3-feather": "hive_bridge_headless", "s2-tft-feather": "hive_bridge_tft"};
+let fwBusy = false, fwMsg = "";
+function drawFirmware(b) {
+  const o = b.ota;
+  $("b-fw-ver").textContent = "fw " + b.fw;
+  if (!o) {
+    $("b-fw-info").textContent = "This Bridge firmware can't update itself yet: flash 0.10.0 or newer over USB once.";
+    $("b-fw-go").disabled = true;
+    return;
+  }
+  const mb = (n) => (n / 1048576).toFixed(2) + " MB";
+  $("b-fw-info").textContent = ["running from " + o.slot, "room for " + mb(o.room), o.note || ""].filter(Boolean).join(" · ");
+  $("b-fw-env").textContent = $("b-fw-env2").textContent = FW_ENV[o.board] || "hive_bridge";
+  const f = $("b-fw-file").files[0];
+  $("b-fw-go").disabled = fwBusy || !f || b.round_open || b.stale;
+  $("b-fw-go").textContent = armed === "fw" ? "Tap again to install " + (f ? f.name : "") : "Install";
+  $("b-fw-msg").textContent = !fwBusy && b.round_open ? "A round is open: install after it ends." : fwMsg;
+}
+function installFirmware() {
+  const f = $("b-fw-file").files[0];
+  if (!f || fwBusy || !arm("fw")) return;
+  fwBusy = true; fwMsg = "Sending…"; render();
+  const x = new XMLHttpRequest();
+  x.open("POST", "/ota");
+  x.setRequestHeader("Content-Type", "application/octet-stream");
+  x.upload.onprogress = (e) => {
+    if (e.lengthComputable) { fwMsg = `Sending ${Math.round(100 * e.loaded / e.total)}%…`; $("b-fw-msg").textContent = fwMsg; }
+  };
+  x.onload = () => {
+    fwBusy = false;
+    fwMsg = x.status === 200 ? "Installed. The Bridge is restarting: this page reconnects in about 20 seconds." : "Not installed: " + x.responseText;
+    if (x.status === 200) $("b-fw-file").value = "";
+    render();
+  };
+  x.onerror = () => { fwBusy = false; fwMsg = "The upload broke off: nothing changed. Try again."; render(); };
+  x.send(f);
 }
 
 async function askBridge() {
@@ -936,6 +987,8 @@ document.addEventListener("click", () => {
   if (audio) audio.resume();
 }, {once: true});
 
+$("b-fw-file").onchange = () => { fwMsg = ""; render(); };
+$("b-fw-go").onclick = installFirmware;
 fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
 askBridge();
 setInterval(() => {

@@ -4,6 +4,7 @@
 #include "identify_led.h"
 #include "hive_port.h"
 #include "judge.h"
+#include "ota.h"
 #include "uplink.h"
 
 #include <Arduino.h>
@@ -597,6 +598,7 @@ void handle_bridge(AsyncWebServerRequest *req) {
   d["ap"] = ap;
   d["password"] = !password.isEmpty();
   d["round_open"] = judge_window_open();
+  ota_report(d["ota"].to<JsonObject>());
   String out;
   serializeJson(d, out);
   req->send(200, "application/json", out);
@@ -633,6 +635,54 @@ void handle_hivelink(AsyncWebServerRequest *req) {
   settings.putString("hivelink", d["link"].as<const char *>());
   restart_at = millis() + 800;
   req->send(204);
+}
+
+// A new firmware.bin for this board, sent as the raw request body. It is
+// written to the spare slot as it arrives; a round opening stops it, and
+// so does anything that isn't a Bridge image for this board.
+AsyncWebServerRequest *ota_req = nullptr;  // the upload being written
+String ota_error;
+bool ota_done = false;
+
+void ota_body(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index,
+              size_t total) {
+  if (index == 0) {
+    // The body arrives before the sign-in gate runs, so check here too.
+    if (!signed_in(req)) return;
+    ota_req = req;  // a newer upload replaces an older one
+    ota_done = false;
+    ota_error = "";
+    if (judge_window_open()) {
+      ota_abort();
+      ota_error = "a round is open: wait until it ends";
+      return;
+    }
+    const char *e = ota_start(total);
+    if (*e) ota_error = e;
+  }
+  if (req != ota_req || ota_error.length()) return;
+  if (judge_window_open()) {
+    ota_abort();
+    ota_error = "a round opened: the update stopped, nothing changed";
+    return;
+  }
+  const char *e = ota_write(data, len);
+  if (!*e && index + len == total) e = ota_finish();
+  if (*e) ota_error = e;
+  else if (index + len == total) ota_done = true;
+}
+
+void handle_ota(AsyncWebServerRequest *req) {
+  if (!ota_req) return req->send(400, "text/plain", "no firmware in the request");
+  if (req != ota_req) return req->send(409, "text/plain", "another upload took over");
+  ota_req = nullptr;
+  if (ota_error.length()) return req->send(400, "text/plain", ota_error);
+  if (!ota_done) {
+    ota_abort();
+    return req->send(400, "text/plain", "the upload was cut short: nothing changed");
+  }
+  restart_at = millis() + 1500;
+  req->send(200, "text/plain", "installed: restarting");
 }
 
 // Back to Wi-Fi setup: the Bridge restarts as its own network with the
@@ -688,6 +738,7 @@ void console_begin(const char *fw_version) {
   web.on("/hivelink", HTTP_POST, handle_hivelink, nullptr, collect);
   web.on("/wifisetup", HTTP_POST, handle_wifisetup);
   web.on("/identify", HTTP_POST, handle_identify);
+  web.on("/ota", HTTP_POST, handle_ota, nullptr, ota_body);
   web.begin();
   hive_port_begin();
   judge_begin(on_judge);
