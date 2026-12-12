@@ -56,6 +56,29 @@ BOOT button or the wired button; **Say number** speaks the controller
 and its sticker. Both are remembered. After a reload, click the page
 once so the browser allows sound. Quiet during bench tests.
 
+## Phones and tablets
+
+The page works on an iPhone and an Android tablet (checked Dec 12, 2026
+at 393 px and 800 px wide). On a phone the brand row scrolls away and
+the tabs and status chips stay at the top, Monitor shows the controller
+tiles before the Hive and Bridge cards, and Setup lists each number as a
+card with Identify, Renumber and Forget. On its side a phone's header
+scrolls away completely.
+
+- Turn Auto-Lock off (iPhone) or Stay awake on (Android) on the show
+  device. Over plain HTTP the page cannot keep the screen on, and a
+  locked phone drops the live feed. When it comes back the page says
+  "Reconnected"; the Hive Bridge only resends a few recent lines, so
+  presses made while it was locked may be missing from the feed.
+- On iPhone the silent switch can mute **Beep**.
+- While a round is in play, or the console is read-only, setup, tests
+  and shows are greyed out with a banner saying why. Stop buttons
+  stay live.
+- The Hive Bridge serves one live page: opening it on the phone takes
+  it from the tablet (**Use here** takes it back).
+- The brand fonts come from Google when there is internet. Without it
+  the page uses the system font and does not wait for them.
+
 ## The screens
 
 The Monitor tab has a card for the Hive (number, firmware, uptime,
