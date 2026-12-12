@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Build manifest.json for a stable release.
+
+  make_manifest.py <dir of built images> <out dir> [--release TAG] [--notes TEXT]
+
+<dir>/<env>/firmware.bin for each env below. Copies each image to
+<out>/<env>/firmware.bin and writes <out>/manifest.json: per image the
+firmware version (read from the source it was built from), size and
+SHA-256. URLs are relative to the manifest, so it works from any host.
+
+Keys are "<role>/<board>"; for the Bridge they match the board name
+inside the image (src/hive_bridge/ota.cpp), which is what stops a wrong
+image from being installed.
+"""
+import argparse, datetime, hashlib, json, pathlib, re, shutil, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+# key -> (PlatformIO env, file holding the version, regex for it)
+IMAGES = {
+    "hive_bridge/s3-supermini": ("hive_bridge_s3sm", "src/hive_bridge/main.cpp",
+                                 r'HIVE_BRIDGE_FW_VERSION\[\]\s*=\s*"([^"]+)"'),
+    "hive_bridge/s3-feather": ("hive_bridge", "src/hive_bridge/main.cpp",
+                               r'HIVE_BRIDGE_FW_VERSION\[\]\s*=\s*"([^"]+)"'),
+    "hive/s3-supermini": ("buzzair_hive_s3sm", "lib/common/config.h",
+                          r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    "controller/s3": ("controller_s3", "lib/common/config.h",
+                      r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+}
+
+
+def version(path, rx):
+    m = re.search(rx, (ROOT / path).read_text(encoding="utf-8"))
+    if not m:
+        sys.exit("no version in %s" % path)
+    return m.group(1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("built")
+    ap.add_argument("out")
+    ap.add_argument("--release", default="")
+    ap.add_argument("--notes", default="")
+    a = ap.parse_args()
+    built, out = pathlib.Path(a.built), pathlib.Path(a.out)
+    images = {}
+    for key, (env, src, rx) in IMAGES.items():
+        bin_ = built / env / "firmware.bin"
+        if not bin_.exists():
+            sys.exit("missing %s" % bin_)
+        data = bin_.read_bytes()
+        if data[:1] != b"\xe9":
+            sys.exit("%s is not an ESP32 app image" % bin_)
+        (out / env).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(bin_, out / env / "firmware.bin")
+        images[key] = {"fw": version(src, rx), "size": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest(),
+                       "url": "%s/firmware.bin" % env}
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    except Exception:
+        commit = ""
+    manifest = {"schema": 1, "channel": "stable", "release": a.release,
+                "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "commit": commit, "notes": a.notes, "images": images}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+    print(json.dumps(manifest, indent=1))
+
+
+if __name__ == "__main__":
+    main()

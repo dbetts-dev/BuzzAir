@@ -1,0 +1,75 @@
+# Stable releases. Push a tag like v2026.12.12 and this builds the S3
+# images, attaches them to a GitHub Release, and publishes them with a
+# manifest.json on GitHub Pages, which is where a Hive Bridge looks for
+# updates. Only tagged builds are ever offered to boards.
+#
+# One-time setup (repo must be public, or have Pages): Settings > Pages >
+# Source: GitHub Actions.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        env: [hive_bridge_s3sm, hive_bridge, buzzair_hive_s3sm, controller_s3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.env }}
+          path: .pio/build/${{ matrix.env }}/firmware.bin
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Lay out built/<env>/firmware.bin
+        run: |
+          for d in built/fw-*; do mv "$d" "built/${d#built/fw-}"; done
+          ls -R built
+      - name: Manifest
+        run: |
+          python3 tools/make_manifest.py built site \
+            --release "${GITHUB_REF_NAME}" \
+            --notes "$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
+      - name: GitHub Release (keeps every version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir assets
+          for d in site/*/; do e=$(basename "$d"); cp "$d/firmware.bin" "assets/${e}-firmware.bin"; done
+          cp site/manifest.json assets/
+          gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
