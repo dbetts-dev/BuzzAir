@@ -200,6 +200,15 @@ h1{font-size:21px}
 <div><h1>Hive Bridge</h1><p class="sub">Settings for the box that serves this page.</p></div>
 <div class="grid-cards" id="b-cards"></div>
 <!-- Kept out of b-cards, which is redrawn every few seconds: a redraw would drop the chosen file. -->
+<div class="grid-cards"><div class="card" id="b-upd">
+<p class="over">Updates</p>
+<p class="big" style="color:#4cff91" id="b-upd-head">Not checked yet</p>
+<div id="b-upd-rows"></div>
+<p class="cmd">Stable releases only. This page (your phone or laptop) fetches the list and the image and hands it to the Bridge, which checks the image against the list before installing, so the Bridge itself needs no internet.</p>
+<input type="text" id="b-upd-url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Where updates are listed">
+<div class="row"><button class="btn" id="b-upd-check">Check for updates</button><button class="btn pri" id="b-upd-go" disabled>Install</button></div>
+<p class="cmd" id="b-upd-msg"></p>
+</div></div>
 <div class="grid-cards"><div class="card">
 <p class="over">Firmware</p>
 <p class="big" style="color:#4cff91" id="b-fw-ver">&ndash;</p>
@@ -582,10 +591,91 @@ function drawBridge() {
 <p class="cmd">Blinks the board's own LED for 6 seconds, so you can pick the right one out of the case.</p>
 <div class="row"><button class="btn pri" onclick="identifyBridge()">Identify Bridge</button><button class="btn pri" onclick="identifyHive()" ${S.conn ? "" : "disabled"}>Identify Hive</button></div></div>`;
   drawFirmware(b);
+  drawUpdates();
   $("b-cards").innerHTML = ident + wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
 }
 
 // The Bridge's own firmware, uploaded from this page (fw 0.10.0+).
+// ---- updates: a manifest of stable releases (see tools/make_manifest.py) ----
+const DEFAULT_MANIFEST = "https://dbetts-dev.github.io/BuzzAir/manifest.json";
+const UPD = {man: null, url: null, msg: "", busy: false};
+const verParts = (v) => String(v).split(/[.-]/).map((n) => parseInt(n, 10) || 0);
+function newer(a, b) { // is a newer than b?
+  const x = verParts(a), y = verParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+  return false;
+}
+function updEntry() {
+  const b = S.bridgeInfo;
+  return UPD.man && b && b.ota ? UPD.man.images["hive_bridge/" + b.ota.board] : null;
+}
+async function checkUpdates() {
+  const url = $("b-upd-url").value.trim() || DEFAULT_MANIFEST;
+  localStorage.setItem("updUrl", url);
+  UPD.msg = "Checking…"; drawUpdates();
+  try {
+    const r = await fetch(url, {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const m = await r.json();
+    if (m.schema !== 1 || !m.images) throw new Error("not a BuzzAir update list");
+    UPD.man = m; UPD.url = new URL(url, location.href).href;
+    UPD.msg = "";
+  } catch (e) {
+    UPD.man = null; UPD.msg = "Couldn't read the update list (" + e.message + "). This page needs internet; a phone on the Bridge's own network may not have it.";
+  }
+  drawUpdates();
+}
+function drawUpdates() {
+  const b = S.bridgeInfo, st = S.status;
+  if (!b) return;
+  const inp = $("b-upd-url");
+  if (document.activeElement !== inp) inp.value = localStorage.getItem("updUrl") || DEFAULT_MANIFEST;
+  const rows = [], m = UPD.man, e = updEntry();
+  let head = "Not checked yet";
+  if (m) {
+    const bridgeNew = e && newer(e.fw, b.fw);
+    head = bridgeNew ? "Update available" : "Up to date";
+    rows.push(`<p class="cmd">Bridge · running ${esc(b.fw)} · latest stable ${e ? esc(e.fw) : "none for this board"}${bridgeNew ? " ← newer" : ""}</p>`);
+    const h = m.images["hive/s3-supermini"];
+    if (h && st) rows.push(`<p class="cmd">Hive · running ${esc(st.fw)} · latest stable ${esc(h.fw)}${newer(h.fw, st.fw) ? " ← newer (flash over USB for now)" : ""}</p>`);
+    rows.push(`<p class="cmd">${esc(m.release || "release")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
+  }
+  $("b-upd-head").textContent = head;
+  $("b-upd-head").style.color = head === "Update available" ? "#f2b630" : "#4cff91";
+  $("b-upd-rows").innerHTML = rows.join("");
+  const can = e && newer(e.fw, b.fw) && !UPD.busy && !fwBusy && !b.round_open && !b.stale && b.ota;
+  $("b-upd-go").disabled = !can;
+  $("b-upd-go").textContent = armed === "upd" ? "Tap again to install " + (e ? e.fw : "") : "Install";
+  $("b-upd-msg").textContent = !UPD.busy && b.round_open && e && newer(e.fw, b.fw) ? "A round is open: install after it ends." : UPD.msg;
+}
+async function installUpdate() {
+  const e = updEntry();
+  if (!e || UPD.busy || !arm("upd")) return;
+  UPD.busy = true; UPD.msg = "Downloading…"; render();
+  try {
+    const r = await fetch(new URL(e.url, UPD.url).href, {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const blob = await r.blob();
+    if (blob.size !== e.size) throw new Error("size " + blob.size + " is not the listed " + e.size);
+    UPD.msg = "Sending to the Bridge…"; render();
+    const x = new XMLHttpRequest();
+    x.open("POST", "/ota?sha256=" + encodeURIComponent(e.sha256));
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = (ev) => { if (ev.lengthComputable) { UPD.msg = `Sending ${Math.round(100 * ev.loaded / ev.total)}%…`; $("b-upd-msg").textContent = UPD.msg; } };
+    x.onload = () => {
+      UPD.busy = false;
+      UPD.msg = x.status === 200 ? "Installed. The Bridge is restarting: this page reconnects in about 20 seconds." : "Not installed: " + x.responseText;
+      render();
+    };
+    x.onerror = () => { UPD.busy = false; UPD.msg = "The upload broke off: nothing changed. Try again."; render(); };
+    x.send(blob);
+  } catch (err) {
+    UPD.busy = false; UPD.msg = "Not installed: " + err.message; render();
+  }
+}
+$("b-upd-check").onclick = checkUpdates;
+$("b-upd-go").onclick = installUpdate;
+
 const FW_ENV = {"s3-supermini": "hive_bridge_s3sm", "xiao-c3": "hive_bridge_c3",
   "s3-feather": "hive_bridge_headless", "s2-tft-feather": "hive_bridge_tft"};
 let fwBusy = false, fwMsg = "";

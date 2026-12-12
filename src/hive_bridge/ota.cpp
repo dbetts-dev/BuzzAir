@@ -5,6 +5,7 @@
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
+#include <SHA2Builder.h>
 
 namespace {
 
@@ -51,6 +52,9 @@ uint8_t header[16];
 size_t mark_at = 0;  // how much of MARK the bytes so far end with
 bool mark_found = false;
 String error;
+SHA256Builder sha;
+bool want_sha = false;
+uint8_t want[32];
 
 const char *fail(const String &why) {
   error = why;
@@ -105,13 +109,25 @@ void ota_tick() {
   Serial.println("[ota] new firmware ran a minute: kept");
 }
 
-const char *ota_start(size_t total) {
+const char *ota_start(size_t total, const char *sha256) {
   if (Update.isRunning()) Update.abort();  // an earlier upload that died
   running = false;
   seen = 0;
   mark_at = 0;
   mark_found = false;
   error = "";
+  want_sha = false;
+  if (sha256 && *sha256) {
+    if (strlen(sha256) != 64) return fail("bad checksum in the request");
+    for (int i = 0; i < 32; i++) {
+      char h[3] = {sha256[2 * i], sha256[2 * i + 1], 0};
+      char *end;
+      want[i] = static_cast<uint8_t>(strtoul(h, &end, 16));
+      if (*end) return fail("bad checksum in the request");
+    }
+    sha.begin();
+    want_sha = true;
+  }
   if (!total) return fail("empty upload");
   if (!Update.begin(total, U_FLASH))
     return fail(String("can't start: ") + Update.errorString() +
@@ -141,6 +157,7 @@ const char *ota_write(const uint8_t *data, size_t len) {
     if (chip != CHIP_ID)
       return fail("this image is for a different chip than this Bridge's");
   }
+  if (want_sha) sha.add(data, len);
   if (Update.write(const_cast<uint8_t *>(data), len) != len)
     return fail(String("write failed: ") + Update.errorString());
   return "";
@@ -150,6 +167,13 @@ const char *ota_finish() {
   if (!running) return error.length() ? error.c_str() : "no upload running";
   if (!mark_found)
     return fail("not a Hive Bridge image for this board (" BRIDGE_BOARD ")");
+  if (want_sha) {
+    uint8_t got[32];
+    sha.calculate();
+    sha.getBytes(got);
+    want_sha = false;
+    if (memcmp(got, want, 32)) return fail("the image doesn't match its checksum: nothing installed");
+  }
   const esp_partition_t *now = esp_ota_get_running_partition();
   if (!Update.end(true)) return fail(String("check failed: ") + Update.errorString());
   running = false;
@@ -163,6 +187,7 @@ const char *ota_finish() {
 }
 
 void ota_abort() {
+  want_sha = false;
   if (Update.isRunning()) Update.abort();
   running = false;
 }

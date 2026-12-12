@@ -16,7 +16,8 @@ void ota_tick();        // from loop()
 
 // The upload, in pieces as they arrive. Each returns "" when all is well,
 // or why the update stopped. Nothing changes until ota_finish() succeeds.
-const char *ota_start(size_t total);
+// sha256: 64 hex characters the image must hash to, or nullptr for no check.
+const char *ota_start(size_t total, const char *sha256 = nullptr);
 const char *ota_write(const uint8_t *data, size_t len);
 const char *ota_finish();
 void ota_abort();

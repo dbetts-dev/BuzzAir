@@ -361,6 +361,14 @@ the controllers still flash over USB (stages 2 and 3, not built).
 | Free heap during an upload | 95.6 KB before, 74.8 KB lowest seen |
 | Round open | not run on hardware yet (needs the server uplink); guarded in the code at the start and in every body chunk, and the page disables Install |
 
+### Checking for updates (0.11.0, Dec 12)
+
+The Bridge tab has an **Updates** card. **Check for updates** makes the page (your phone or laptop) fetch `manifest.json` from the stable releases site (default `https://dbetts-dev.github.io/BuzzAir/manifest.json`, editable) and compare it with what is running: the Bridge, and the Hive for information. **Install** (two taps) makes the page download the Bridge image and post it to `/ota?sha256=...`; the Bridge hashes the image as it arrives and refuses it, with nothing installed, if it doesn't match the manifest. So the Bridge itself needs no internet or TLS, only the device holding the page does. A phone on the Bridge's own hotspot may have no internet: use the venue Wi-Fi, or pick a downloaded file in the Firmware card below.
+
+Stable only: `tools/make_manifest.py` and `.github/workflows/release.yml` publish a manifest when a `v*` tag is pushed (GitHub Release for every version, GitHub Pages for the latest). The Hive and controllers show their versions but still flash over USB.
+
+Tested on board 49 against a stand-in release served from the laptop: 0.11.0 to 0.11.1 through the card, a wrong checksum refused, a malformed checksum refused. Pages itself is untested until the repo is public.
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:

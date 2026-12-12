@@ -657,7 +657,8 @@ void ota_body(AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t inde
       ota_error = "a round is open: wait until it ends";
       return;
     }
-    const char *e = ota_start(total);
+    String sum = req->hasParam("sha256") ? req->getParam("sha256")->value() : "";
+    const char *e = ota_start(total, sum.c_str());
     if (*e) ota_error = e;
   }
   if (req != ota_req || ota_error.length()) return;
