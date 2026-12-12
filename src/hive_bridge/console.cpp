@@ -573,9 +573,10 @@ void handle_bridge(AsyncWebServerRequest *req) {
 #endif
 #endif
   d["fw"] = fw;
-  d["ssid"] = WiFi.SSID();
-  d["ip"] = WiFi.localIP().toString();
-  d["rssi"] = WiFi.RSSI();
+  bool ap = WiFi.getMode() == WIFI_AP;
+  d["ssid"] = ap ? WiFi.softAPSSID() : WiFi.SSID();
+  d["ip"] = ap ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+  d["rssi"] = ap ? 0 : WiFi.RSSI();
   d["uptime_s"] = millis() / 1000;
   d["free_heap"] = ESP.getFreeHeap();
   d["min_free_heap"] = ESP.getMinFreeHeap();
@@ -589,11 +590,52 @@ void handle_bridge(AsyncWebServerRequest *req) {
     d["battery_pct"] = static_cast<int>(battery_pct + 0.5f);
   }
   uplink_report(d);
+#ifdef HIVE_BRIDGE_UART
+  d["link"] = hive_link_usb() ? "usb" : "uart";
+#endif
+  d["ap"] = ap;
   d["password"] = !password.isEmpty();
   d["round_open"] = judge_window_open();
   String out;
   serializeJson(d, out);
   req->send(200, "application/json", out);
+}
+
+
+// Restart a moment after the reply has gone out.
+uint32_t restart_at = 0;
+
+#if defined(HIVE_BRIDGE_UART)
+constexpr bool link_is_usb_build() { return false; }
+#else
+constexpr bool link_is_usb_build() { return true; }
+#endif
+
+// Switch where the Hive is: {"link":"uart"} or {"link":"usb"}.
+void handle_hivelink(AsyncWebServerRequest *req) {
+  String line = body;
+  body = "";
+  JsonDocument d;
+#ifndef HIVE_BRIDGE_UART
+  return req->send(404, "text/plain", "this build has one Hive link");
+#endif
+  if (deserializeJson(d, line) || (d["link"] != "uart" && d["link"] != "usb"))
+    return req->send(400, "text/plain", "link must be uart or usb");
+  if (judge_window_open())
+    return req->send(409, "text/plain", "a round is open: wait until it ends");
+  settings.putString("hivelink", d["link"].as<const char *>());
+  restart_at = millis() + 800;
+  req->send(204);
+}
+
+// Back to Wi-Fi setup: the Bridge restarts as its own network with the
+// setup page.
+void handle_wifisetup(AsyncWebServerRequest *req) {
+  if (judge_window_open())
+    return req->send(409, "text/plain", "a round is open: wait until it ends");
+  settings.putString("mode", "setup");
+  restart_at = millis() + 800;
+  req->send(204);
 }
 
 }  // namespace
@@ -636,6 +678,8 @@ void console_begin(const char *fw_version) {
   web.on("/tags", HTTP_POST, handle_tags_post, nullptr, collect);
   web.on("/send", HTTP_POST, handle_send, nullptr, collect);
   web.on("/bridge", HTTP_GET, handle_bridge);
+  web.on("/hivelink", HTTP_POST, handle_hivelink, nullptr, collect);
+  web.on("/wifisetup", HTTP_POST, handle_wifisetup);
   web.begin();
   hive_port_begin();
   judge_begin(on_judge);
@@ -643,6 +687,7 @@ void console_begin(const char *fw_version) {
 }
 
 void console_loop() {
+  if (restart_at && millis() > restart_at) ESP.restart();
   static uint32_t last_remind = 0;
   xSemaphoreTakeRecursive(lock, portMAX_DELAY);
   pump();
@@ -674,8 +719,8 @@ void console_loop() {
       oversize++;
     else if (rx[0] == '{')
       on_hive_line(rx);
-#if !defined(HIVE_BRIDGE_USB_HOST) && !defined(HIVE_BRIDGE_UART)  // else these are the Hive's
-    else if (rx_len)
+#if !defined(HIVE_BRIDGE_USB_HOST)  // else these are the Hive's
+    else if (rx_len && (hive_link_usb() || link_is_usb_build()))
       on_command(rx);
 #endif
     rx_len = 0;
@@ -684,7 +729,7 @@ void console_loop() {
 #ifdef HIVE_BRIDGE_UART
   // The Hive has the UART, so settings are typed on this board's USB.
   static String typed;
-  while (Serial.available()) {
+  while (!hive_link_usb() && Serial.available()) {
     char c = Serial.read();
     if (c == '\n') {
       typed.trim();

@@ -311,6 +311,13 @@ the TX and RX pads: GPIO43 sends, GPIO44 receives) or
   antenna, the Pi.
 - Controller numbers were copied from board 13 with `set_label`.
 
+## Setup page, AP console and Hive link (0.9.0, Dec 12)
+
+- **Setup page.** With no saved Wi-Fi (or after the console's **Wi-Fi setup** button, or BOOT held at power-on) the Bridge puts up `HiveBridge-xxxxxx` with a BuzzAir-branded page: pick a network, type the password, optional console password.
+- **Console without a router.** The same page has *Open the console on this network*. The Bridge then keeps its own network up and serves the console at `http://192.168.4.1` (any name typed on that network lands there). No internet, so no server uplink. **Wi-Fi setup** in the console goes back to the setup page; BOOT at power-on forgets everything.
+- **Hive link.** On the UART builds (C3, S3 SuperMini) the console's Bridge card has a **Hive link** button that switches between the wire (UART) and the board's own USB serial (laptop `tools/hive_relay.py` as the cable). It is stored and the Bridge restarts. Both buttons wait while a round is open.
+- Bench, wired S3 pair (#48 Hive, #49 Bridge, 17 controllers): 1700/1700 presses on the page, lockout 480/480, missed 0. Running a firmware build on the laptop at the same time made the page lose lines, so keep the laptop quiet during a run.
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:

@@ -43,7 +43,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.8.1";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.9.0";
 constexpr char HOST_NAME[] = "buzzair";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;
@@ -97,48 +97,91 @@ void scan_networks() {
     if (name.isEmpty() || seen.indexOf("\n" + name + "\n") >= 0) continue;
     seen += name + "\n";
     int rssi = WiFi.RSSI(i);
+    int bars = rssi > -60 ? 3 : rssi > -75 ? 2 : 1;
     list += "<label class=net><input type=radio name=pick value=\"" +
-            html_escape(name) + "\"><span>" + html_escape(name) +
+            html_escape(name) + "\"><span class=nm>" + html_escape(name) +
             "</span><small>" +
-            (rssi > -60 ? "strong" : rssi > -75 ? "fair" : "weak") +
-            (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? ", open" : "") +
-            "</small></label>";
+            (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "open &middot; " : "") +
+            "</small><i class=\"sig s" + String(bars) + "\"><b></b><b></b><b></b></i></label>";
   }
   WiFi.scanDelete();
   network_list = list.length() ? list : "<p>No networks found.</p>";
 }
 
-// Shared page head. 16px inputs: iPhones zoom in on anything smaller.
+// Shared page head, in the console's colors. 16px inputs: iPhones zoom
+// in on anything smaller.
 String page_head() {
   return "<!DOCTYPE html><html><head><meta charset=utf-8>"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>Hive Bridge setup</title><style>"
+         "<meta name=theme-color content=#15110c>"
+         "<title>BuzzAir setup</title><style>"
          "*{box-sizing:border-box}"
-         "body{font:16px/1.4 -apple-system,sans-serif;margin:0 auto;"
-         "max-width:420px;padding:16px;overflow-wrap:anywhere}"
-         "h2{font-size:20px;margin:0 0 12px}"
-         "input[type=text],input[type=password],button{width:100%;"
-         "font-size:16px;padding:10px}"
-         ".net{display:flex;align-items:center;gap:10px;padding:10px 0;"
-         "border-bottom:1px solid #ddd}"
-         ".net span{flex:1;min-width:0}.net small{color:#666}"
-         "</style></head><body>";
+         "body{margin:0;background:#15110c;color:#fbf7ee;"
+         "font:16px/1.45 'Nunito Sans','Segoe UI',system-ui,-apple-system,sans-serif}"
+         "main{max-width:440px;margin:0 auto;padding:20px 16px 40px;overflow-wrap:anywhere}"
+         ".brand{display:flex;align-items:center;gap:12px;margin:4px 0 20px;"
+         "font-size:24px;font-weight:700}"
+         ".brand span{color:#f2b630;font-weight:600}"
+         ".logo{width:48px;height:48px;border-radius:14px;background:#f2b630;"
+         "display:flex;align-items:center;justify-content:center;font-size:28px;"
+         "box-shadow:0 0 0 4px #f2b63033}"
+         ".card{background:#241e16;border:1px solid #ffffff14;border-radius:14px;"
+         "padding:18px;margin-bottom:16px}"
+         "h2{font-size:18px;margin:0 0 4px}"
+         ".sub{color:#a89c88;margin:0 0 12px;font-size:14px}"
+         ".over{color:#a89c88;font-size:12px;letter-spacing:.08em;text-transform:uppercase;"
+         "margin:0 0 8px}"
+         "label.l{display:block;color:#d9cdb8;font-size:14px;margin:14px 0 6px}"
+         "input[type=text],input[type=password]{width:100%;font-size:16px;"
+         "padding:12px;color:#fbf7ee;background:#15110c;border:1px solid #ffffff2a;"
+         "border-radius:10px}"
+         "input:focus{outline:2px solid #f2b630;outline-offset:1px}"
+         "button,.btn{display:block;width:100%;text-align:center;font-weight:600;font-size:16px;"
+         "font-family:inherit;padding:14px;border-radius:10px;border:1px solid #ffffff22;"
+         "background:#3a3024;color:#fbf7ee;cursor:pointer;text-decoration:none;margin-top:10px}"
+         "button.pri{background:#f2b630;color:#1f1a14;border-color:#f2b630}"
+         ".net{display:flex;align-items:center;gap:10px;padding:12px 4px;"
+         "border-bottom:1px solid #ffffff14;cursor:pointer}"
+         ".net:last-child{border-bottom:0}"
+         ".net input{accent-color:#f2b630;width:18px;height:18px}"
+         ".nm{flex:1;min-width:0}.net small{color:#a89c88}"
+         ".sig{display:inline-flex;align-items:flex-end;gap:2px;height:16px}"
+         ".sig b{width:4px;background:#ffffff26;border-radius:1px}"
+         ".sig b:nth-child(1){height:6px}.sig b:nth-child(2){height:11px}"
+         ".sig b:nth-child(3){height:16px}"
+         ".s1 b:nth-child(1),.s2 b:nth-child(-n+2),.s3 b{background:#f2b630}"
+         ".err{background:#ff5c5c14;border:1px solid #ff5c5c66;border-radius:10px;"
+         "padding:10px 12px;color:#ff9a9a;margin-bottom:14px}"
+         "a{color:#f2b630}.fine{color:#a89c88;font-size:13px;text-align:center}"
+         "</style></head><body><main>"
+         "<div class=brand><span class=logo role=img aria-label=bee>&#x1F41D;</span>"
+         "<div>BuzzAir <span>Hive Bridge</span></div></div>";
 }
 
 String html_form(const String &message = "") {
-  String s = page_head() + "<h2>Hive Bridge Wi-Fi setup</h2>";
-  if (message.length()) {
-    s += "<p style='color:#b00020'>" + message + "</p>";
-  }
-  s += "<form method=POST action=/save>" + network_list +
-       "<p><a href=/scan>Scan again</a> &middot; 2.4 GHz networks only</p>"
-       "<p>Or type a hidden network's name"
-       "<input type=text name=ssid autocapitalize=off autocorrect=off></p>"
-       "<p>Password<input type=password name=pass></p>"
-       "<p>Console password, to stop others on this network using it (blank "
-       "for none).<input type=password name=console></p>"
-       "<p><button type=submit>Join</button></p>"
-       "</form></body></html>";
+  String s = page_head();
+  if (message.length()) s += "<div class=err>" + message + "</div>";
+  s += "<form method=POST action=/save><div class=card>"
+       "<p class=over>Step 1</p><h2>Join your Wi-Fi</h2>"
+       "<p class=sub>Pick the network the Bridge should use. 2.4 GHz only.</p>" +
+       network_list +
+       "<a class=btn href=/scan>Scan again</a>"
+       "<label class=l>Hidden network? Type its name</label>"
+       "<input type=text name=ssid autocapitalize=off autocorrect=off>"
+       "<label class=l>Wi-Fi password</label><input type=password name=pass>"
+       "<label class=l>Console password (optional)</label>"
+       "<input type=password name=console>"
+       "<p class=sub style='margin-top:6px'>Stops others on the network from using the "
+       "console. Leave blank for none.</p>"
+       "<button class=pri type=submit>Save and join</button></div></form>"
+       "<form method=POST action=/apconsole><div class=card>"
+       "<p class=over>Or</p><h2>Use the console right here</h2>"
+       "<p class=sub>No router needed. The Bridge keeps this network up and serves the "
+       "console on it at <b>192.168.4.1</b>. There is no internet, so no server uplink. "
+       "Switch back any time from the console's Wi-Fi setup button.</p>"
+       "<button type=submit>Open the console on this network</button></div></form>"
+       "<p class=fine>BuzzAir &middot; fw " + String(HIVE_BRIDGE_FW_VERSION) + "</p>"
+       "</main></body></html>";
   return s;
 }
 
@@ -165,23 +208,35 @@ void handle_save() {
   prefs.putString("pass", pass);
   prefs.putString("conpw", server.arg("console"));
   prefs.remove("session");  // signs every browser out
+  prefs.remove("mode");
   server.send(200, "text/html",
-              page_head() + "<h2>Saved.</h2><p>Rebooting to join " +
+              page_head() + "<div class=card><h2>Saved.</h2><p>Rebooting to join <b>" +
                   html_escape(ssid) +
-                  "&hellip;</p>"
+                  "</b>&hellip;</p>"
                   "<p>This setup network now disappears. Put your phone or laptop "
                   "back on <b>" + html_escape(ssid) +
                   "</b>, wait about 20 seconds, then open the console:</p>"
-                  "<p><a href=\"http://" + HOST_NAME + ".local/\">http://" +
-                  HOST_NAME + ".local</a></p>"
-                  "<p>If this setup network comes back, the join failed: check "
-                  "the password.</p></body></html>");
+                  "<a class=btn href=\"http://" + HOST_NAME + ".local/\">http://" +
+                  HOST_NAME + ".local</a>"
+                  "<p class=sub>If this setup network comes back, the join failed: "
+                  "check the password.</p></div></main></body></html>");
   delay(1500);
   ESP.restart();
 }
 
-void start_ap() {
-  ap_mode = true;
+void handle_apconsole() {
+  prefs.putString("mode", "apcon");
+  server.send(200, "text/html",
+              page_head() + "<div class=card><h2>Starting the console&hellip;</h2>"
+                  "<p>The Bridge is restarting. The network <b>" + html_escape(ap_ssid) +
+                  "</b> drops for a few seconds. Rejoin it, then open:</p>"
+                  "<a class=btn href=\"http://192.168.4.1/\">http://192.168.4.1</a>"
+                  "</div></main></body></html>");
+  delay(1500);
+  ESP.restart();
+}
+
+void make_ap_name() {
   // The factory MAC from eFuse: WiFi.macAddress() leaves the buffer
   // untouched unless the station interface is running.
   uint8_t mac[6];
@@ -189,6 +244,29 @@ void start_ap() {
   char name[24];
   snprintf(name, sizeof(name), "HiveBridge-%02X%02X%02X", mac[3], mac[4], mac[5]);
   ap_ssid = name;
+}
+
+// The console on our own network, for a venue with no router.
+bool ap_console = false;
+
+void start_ap_console() {
+  ap_console = true;
+  make_ap_name();
+  WiFi.setHostname(HOST_NAME);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(ap_ssid.c_str());
+  IPAddress ip = WiFi.softAPIP();
+  dns.start(53, "*", ip);  // any name typed on this network reaches the console
+  console_begin(HIVE_BRIDGE_FW_VERSION);
+  if (MDNS.begin(HOST_NAME)) MDNS.addService("http", "tcp", 80);
+  oled_lines("Hive Bridge", "AP: " + ap_ssid, "http://" + ip.toString(), "console, no router");
+  Serial.printf("[hive_bridge] AP console %s up, http://%s\n", ap_ssid.c_str(),
+                ip.toString().c_str());
+}
+
+void start_ap() {
+  ap_mode = true;
+  make_ap_name();
 
   WiFi.mode(WIFI_AP_STA);  // the station half is only for scanning
   scan_networks();
@@ -200,6 +278,7 @@ void start_ap() {
   server.on("/", HTTP_GET, []() { server.send(200, "text/html", html_form()); });
   server.on("/scan", HTTP_GET, handle_scan);
   server.on("/save", HTTP_POST, handle_save);
+  server.on("/apconsole", HTTP_POST, handle_apconsole);
   server.onNotFound(handle_not_found);
   server.begin();
 
@@ -258,7 +337,8 @@ void setup() {
   prefs.begin("hivebridge", false);
 
   bool forget = false;
-  if (!prefs.getString("ssid", "").isEmpty()) {
+  String mode = prefs.getString("mode", "");
+  if (!prefs.getString("ssid", "").isEmpty() || mode == "apcon") {
     oled_lines("Hive Bridge", "press BOOT now to", "forget saved Wi-Fi");
     uint32_t start = millis();
     while (!forget && millis() - start < FORGET_WINDOW_MS) {
@@ -270,9 +350,16 @@ void setup() {
     Serial.println("[hive_bridge] BOOT pressed: forgetting saved Wi-Fi");
     prefs.remove("ssid");
     prefs.remove("pass");
+    prefs.remove("mode");
+    mode = "";
   }
 
-  if (!forget && try_join_saved()) {
+  if (mode == "apcon") {
+    start_ap_console();
+  } else if (mode == "setup") {  // the console's Wi-Fi setup button
+    prefs.remove("mode");
+    start_ap();
+  } else if (!forget && try_join_saved()) {
     ap_mode = false;
     WiFi.setSleep(false);  // power saving adds ~100 ms to every reply
     console_begin(HIVE_BRIDGE_FW_VERSION);
@@ -293,7 +380,7 @@ void print_status() {
   if (millis() - last < 5000) return;
   last = millis();
   // One printf per line: the console's commands share this port.
-  if (ap_mode) {
+  if (ap_mode || ap_console) {
     Serial.printf("[hive_bridge] fw %s oled=%s ap %s http://%s clients=%d\n",
                   HIVE_BRIDGE_FW_VERSION, oled_ok ? "ok" : "MISSING", ap_ssid.c_str(),
                   WiFi.softAPIP().toString().c_str(), WiFi.softAPgetStationNum());
@@ -307,7 +394,10 @@ void print_status() {
 
 void loop() {
   print_status();
-  if (ap_mode) {
+  if (ap_console) {
+    dns.processNextRequest();
+    console_loop();
+  } else if (ap_mode) {
     dns.processNextRequest();
     server.handleClient();
     // The router may simply have come up after us: try the saved network

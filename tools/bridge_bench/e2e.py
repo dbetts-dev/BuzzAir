@@ -12,6 +12,7 @@ def post(o):
 
 def judge(t,p): return {"type":t,"timestamp":int(time.time()*1000),"payload":p}
 RESET=judge("RESET",{})
+TIE_IDS=["1","3","4","5","6","7"]  # six: the window is too short for all of them at 5 ms apart
 v=View("e2e-run"); time.sleep(3); b0=bridge()
 def since(n): return [e["obj"] for e in v.ev[n:] if e.get("dir")=="in"]
 def wait(n,key,secs):
@@ -46,7 +47,7 @@ report("controller 1 locked out",*soak(30,60,("1",)),failed=("1",))
 # near-simultaneous presses: is the order on the page the order they fired?
 post(RESET); time.sleep(1)
 for gap in (5000,2000,1000):
-    n=len(v.ev); post({"buzzair":"test","mode":"tie","rounds":50,"spacing_us":gap,"e2e":True}); res=wait(n,"test_result",60); time.sleep(2)
+    n=len(v.ev); post({"buzzair":"test","mode":"tie","rounds":50,"spacing_us":gap,"e2e":True,"ids":TIE_IDS}); res=wait(n,"test_result",60); time.sleep(2)
     rounds=[]; 
     for o in since(n):
         if o.get("buzzair")=="tie_fire": rounds.append((o["order"],[]))
