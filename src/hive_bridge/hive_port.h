@@ -6,5 +6,8 @@
 // (HIVE_BRIDGE_USB_HOST) the Hive is plugged into the board itself.
 #include <Arduino.h>
 
+// True when the Hive is on this board's USB serial. On a UART build that is
+// a setting; otherwise it follows the build.
+bool hive_link_usb();
 Stream &hive_port();
 void hive_port_begin();

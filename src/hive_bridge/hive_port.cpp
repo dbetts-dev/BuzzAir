@@ -3,16 +3,28 @@
 
 #if defined(HIVE_BRIDGE_UART)
 
+#include <Preferences.h>
+
 #include "config.h"
 
-Stream &hive_port() { return Serial1; }
+// Chosen on the console page, kept across restarts: the wire (UART), or
+// this board's own USB serial with tools/hive_relay.py as the cable.
+static bool usb_link = false;
+
+bool hive_link_usb() { return usb_link; }
+Stream &hive_port() { return usb_link ? static_cast<Stream &>(Serial) : static_cast<Stream &>(Serial1); }
 void hive_port_begin() {
+  Preferences p;
+  p.begin("hivebridge", true);
+  usb_link = p.getString("hivelink", "uart") == "usb";
+  p.end();
   Serial1.setRxBufferSize(16384);  // a status reply is a few KB
   Serial1.begin(HIVE_UART_BAUD, SERIAL_8N1, HIVE_UART_RX_PIN, HIVE_UART_TX_PIN);
 }
 
 #elif !defined(HIVE_BRIDGE_USB_HOST)
 
+bool hive_link_usb() { return false; }
 Stream &hive_port() { return Serial; }
 void hive_port_begin() {}
 
@@ -219,6 +231,7 @@ UsbHive usb_hive;
 
 }  // namespace
 
+bool hive_link_usb() { return false; }
 Stream &hive_port() { return usb_hive; }
 
 void hive_port_begin() {
