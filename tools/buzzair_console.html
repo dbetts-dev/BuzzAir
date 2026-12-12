@@ -548,6 +548,14 @@ async function bridgeWifiSetup() {
   bridgeMsg = r.ok ? "Restarting as its own network. Join HiveBridge-xxxxxx, then open http://192.168.4.1 and pick Wi-Fi settings." : "Not changed: " + await r.text();
   render();
 }
+async function identifyBridge() {
+  await fetch("/identify", {method: "POST"});
+  bridgeMsg = "The Bridge's LED is blinking."; render();
+}
+function identifyHive() {
+  send({buzzair: "identify_hive"});
+  bridgeMsg = "The Hive's LED is blinking (needs newer Hive firmware)."; render();
+}
 function drawBridge() {
   const b = S.bridgeInfo;
   if (!b) return;
@@ -560,7 +568,10 @@ function drawBridge() {
 <p class="big" style="color:#4cff91">${b.link === "uart" ? "Wire (UART)" : "USB cable"}</p>
 <p class="cmd">Where the Bridge listens for the Hive. The USB cable setting is for a laptop running hive_relay.py.</p>
 <div class="row"><button class="btn ${armed === "link" ? "danger" : ""}" onclick="bridgeLink('${b.link === "uart" ? "usb" : "uart"}')">${armed === "link" ? "Tap again to restart" : "Switch to " + (b.link === "uart" ? "USB cable" : "wire (UART)")}</button></div></div>` : "";
-  $("b-cards").innerHTML = wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
+  const ident = `<div class="card"><p class="over">Which one is which?</p>
+<p class="cmd">Blinks the board's own LED for 6 seconds, so you can pick the right one out of the case.</p>
+<div class="row"><button class="btn pri" onclick="identifyBridge()">Identify Bridge</button><button class="btn pri" onclick="identifyHive()" ${S.conn ? "" : "disabled"}>Identify Hive</button></div></div>`;
+  $("b-cards").innerHTML = ident + wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
 }
 
 async function askBridge() {
