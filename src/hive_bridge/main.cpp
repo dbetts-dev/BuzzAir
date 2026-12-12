@@ -39,11 +39,12 @@
 #include <Preferences.h>
 
 #include "console.h"
+#include "ota.h"
 #include "screen.h"
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.9.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.10.0";
 constexpr char HOST_NAME[] = "buzzair";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;
@@ -343,6 +344,7 @@ bool try_join_saved() {
 void setup() {
   Serial.setRxBufferSize(16384);  // a status reply is a few KB
   Serial.begin(115200);
+  ota_boot_check();  // may go back to the previous firmware
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
 #if defined(PIN_NEOPIXEL) && defined(NEOPIXEL_POWER)
@@ -418,6 +420,7 @@ void print_status() {
 
 void loop() {
   print_status();
+  ota_tick();
   if (ap_console) {
     dns.processNextRequest();
     console_loop();

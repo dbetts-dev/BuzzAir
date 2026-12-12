@@ -318,6 +318,37 @@ the TX and RX pads: GPIO43 sends, GPIO44 receives) or
 - **Hive link.** On the UART builds (C3, S3 SuperMini) the console's Bridge card has a **Hive link** button that switches between the wire (UART) and the board's own USB serial (laptop `tools/hive_relay.py` as the cable). It is stored and the Bridge restarts. Both buttons wait while a round is open.
 - Bench, wired S3 pair (#48 Hive, #49 Bridge, 17 controllers): 1700/1700 presses on the page, lockout 480/480, missed 0. Running a firmware build on the laptop at the same time made the page lose lines, so keep the laptop quiet during a run.
 
+## Firmware updates from the console (0.10.0, Dec 12)
+
+Stage 1 of over-the-air updates: the Bridge updates itself. The Hive and
+the controllers still flash over USB (stages 2 and 3, not built).
+
+- **How.** Build on the laptop (`pio run -e hive_bridge_s3sm`, or the env
+  for that board), open the console's **Bridge** tab, pick
+  `.pio/build/<env>/firmware.bin` and tap **Install** twice. The page shows
+  progress; the Bridge restarts about 1.5 s after the upload checks out.
+  With no console password set, a shell can send it too:
+  `curl --data-binary @firmware.bin -H "Content-Type: application/octet-stream" http://buzzair.local/ota`.
+- **Where it goes.** The spare app slot (every Bridge env already has two:
+  1.9 MB each on `min_spiffs.csv`). The running firmware is not touched
+  until the whole image is in and verified, so a broken upload or a lost
+  connection changes nothing.
+- **Checks.** The image must be an ESP32 image for this chip, and must
+  carry the Bridge's marker for this board (`BuzzAirImage:hive_bridge/<board>;`,
+  boards `s3-supermini`, `xiao-c3`, `s3-feather`, `s2-tft-feather`). A
+  controller or Hive image, or a Bridge build for another board, is
+  refused. Builds for the same board (UART or relay, screen or none) can
+  replace each other.
+- **Rounds.** Refused while a judge window is open, and stopped (nothing
+  changed) if one opens during the upload.
+- **Rollback.** A new image is on trial for its first minute. If it
+  crashes (panic or watchdog reset) three times before then, the Bridge
+  boots the previous image again and the card says so. A firmware that
+  runs but can't serve the console has to be fixed over USB.
+- **Sign-in.** `/ota` is behind the console password like every other
+  page. The upload is checked for the sign-in before any byte is written.
+- The first update-capable firmware (0.10.0) still goes on over USB once.
+
 ## USB host build (untested)
 
 `pio run -e hive_bridge_usbhost`. The USB port then belongs to the Hive:
