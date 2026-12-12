@@ -1,4 +1,8 @@
-# BuzzAir 🐝
+<p align="center">
+  <img src="design/buzzair-mark.svg" alt="BuzzAir" width="160">
+</p>
+
+# BuzzAir
 
 Wireless, battery-powered buzzers for a live game show. BuzzAir is a
 drop-in core module that goes inside hand-controller housings and
