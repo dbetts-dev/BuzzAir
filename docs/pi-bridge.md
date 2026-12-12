@@ -144,3 +144,23 @@ py tools\buzzair_console.py COM18 --game-tcp 7001
 A stand-in for Brian's server connects to `127.0.0.1:7001`, sends judge
 lines and receives the game lines. That is how the delay and lockout
 figures above were measured.
+
+## Watching the game without touching it
+
+`tools/pi/pi_monitor.mjs` is a read-only monitor for the Pi, with or
+without the bridge. It listens to the judge's own buzzer socket
+(`ws://127.0.0.1:3001/ws/buzzer`), which the server pushes every event
+to and never takes commands from, so it cannot change a round. It is not
+copied into Brian's repo: copy it to the Pi by hand.
+
+```bash
+scp tools/pi/pi_monitor.mjs <user>@<pi>:~/
+node ~/pi_monitor.mjs            # on the Pi; Ctrl+C to stop
+```
+
+It prints and logs (`~/buzzair-monitor-<date>.jsonl`, one JSON object
+per line) every judge event with a millisecond time, one summary per
+round (presses, winner, time from arm to win), and every 30 s or on any
+change: CPU temperature, throttling, load and the USB serial devices
+present. It needs no install: Node 22 has WebSocket built in, and older
+Node uses the `ws` package already in `~/game-show/server`.
