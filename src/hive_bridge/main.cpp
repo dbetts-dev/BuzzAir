@@ -108,6 +108,7 @@ void scan_networks() {
   network_list = list.length() ? list : "<p>No networks found.</p>";
 }
 
+#define BEE_SVG "<svg viewBox=\"0 0 16 10\" width=\"160\" height=\"100\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"BuzzAir bee\"><rect x=\"2\" y=\"0\" width=\"1\" height=\"1\" fill=\"#d9cdb8\"/><rect x=\"10\" y=\"0\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"11\" y=\"0\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"12\" y=\"0\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"3\" y=\"1\" width=\"1\" height=\"1\" fill=\"#d9cdb8\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"10\" y=\"1\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"11\" y=\"1\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"12\" y=\"1\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"13\" y=\"1\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"2\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"2\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"15\" y=\"2\" width=\"1\" height=\"1\" fill=\"#9fd8ff\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"3\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"14\" y=\"3\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#ffffff\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#ffffff\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"4\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"14\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"15\" y=\"4\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#ffffff\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"5\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"14\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"15\" y=\"5\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"6\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"14\" y=\"6\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"7\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"11\" y=\"7\" width=\"1\" height=\"1\" fill=\"#5a3b0a\"/><rect x=\"12\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"13\" y=\"7\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"9\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"10\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"11\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"12\" y=\"8\" width=\"1\" height=\"1\" fill=\"#f2b630\"/><rect x=\"6\" y=\"9\" width=\"1\" height=\"1\" fill=\"#d9cdb8\"/></svg>"
 // Shared page head, in the console's colors. 16px inputs: iPhones zoom
 // in on anything smaller.
 String page_head() {
@@ -152,17 +153,44 @@ String page_head() {
          ".s1 b:nth-child(1),.s2 b:nth-child(-n+2),.s3 b{background:#f2b630}"
          ".err{background:#ff5c5c14;border:1px solid #ff5c5c66;border-radius:10px;"
          "padding:10px 12px;color:#ff9a9a;margin-bottom:14px}"
+         ".hero{text-align:center;margin:8px 0 18px}"
+         "h1{font-size:30px;line-height:1.15;margin:10px 0 6px}"
+         ".tag{color:#d9cdb8;margin:0}"
+         ".lead{text-align:center;font-weight:700;margin:22px 0 6px;color:#d9cdb8}"
+         ".big{display:block;width:100%;text-align:center;font-weight:600;font-size:20px;"
+         "font-family:inherit;text-transform:uppercase;letter-spacing:.04em;padding:18px;"
+         "border-radius:999px;border:0;background:#f2b630;color:#1f1a14;cursor:pointer;"
+         "text-decoration:none;margin:0}"
+         "button.big{background:#3a3024;color:#fbf7ee;border:1px solid #ffffff22}"
+         ".sub2{color:#a89c88;font-size:14px;text-align:center;margin:10px 8px 22px}"
          "a{color:#f2b630}.fine{color:#a89c88;font-size:13px;text-align:center}"
          "</style></head><body><main>"
          "<div class=brand><span class=logo role=img aria-label=bee>&#x1F41D;</span>"
          "<div>BuzzAir <span>Hive Bridge</span></div></div>";
 }
 
+// The welcome page: two big choices, like a phone's captive-portal sheet.
+String html_landing() {
+  String s = page_head();
+  s += "<div class=hero>" BEE_SVG "<h1>Welcome to BuzzAir</h1>"
+       "<p class=tag>The Hive Bridge: game console, judge and server link.</p></div>"
+       "<p class=lead>Next steps</p>"
+       "<a class=big href=/wifi>Wi-Fi settings</a>"
+       "<p class=sub2>Join your venue's Wi-Fi, so the Bridge can reach the internet.</p>"
+       "<form method=POST action=/apconsole><button class=big type=submit>"
+       "To the console</button></form>"
+       "<p class=sub2>Just trying it out? Use the console right here, with no router "
+       "and no server uplink.</p>"
+       "<p class=fine>BuzzAir &middot; fw " + String(HIVE_BRIDGE_FW_VERSION) + "</p>"
+       "</main></body></html>";
+  return s;
+}
+
 String html_form(const String &message = "") {
   String s = page_head();
   if (message.length()) s += "<div class=err>" + message + "</div>";
   s += "<form method=POST action=/save><div class=card>"
-       "<p class=over>Step 1</p><h2>Join your Wi-Fi</h2>"
+       "<h2>Join your Wi-Fi</h2>"
        "<p class=sub>Pick the network the Bridge should use. 2.4 GHz only.</p>" +
        network_list +
        "<a class=btn href=/scan>Scan again</a>"
@@ -174,12 +202,7 @@ String html_form(const String &message = "") {
        "<p class=sub style='margin-top:6px'>Stops others on the network from using the "
        "console. Leave blank for none.</p>"
        "<button class=pri type=submit>Save and join</button></div></form>"
-       "<form method=POST action=/apconsole><div class=card>"
-       "<p class=over>Or</p><h2>Use the console right here</h2>"
-       "<p class=sub>No router needed. The Bridge keeps this network up and serves the "
-       "console on it at <b>192.168.4.1</b>. There is no internet, so no server uplink. "
-       "Switch back any time from the console's Wi-Fi setup button.</p>"
-       "<button type=submit>Open the console on this network</button></div></form>"
+       "<a class=btn href=/>Back</a>"
        "<p class=fine>BuzzAir &middot; fw " + String(HIVE_BRIDGE_FW_VERSION) + "</p>"
        "</main></body></html>";
   return s;
@@ -188,11 +211,11 @@ String html_form(const String &message = "") {
 // Captive-portal catch-all: every unmatched path (including the OS's
 // own connectivity-check URLs, e.g. /generate_204, /hotspot-detect.html)
 // gets the same setup page, so phones pop it up on their own.
-void handle_not_found() { server.send(200, "text/html", html_form()); }
+void handle_not_found() { server.send(200, "text/html", html_landing()); }
 
 void handle_scan() {
   scan_networks();
-  server.sendHeader("Location", "/");
+  server.sendHeader("Location", "/wifi");
   server.send(302, "text/plain", "");
 }
 
@@ -275,7 +298,8 @@ void start_ap() {
 
   dns.start(53, "*", ip);  // answer every lookup with our own IP
 
-  server.on("/", HTTP_GET, []() { server.send(200, "text/html", html_form()); });
+  server.on("/", HTTP_GET, []() { server.send(200, "text/html", html_landing()); });
+  server.on("/wifi", HTTP_GET, []() { server.send(200, "text/html", html_form()); });
   server.on("/scan", HTTP_GET, handle_scan);
   server.on("/save", HTTP_POST, handle_save);
   server.on("/apconsole", HTTP_POST, handle_apconsole);
