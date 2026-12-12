@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BuzzAir Console</title>
+<!-- Brand fonts load without holding up the page: show Wi-Fi often has no internet. -->
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%9D%3C/text%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#15110c;--bar:#1f1a14;--panel:#241e16;--deep:#100c08;--line:#ffffff14;--text:#fbf7ee;--soft:#d9cdb8;--muted:#a89c88;--cyan:#f2b630;--green:#4cff91;--amber:#ffb14a;--red:#ff7a7a;--violet:#b07cff;--mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Nunito Sans","Segoe UI",system-ui,sans-serif}
-h1,h2,.big,.tile .n,.brand{font-family:Fredoka,"Segoe UI",sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Nunito Sans","Segoe UI",system-ui,-apple-system,sans-serif}
+h1,h2,.big,.tile .n,.brand{font-family:Fredoka,"Segoe UI",system-ui,-apple-system,sans-serif}
 a{color:var(--cyan)}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:10px 24px;border-bottom:1px solid #ffffff18;background:var(--bar);position:sticky;top:0;z-index:5}
 .brand{font-weight:700;font-size:22px;margin:0;display:flex;align-items:center;gap:10px}.brand span{color:var(--cyan);font-weight:600}
@@ -33,7 +33,7 @@ h2{margin:0;font-size:17px;font-weight:800}
 .big{font-size:26px;font-weight:800;margin:4px 0 2px}
 .mono{font-family:var(--mono)}
 .muted{color:var(--muted)}
-.cmd{font:11px var(--mono);color:var(--muted);margin:0}
+.cmd{font:11px var(--mono);color:var(--muted);margin:0;overflow-wrap:anywhere;min-width:0}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .between{justify-content:space-between}
 .grid-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
@@ -61,12 +61,13 @@ input[type=color]{padding:2px;width:56px}
 .meter i{display:block;height:6px;border-radius:3px}
 .feed p,.log p{margin:0;font:12px/1.7 var(--mono);white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .feed p{border-bottom:1px solid #ffffff0d;padding:3px 0}
-.log{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;height:560px;overflow:auto}
+.log{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;height:560px;height:min(560px,60vh);height:min(560px,60dvh);overflow:auto}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;color:var(--muted);font-weight:700;font-size:11px;letter-spacing:.8px;text-transform:uppercase;padding:7px 8px;border-bottom:1px solid #ffffff18;white-space:nowrap}
 td{padding:6px 8px;border-bottom:1px solid #ffffff0f;white-space:nowrap}
 td.num,th.num{text-align:right;font-family:var(--mono)}
+.banner[hidden]{display:none}
 .banner{border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .warn{background:#ffb14a14;border:1px solid #ffb14a66}
 .bad{background:#ff5c5c14;border:1px solid #ff5c5c66}
@@ -86,7 +87,66 @@ td.num,th.num{text-align:right;font-family:var(--mono)}
 #toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:420px}
 #toasts div{background:#3a3024;border:1px solid #ffffff2a;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 6px 24px #0008}
 .empty{color:var(--muted);font-size:13px;margin:0}
-pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:560px}
+pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;max-height:560px;max-height:min(560px,60dvh)}
+/* Touch screens (phones, tablets): 16px fields so iPhone Safari doesn't
+   zoom on focus, 44px targets. */
+@media (pointer:coarse){
+input,select{font-size:16px;min-height:44px}
+input[type=checkbox]{width:24px;height:24px;min-height:0}
+input[type=range]{min-height:0}
+button.btn,button.sm,.filters button,nav button{min-height:44px}
+.check{min-height:44px}
+.row>.danger:not(:first-child){margin-left:8px}
+.tile:hover{border-color:var(--line)}
+}
+@media (max-width:900px){nav button{padding:0 10px}}
+/* Phones: a short header (the brand row scrolls away, tabs and chips
+   stay), tiles first on Monitor, Setup numbers as cards. */
+@media (max-width:700px){
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:4px 12px 6px;top:-54px}
+.top .brand{font-size:18px;gap:8px;grid-column:1;grid-row:1;min-height:48px}
+.top .logo{width:32px;height:32px;font-size:19px;border-radius:9px}
+.top .snd{grid-column:2;grid-row:1}
+.top .snd .check{font-size:12px;gap:5px}
+nav{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
+nav::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+nav button{flex:none;padding:0 12px}
+.chips{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px}
+.chip{font-size:11px;padding:3px 7px}
+main{padding:14px 12px 40px}
+h1{font-size:21px}
+#m-cards{order:1;grid-template-columns:1fr 1fr;gap:8px}
+#m-cards .card{padding:10px 12px;gap:2px}
+#m-cards .big{font-size:19px;margin:0}
+#m-cards .cmd{display:none}
+#m-cards .chip{font-size:10px;padding:1px 5px}
+#tab-monitor .split{order:2}
+#m-boxes{order:3}
+.tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.tile{min-height:0;padding:10px;gap:4px}
+.tile .n{font-size:26px}
+.tile .chip{font-size:9px;padding:1px 4px}
+.tile .cmd{font-size:10px;overflow-wrap:anywhere}
+.tile.free{flex-direction:row;align-items:baseline;gap:8px;padding:8px 10px}
+.tile.free .n{font-size:18px}
+#s-numbers table,#s-numbers tbody,#s-numbers tr,#s-numbers td{display:block}
+#s-numbers tr.hd{display:none}
+#s-numbers tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:10px 0;border-bottom:1px solid #ffffff18}
+#s-numbers td{border:0;padding:0;white-space:normal}
+#s-numbers td:nth-child(1){font-size:22px!important}
+#s-numbers td:nth-child(3){grid-column:1/3;grid-row:2;font-size:12px}
+#s-numbers td:nth-child(4){grid-column:3;grid-row:1;text-align:right}
+#s-numbers td:nth-child(5){grid-column:3;grid-row:2;text-align:right}
+#s-numbers td:nth-child(5)::after{content:" dBm";color:var(--muted)}
+#s-numbers td:nth-child(6){grid-column:1/-1}
+#s-numbers td:nth-child(6) .row{gap:8px}
+#s-numbers td:nth-child(6) .danger{margin-left:auto}
+#t-results .grid-cards{grid-template-columns:1fr 1fr}
+#toasts{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:none}
+#toasts div{overflow-wrap:anywhere}
+}
+/* A phone on its side has no room for a sticky header. */
+@media (max-height:500px) and (pointer:coarse){.top{position:static}}
 </style>
 </head>
 <body>
@@ -100,7 +160,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 <button data-tab="shows">LED shows</button>
 <button data-tab="console">Console</button>
 </nav>
-<div class="row" style="gap:4px">
+<div class="row snd" style="gap:4px">
 <label class="check" title="Beep on every press (not during tests)"><input type="checkbox" id="snd-beep"> Beep</label>
 <label class="check" title="Say the controller's number"><input type="checkbox" id="snd-say"> Say number</label>
 </div>
@@ -108,6 +168,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 </header>
 
 <main>
+<div class="banner warn" id="hold" hidden style="margin-bottom:16px"></div>
 <!-- MONITOR -->
 <section class="tab" id="tab-monitor">
 <div class="row between">
@@ -184,7 +245,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 <div><h1>Bench tests</h1><p class="sub">Synthetic presses fired by the controllers, to prove delivery and ordering.</p></div>
 <div class="banner bad"><p style="margin:0;flex:1 1 400px"><b style="color:var(--red)">Not during a show.</b> While a test runs no controllerId lines are sent and real presses are ignored.</p><button class="btn danger" id="t-stop">Stop test</button></div>
 <div id="t-state"></div>
-<div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(400px,1fr))">
+<div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))">
 <div class="card">
 <h2>Soak: does every press arrive?</h2>
 <div class="row" style="align-items:flex-end">
@@ -215,7 +276,7 @@ pre{margin:0;font:12px/1.55 var(--mono);color:#e9dfcb;background:var(--deep);bor
 <div class="row"><button class="btn danger" id="sh-stop">Stop show</button><button class="btn pri" id="sh-start">Start</button></div>
 </div>
 <div class="split">
-<div class="wide"><div class="card"><div class="row between"><h2>Effect</h2><p class="cmd" id="sh-cmd"></p></div><div class="tiles" id="sh-fx" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))"></div></div></div>
+<div class="wide"><div class="card"><div class="row between"><h2>Effect</h2><p class="cmd" id="sh-cmd"></p></div><div class="tiles" id="sh-fx" style="grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr))"></div></div></div>
 <div class="side">
 <div class="card">
 <h2>Options</h2>
@@ -307,7 +368,11 @@ function takenOver() {
   document.body.insertAdjacentHTML("beforeend", `<div style="position:fixed;inset:0;z-index:99;background:#14100cee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center"><h2>Console opened somewhere else</h2><p class="muted">Only one page is live at a time.</p><button class="btn pri" onclick="location.reload()">Use here</button></div>`);
 }
 es.onmessage = (e) => [].concat(JSON.parse(e.data)).forEach(handle);  // Hive Bridge packs bursts
-es.onopen = () => { S.es = true; render(); setTimeout(() => { if (S.conn) { send({buzzair: "status"}); send({buzzair: "labels"}); } }, 600); };
+es.onopen = () => {
+  // A phone that slept or lost Wi-Fi: say so, as presses in the gap may be missing.
+  if (S.opened && !S.es) toast("Reconnected: refreshing status");
+  S.opened = true;
+  S.es = true; render(); setTimeout(() => { if (S.conn) { send({buzzair: "status"}); send({buzzair: "labels"}); } }, 600); };
 es.onerror = () => { S.es = false; if (es.readyState === 2) takenOver(); render(); };
 
 function handle(e) {
@@ -412,6 +477,7 @@ function draw() {
   if (S.tab === "tests") drawTests();
   if (S.tab === "shows") drawShows();
   if (S.tab === "console") drawConsole();
+  drawHold();
 }
 
 function drawChips() {
@@ -424,6 +490,21 @@ function drawChips() {
   if (S.bridge) h += chip(S.gameActive ? "GAME IN PLAY · setup waits" : "GAME IDLE", S.gameActive ? "#ff7a7a" : "#4cff91");
   if (S.locked) h += chip("READ-ONLY", "#ffb14a");
   $("chips").innerHTML = h;
+}
+
+// During a round (Pi or Hive Bridge) or when read-only, the server
+// refuses setup, tests and shows: grey those buttons out up front
+// instead of letting a tap end in a "Waiting" toast. Stops stay live.
+const GUARDED = ["m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
+  "c-identify", "c-renumber", "c-forget", "t-soak", "t-tie", "sh-start"];
+function drawHold() {
+  const why = S.locked ? "Read-only console: setup, tests and shows are off." :
+    S.gameActive ? "Game in play: setup, tests and shows wait until the round is over." : "";
+  const el = $("hold");
+  el.hidden = !why;
+  if (why && el.textContent !== why) el.innerHTML = `<b style="color:var(--amber)">${esc(why)}</b>`;
+  for (const id of GUARDED) { $(id).disabled = !!why; $(id).title = why; }
+  document.querySelectorAll("[data-identify],[data-renumber],[data-forget]").forEach((b) => { b.disabled = !!why; });
 }
 
 // The two boxes themselves. /bridge only exists when Hive Bridge serves
@@ -468,7 +549,7 @@ function drawMonitor() {
     let h = "";
     for (let n = 1; n <= 20; n++) {
       const c = byId[String(n)];
-      if (!c) { h += `<div class="tile" style="cursor:default"><p class="n muted">${n}</p><p class="cmd">free</p></div>`; continue; }
+      if (!c) { h += `<div class="tile free" style="cursor:default"><p class="n muted">${n}</p><p class="cmd">free</p></div>`; continue; }
       const col = HC[c.health] || "#a89c88", pct = c.rssi == null ? 0 : Math.max(4, Math.min(100, (c.rssi + 95) * 2.2));
       h += `<button class="tile" data-ctrl="${c.id}">
         <div class="row between" style="align-items:flex-start"><p class="n">${n}</p>${chip(c.health.toUpperCase(), col)}</div>
@@ -518,10 +599,10 @@ function drawSetup() {
   $("s-numbering").innerHTML = N ? `<div class="banner info"><p style="margin:0;flex:1 1 300px"><b>Numbering by pressing.</b> Press each controller's button in row order. Next press becomes <b>${N.next}</b>.</p><button class="btn sm" id="s-number-stop">Done</button></div>` : "";
   if (busy($("s-numbers"))) return;
   const rows = Object.entries(S.labels).sort((a, b) => a[0] - b[0]);
-  $("s-numbers").innerHTML = rows.length ? `<table><tr><th>No.</th><th>Housing</th><th>MAC</th><th>Health</th><th>RSSI</th><th>Actions</th></tr>${rows.map(([n, mac]) => {
+  $("s-numbers").innerHTML = rows.length ? `<table><tr class="hd"><th>No.</th><th>Housing</th><th>MAC</th><th>Health</th><th>RSSI</th><th>Actions</th></tr>${rows.map(([n, mac]) => {
     const c = ctrl(n), h = c ? c.health : "unknown";
     return `<tr><td class="mono" style="font-weight:800;font-size:15px">${n}</td>
-      <td><input data-tag="${esc(mac)}" value="${esc(tag(mac))}" placeholder="#__" style="width:80px;min-height:32px"></td>
+      <td><input data-tag="${esc(mac)}" value="${esc(tag(mac))}" placeholder="#__" style="width:80px"></td>
       <td class="mono muted">${esc(mac)}</td><td>${chip(h.toUpperCase(), HC[h] || "#a89c88")}</td><td class="num">${c && c.rssi != null ? c.rssi : "—"}</td>
       <td><div class="row" style="gap:6px"><button class="btn sm" data-identify="${n}">Identify</button><button class="btn sm" data-renumber="${n}">Renumber</button><button class="btn sm danger" data-forget="${n}">Forget</button></div></td></tr>`;
   }).join("")}</table>` : `<p class="empty">No numbers yet. Reload, or power a controller on.</p>`;
@@ -553,9 +634,9 @@ function drawController() {
     <div><div class="row" style="gap:8px">${chip(c.health.toUpperCase(), col)}${chip("fw " + (c.fw || "?"), "#d9cdb8")}</div>
     <p class="mono muted" style="margin:6px 0 0">${esc(c.mac)}${tag(c.mac) ? " · housing " + esc(tag(c.mac)) : ""}</p></div></div>
     ${warn}
-    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${FIELDS.map(([title, fs]) => `<div class="card"><p class="over">${title}</p><div class="kv">${fs.map(([k, help, f]) => {
+    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))">${FIELDS.map(([title, fs]) => `<div class="card"><p class="over">${title}</p><div class="kv">${fs.map(([k, help, f]) => {
       const v = c[k]; return `<p>${esc(help)}</p><p class="v">${v == null ? "—" : esc(f ? f(v) : v)}</p>`; }).join("")}</div></div>`).join("")}</div>
-    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+    <div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><p class="over">Signal history</p>${svg}</div>
     <div class="card"><p class="over">Its presses in recent fairness windows</p>${wins.length ? `<div class="kv">${wins.map((w) => { const sorted = w.presses.slice().sort((a, b) => a.delta_us - b.delta_us); const i = sorted.findIndex((p) => p.id === c.id), p = sorted[i];
       return `<p>${fmtT(w.t)} · place ${i + 1} of ${sorted.length}</p><p class="v" style="color:${i ? "#fbf7ee" : "#4cff91"}">${i ? "+" + ms(p.delta_us) : "first"} · line after ${ms(p.lat_us)}</p>`; }).join("")}</div>` : `<p class="empty">No presses from it yet.</p>`}</div></div>`;
