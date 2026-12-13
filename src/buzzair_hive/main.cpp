@@ -307,6 +307,17 @@ static TaskHandle_t loop_task = nullptr;
 // Wireless LED strip (packet.h StripHelloPacket / StripPacket).
 static StripHelloPacket strip_hello_rx{};
 static volatile bool strip_hello_pending = false;
+// Loop side (strip_tick / strip_forward, and status).
+static StripPacket strip_pkt{};
+static bool strip_have = false;      // a line to send
+static uint32_t strip_line_ms = 0;   // when the Hive got it
+static uint8_t strip_burst_left = 0;
+static uint32_t strip_burst_next_ms = 0;
+static bool strip_seen = false;
+static uint32_t strip_seen_ms = 0;
+static uint16_t strip_leds = 0;
+static char strip_fw[12] = "";
+static uint32_t strip_sent = 0, strip_too_big = 0;
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
@@ -1708,16 +1719,6 @@ static void handle_buzzair_cmd(JsonDocument &in) {
 // The Pi's strip lines go out over ESP-NOW (packet.h StripPacket) to a
 // strip that has said hello lately; nothing is sent otherwise. Only the
 // latest line is kept. Never touches presses, the window or serial.
-static StripPacket strip_pkt{};
-static bool strip_have = false;      // a line to send
-static uint32_t strip_line_ms = 0;   // when the Hive got it
-static uint8_t strip_burst_left = 0;
-static uint32_t strip_burst_next_ms = 0;
-static bool strip_seen = false;
-static uint32_t strip_seen_ms = 0;
-static uint16_t strip_leds = 0;
-static char strip_fw[12] = "";
-static uint32_t strip_sent = 0, strip_too_big = 0;
 
 static bool strip_present() {
   return strip_seen && millis() - strip_seen_ms < STRIP_SEEN_MS;
