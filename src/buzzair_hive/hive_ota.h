@@ -1,6 +1,9 @@
 #pragma once
 
 #include <ArduinoJson.h>
+#include <esp_partition.h>
+#include <stddef.h>
+#include <stdint.h>
 
 // Firmware updates for BuzzAirHive itself, pushed over the wire by the
 // Hive Bridge (or any laptop) as JSON lines. The image goes to the spare
@@ -30,3 +33,10 @@ bool hive_ota_busy();  // an upload is running
 
 // For status: running slot, room, trial, last result.
 void hive_ota_report(JsonObject o);
+
+// An image for the controllers: send ota_begin with "for":"controller"
+// and the same ota_data / ota_end. It is checked and kept in the spare
+// slot (not installed); ota_end answers "staged":true. ota_ctl.cpp
+// broadcasts it. Any Hive update, or another staging, replaces it.
+bool hive_ota_staged(size_t *size, uint8_t sha256[32], const esp_partition_t **part);
+void hive_ota_set_ctl_running(bool on);  // a carousel is using the slot

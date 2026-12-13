@@ -37,6 +37,7 @@
 
 #include "config.h"
 #include "packet.h"
+#include "ota.h"
 
 // --- State shared with the ISR -------------------------------------------
 // ISR does the minimum: capture micros(), set a flag. No Serial, no
@@ -932,6 +933,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     test_rx = true;
     return;
   }
+  if (data[0] >= PKT_OTA_BEGIN && data[0] <= PKT_OTA_ABORT && data[0] != PKT_OTA_STATUS) {
+    ota_on_recv(data, len);
+    return;
+  }
   if (data[0] == PKT_SHOW && len >= (int)sizeof(ShowPacket)) {
     // Time first: the show clock is set from this instant. Drop the
     // packet if loop has not taken the last one yet (another comes
@@ -991,6 +996,13 @@ static void scan_for_host() {
 }
 
 void setup() {
+  ota_boot_check();
+#ifdef BUZZAIR_TEST_CRASH
+  // Bench only: an image that crashes at every start, to prove the
+  // rollback (build with -DBUZZAIR_TEST_CRASH).
+  delay(1500);
+  abort();
+#endif
   Serial.begin(115200);
   delay(500);
   Serial.println("\n[buzzair] controller starting"
@@ -1110,6 +1122,17 @@ void loop() {
     }
   }
 
+  {
+    static uint8_t me[6];
+    static int16_t batt = BATTERY_MV_NOT_PRESENT;
+    static uint32_t batt_ms = 0;
+    if (!me[0] && !me[1] && !me[5]) esp_read_mac(me, ESP_MAC_WIFI_STA);
+    if (millis() - batt_ms > 2000) {  // the ADC read is not for every pass
+      batt_ms = millis();
+      batt = read_battery_mv();
+    }
+    ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
+  }
   handle_test_packet();
   handle_show_packet();
   run_tests();

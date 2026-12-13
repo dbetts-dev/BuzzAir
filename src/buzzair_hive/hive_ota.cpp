@@ -5,6 +5,7 @@
 #include <SHA2Builder.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <esp_system.h>
 #include <mbedtls/base64.h>
 
@@ -21,6 +22,12 @@ constexpr uint16_t CHIP_ID = 9;
 constexpr uint16_t CHIP_ID = 5;
 #endif
 const char MARK[] = "BuzzAirImage:hive/" HIVE_BOARD ";";
+// Staging: an image for the controllers, kept in the spare slot (not
+// installed) for the carousel in ota_ctl.cpp to broadcast.
+// Built when needed from pieces, so this text is not in the Hive's own
+// image (a Hive image must not pass as a controller image).
+char CTL_MARK[40];
+constexpr uint16_t CTL_CHIP_ID = 9;
 
 constexpr uint8_t CRASHES_BEFORE_ROLLBACK = 3;
 constexpr uint32_t TRIAL_MS = 60000;
@@ -37,6 +44,12 @@ bool mark_found = false;
 SHA256Builder sha;
 uint8_t want[32];
 uint32_t restart_at = 0;
+bool staging = false;
+const esp_partition_t *stage_part = nullptr;
+size_t erased_upto = 0;
+const char *mark = MARK;
+size_t mark_len = sizeof(MARK) - 1;
+bool ctl_running_flag = false;
 
 void fail(JsonDocument &out, const String &why) {
   if (Update.isRunning()) Update.abort();
@@ -61,6 +74,12 @@ void begin(JsonDocument &in, JsonDocument &out, const char *busy_why) {
   if (busy_why) return fail(out, busy_why);
   if (Update.isRunning()) Update.abort();  // an earlier upload that died
   running = false;
+  staging = !strcmp(in["for"] | "", "controller");
+  snprintf(CTL_MARK, sizeof(CTL_MARK), "%s%s%s", "BuzzAirImage:", "controller/", "s3;");
+  mark = staging ? CTL_MARK : MARK;
+  mark_len = staging ? strlen(CTL_MARK) : sizeof(MARK) - 1;
+  // Either kind of upload uses the spare slot: whatever was staged there is gone.
+  store.putUInt("stg_size", 0);
   seen = mark_at = 0;
   mark_found = false;
   total = in["size"] | 0u;
@@ -73,7 +92,12 @@ void begin(JsonDocument &in, JsonDocument &out, const char *busy_why) {
     if (*end) return fail(out, "bad checksum in the request");
   }
   if (!total) return fail(out, "empty upload");
-  if (!Update.begin(total, U_FLASH))
+  if (staging) {
+    if (ctl_running_flag) return fail(out, "a controller update is running: abort it first");
+    stage_part = esp_ota_get_next_update_partition(nullptr);
+    if (!stage_part || total > stage_part->size) return fail(out, "the image does not fit the spare slot");
+    erased_upto = 0;
+  } else if (!Update.begin(total, U_FLASH))
     return fail(out, String("can't start: ") + Update.errorString() +
                          " (the image may not fit the spare slot)");
   sha.begin();
@@ -102,10 +126,10 @@ void data(JsonDocument &in, JsonDocument &out) {
     if (seen + i < sizeof(header)) header[seen + i] = buf[i];
     if (mark_found) continue;
     char c = static_cast<char>(buf[i]);
-    if (c == MARK[mark_at]) {
-      if (++mark_at == sizeof(MARK) - 1) mark_found = true;
+    if (c == mark[mark_at]) {
+      if (++mark_at == mark_len) mark_found = true;
     } else {
-      mark_at = c == MARK[0] ? 1 : 0;
+      mark_at = c == mark[0] ? 1 : 0;
     }
   }
   size_t before = seen;
@@ -114,10 +138,22 @@ void data(JsonDocument &in, JsonDocument &out) {
   if (before < sizeof(header) && seen >= sizeof(header)) {
     if (header[0] != 0xE9) return fail(out, "not an ESP32 firmware image (use firmware.bin)");
     uint16_t chip = header[12] | (header[13] << 8);
-    if (chip != CHIP_ID) return fail(out, "this image is for a different chip than this Hive's");
+    if (chip != (staging ? CTL_CHIP_ID : CHIP_ID))
+      return fail(out, staging ? "this image is for a different chip than the controllers'"
+                               : "this image is for a different chip than this Hive's");
   }
   sha.add(buf, n);
-  if (Update.write(buf, n) != n) return fail(out, String("write failed: ") + Update.errorString());
+  if (staging) {
+    while (erased_upto < before + n) {
+      if (esp_partition_erase_range(stage_part, erased_upto, 4096) != ESP_OK)
+        return fail(out, "flash erase failed");
+      erased_upto += 4096;
+    }
+    if (esp_partition_write(stage_part, before, buf, n) != ESP_OK)
+      return fail(out, "flash write failed");
+  } else if (Update.write(buf, n) != n) {
+    return fail(out, String("write failed: ") + Update.errorString());
+  }
   out["ok"] = true;
   out["off"] = seen;
 }
@@ -125,11 +161,22 @@ void data(JsonDocument &in, JsonDocument &out) {
 void finish(JsonDocument &out) {
   if (!running) return fail(out, "no upload running");
   if (seen != total) return fail(out, "image incomplete: " + String(seen) + " of " + String(total));
-  if (!mark_found) return fail(out, "not a Hive image for this board (" HIVE_BOARD ")");
+  if (!mark_found)
+    return fail(out, staging ? "not a controller image (controller/s3)"
+                             : "not a Hive image for this board (" HIVE_BOARD ")");
   uint8_t got[32];
   sha.calculate();
   sha.getBytes(got);
   if (memcmp(got, want, 32)) return fail(out, "the image doesn't match its checksum: nothing installed");
+  if (staging) {
+    running = false;
+    store.putBytes("stg_sha", want, 32);
+    store.putString("stg_part", stage_part->label);
+    store.putUInt("stg_size", (uint32_t)total);
+    out["ok"] = true;
+    out["staged"] = true;
+    return;
+  }
   const esp_partition_t *now = esp_ota_get_running_partition();
   if (!Update.end(true)) return fail(out, String("check failed: ") + Update.errorString());
   running = false;
@@ -207,4 +254,18 @@ void hive_ota_report(JsonObject o) {
   o["trial"] = trial;
   o["busy"] = running;
   if (note.length()) o["note"] = note;
+  size_t sz = store.getUInt("stg_size", 0);
+  if (sz) o["staged"] = sz;
 }
+
+bool hive_ota_staged(size_t *size, uint8_t sha[32], const esp_partition_t **p) {
+  size_t sz = store.getUInt("stg_size", 0);
+  const esp_partition_t *next = esp_ota_get_next_update_partition(nullptr);
+  if (!sz || !next || store.getString("stg_part", "") != next->label) return false;
+  *size = sz;
+  store.getBytes("stg_sha", sha, 32);
+  *p = next;
+  return true;
+}
+
+void hive_ota_set_ctl_running(bool on) { ctl_running_flag = on; }
