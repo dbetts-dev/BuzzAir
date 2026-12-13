@@ -67,7 +67,13 @@ jobs:
           mkdir assets
           for d in site/*/; do e=$(basename "$d"); cp "$d/firmware.bin" "assets/${e}-firmware.bin"; done
           cp site/manifest.json assets/
-          gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+          # Safe to re-run: if the release exists (an earlier run got this far
+          # and a later step failed), replace its files instead of failing.
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" assets/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
