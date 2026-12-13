@@ -435,3 +435,17 @@ claim the same name. Only the person viewing the console needs the address: the
 bridge dials out to the VPS.
 
 The "Saved" page of Wi-Fi setup links to the console (0.6.2).
+
+## Game tab: gametime diagnostics on a phone (Bridge 0.14.x)
+
+The console's first tab, **Game**, is built for an iPhone in one hand (it opens by default on a phone, or at `http://buzzair.local/#game`). From top to bottom:
+
+1. **Verdict**: ALL CLEAR / N TO CHECK / N NEED ATTENTION (or "No status for N s", "Hive not connected", "Bridge not answering"), with controllers alive, round and channel.
+2. **Tiles**: one per controller number, colored green / amber / red, with the reason in a word (OFFLINE, STALE, LOW BATT, WEAK, REBOOTED, HOT, DROPS, LOST) and the key number. Controllers on older firmware stay green and show `fw x.y.z`.
+3. **Problems**: the same boxes as one tappable line each, worst first.
+4. **Last round**: who pressed first, then the others with their delay.
+5. **Links**: Hive, radio, USB/UART losses, Hive heap, LED strip, Bridge Wi-Fi and heap.
+
+Tap a tile or problem for the detail sheet (signal, battery, temperature, uptime and reset reason, press / duplicate / lost counts, send retries, hellos lost) and **Blink its number**. **Keep screen on** holds the phone awake (Safari 16.4+); **Copy report** puts a text summary on the clipboard to paste into a message.
+
+Thresholds (top of `gameDiag` in `tools/buzzair_console.html`): battery below 3.7 V is red, below 3.85 V amber; signal at the Hive below -85 dBm red, below -78 amber; a reboot in the last 5 minutes is amber; die temperature 95 °C amber, 105 °C red (an S3 reads 70-95 °C on USB power); any dropped send or lost press since boot is amber. The Hive-side checks are: no status for 12 s (red), more than 5 short USB lines or any rx / hello / UART drops (amber), LED strip silent for 6 s (amber).

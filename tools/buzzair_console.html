@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15110c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BuzzAir">
 <title>BuzzAir Console</title>
 <!-- Brand fonts load without holding up the page: show Wi-Fi often has no internet. -->
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -21,6 +25,29 @@ nav button{font-weight:600;font-size:14px;font-family:inherit;color:var(--soft);
 nav button:hover{background:#ffffff0d;color:var(--text)}
 nav button.on{background:#f2b6301f;color:var(--cyan)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.g-verdict{border-radius:14px;padding:16px 18px;font:700 26px/1.15 var(--mono);text-align:center;border:2px solid currentColor;margin-bottom:12px}
+.g-verdict small{display:block;font:600 13px var(--mono);color:var(--soft);margin-top:6px}
+.g-verdict.ok{color:var(--green);background:#4cff9112}.g-verdict.warn{color:var(--amber);background:#ffb14a14}.g-verdict.bad{color:var(--red);background:#ff7a7a14}
+.g-prob{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid currentColor;border-radius:10px;padding:10px 12px;margin-bottom:8px;color:var(--text);font:inherit;min-height:48px}
+.g-prob b{font:700 20px var(--mono);min-width:38px}
+.g-prob.bad{border-left-color:var(--red)}.g-prob.warn{border-left-color:var(--amber)}
+.g-prob span{font-size:14px}
+.g-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.g-t{border-radius:12px;border:2px solid var(--line);background:var(--panel);padding:8px 4px;text-align:center;color:var(--text);font:inherit;min-height:78px;display:flex;flex-direction:column;justify-content:center;gap:2px;cursor:pointer}
+.g-t .n{font:700 28px/1 var(--mono)}
+.g-t .s{font:700 10px var(--mono);letter-spacing:.03em;text-transform:uppercase}
+.g-t .d{font:10px var(--mono);color:var(--muted)}
+.g-t.ok{border-color:#4cff9166}.g-t.ok .s{color:var(--green)}
+.g-t.warn{border-color:var(--amber);background:#ffb14a1a}.g-t.warn .s{color:var(--amber)}
+.g-t.bad{border-color:var(--red);background:#ff7a7a22}.g-t.bad .s{color:var(--red)}
+.g-t.free{opacity:.35;cursor:default;min-height:60px}
+.g-h{margin:16px 0 6px}
+.g-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font:13px var(--mono)}
+.g-kv i{font-style:normal;color:var(--muted)}
+.g-tools{margin:14px 0 4px;justify-content:space-between}
+.g-sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1f1a14;border-top:2px solid var(--cyan);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:75vh;overflow:auto;box-shadow:0 -12px 40px #000a}
+.g-sheet h2{margin:0 0 8px;font:700 24px var(--mono)}
+@media (max-width:700px){.g-verdict{font-size:23px}.g-grid{gap:6px}body{padding-bottom:env(safe-area-inset-bottom)}.top{padding-top:max(4px,env(safe-area-inset-top))}}
 .urow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .uinfo{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .uinfo b{font-size:15px}
@@ -161,6 +188,7 @@ h1{font-size:21px}
 <header class="top">
 <p class="brand"><span class="logo" role="img" aria-label="BuzzAir bee">🐝</span>BuzzAir <span>Console</span></p>
 <nav id="nav" aria-label="Screens">
+<button data-tab="game">Game</button>
 <button data-tab="monitor" class="on">Monitor</button>
 <button data-tab="setup">Setup</button>
 <button data-tab="controller">Controller</button>
@@ -179,7 +207,24 @@ h1{font-size:21px}
 <main>
 <div class="banner warn" id="hold" hidden style="margin-bottom:16px"></div>
 <!-- MONITOR -->
-<section class="tab" id="tab-monitor">
+<!-- GAME: phone-first diagnostics for game time -->
+<section class="tab" id="tab-game" hidden>
+<div id="g-verdict" class="g-verdict">Waiting for the Hive…</div>
+<div id="g-grid" class="g-grid"></div>
+<div id="g-problems"></div>
+<p class="over g-h">Last round</p>
+<div id="g-round" class="card"></div>
+<p class="over g-h">Links</p>
+<div id="g-links" class="card"></div>
+<div class="row g-tools">
+<label class="check"><input type="checkbox" id="g-awake" checked> Keep screen on</label>
+<button class="btn" id="g-refresh">Refresh now</button>
+<button class="btn" id="g-copy">Copy report</button>
+</div>
+<p class="cmd" id="g-note"></p>
+<div id="g-sheet" class="g-sheet" hidden></div>
+</section>
+<section class="tab" id="tab-monitor" hidden>
 <div class="row between">
 <div><h1>Monitor</h1><p class="sub" id="m-sub">Waiting for BuzzAirHive…</p></div>
 <div class="row">
@@ -511,6 +556,7 @@ const chip = (txt, color) => `<span class="chip" style="color:${color}">${esc(tx
 
 function draw() {
   drawChips();
+  if (S.tab === "game") drawGame();
   if (S.tab === "monitor") drawMonitor();
   if (S.tab === "setup") drawSetup();
   if (S.tab === "controller") drawController();
@@ -1121,6 +1167,8 @@ function go(tab) {
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("section.tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
   if (tab === "setup" && S.conn) send({buzzair: "labels"});
+  if (tab === "game") { if (S.conn) send({buzzair: "status"}); gameAwake(); }
+  else if (wake && tab !== "game") keepAwake(false);
   render();
 }
 $("nav").addEventListener("click", (e) => { const t = e.target.closest("button"); if (t) go(t.dataset.tab); });
@@ -1245,9 +1293,164 @@ $("b-fw-file").onchange = () => { fwMsg = ""; render(); };
 $("b-fw-go").onclick = installFirmware;
 fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
 askBridge();
+// ---- Game: what to look at when a game is about to start or going wrong ----
+// Each controller gets one verdict (ok / warn / bad) and a short reason,
+// worst first, so a glance at a phone says whether to walk to a box.
+const GM = {lowBatt: 3700, warnBatt: 3850, badRssi: -85, warnRssi: -78, badTemp: 105, warnTemp: 95};  // the S3 die sensor reads 70-95 °C on USB power; its limit is 105
+function gameDiag() {
+  const st = S.status;
+  if (!st) return null;
+  const cs = st.controllers;
+  const fwCount = {};
+  cs.forEach((c) => { if (c.fw) fwCount[c.fw] = (fwCount[c.fw] || 0) + 1; });
+  const common = Object.keys(fwCount).sort((a, b) => fwCount[b] - fwCount[a])[0];
+  const out = {};
+  for (const c of cs) {
+    const why = [];  // [level, code, detail]
+    if (c.health === "offline") why.push(["bad", "OFFLINE", c.last_seen_ms != null ? `last seen ${Math.round(c.last_seen_ms / 1000)} s ago` : "never heard"]);
+    else if (c.health === "stale") why.push(["warn", "STALE", `quiet for ${Math.round((c.last_seen_ms || 0) / 1000)} s`]);
+    else if (c.health === "unknown") why.push(["warn", "UNKNOWN", "not heard yet"]);
+    if (c.battery_mv != null) {
+      if (c.battery_mv < GM.lowBatt) why.push(["bad", "LOW BATT", `${(c.battery_mv / 1000).toFixed(2)} V`]);
+      else if (c.battery_mv < GM.warnBatt) why.push(["warn", "BATT", `${(c.battery_mv / 1000).toFixed(2)} V`]);
+    }
+    if (c.health === "alive" || c.health === "stale") {
+      if (c.rssi != null && c.rssi < GM.badRssi) why.push(["bad", "WEAK", `${c.rssi} dBm at the Hive`]);
+      else if (c.rssi != null && c.rssi < GM.warnRssi) why.push(["warn", "WEAK", `${c.rssi} dBm at the Hive`]);
+      if (c.uptime_s != null && c.uptime_s < 300 && c.health === "alive") why.push(["warn", "REBOOTED", `up ${fmtUp(c.uptime_s)} · ${c.reset_reason || "?"}`]);
+      if (c.temp_c != null && c.temp_c >= GM.badTemp) why.push(["bad", "HOT", `${Math.round(c.temp_c)} °C`]);
+      else if (c.temp_c != null && c.temp_c >= GM.warnTemp) why.push(["warn", "WARM", `${Math.round(c.temp_c)} °C`]);
+      if (c.tx_drops > 0) why.push(["warn", "DROPS", `${c.tx_drops} sends dropped since boot`]);
+      if (c.lost > 0) why.push(["warn", "LOST", `${c.lost} presses lost since boot`]);
+      if (c.hellos_lost > 5) why.push(["warn", "HELLOS", `${c.hellos_lost} hellos lost`]);
+      if (c.fw && common && c.fw !== common && fwCount[common] > 1) why.push(["info", "OLD FW", `${c.fw}, most run ${common}`]);
+    }
+    const rank = {bad: 0, warn: 1, info: 2};
+    why.sort((a, b) => rank[a[0]] - rank[b[0]]);
+    const real = why.filter((w) => w[0] !== "info");
+    out[c.id] = {c, why, real, level: real.length ? real[0][0] : "ok"};
+  }
+  return out;
+}
+function gameHive() {
+  const st = S.status, bad = [], warn = [];
+  const age = st ? Date.now() / 1000 - S.statusAt : null;
+  if (!S.es) bad.push("Console server stopped");
+  else if (!S.conn) bad.push("Hive not connected");
+  else if (!st) warn.push("Waiting for status");
+  else if (age > 12) bad.push(`No status for ${Math.round(age)} s`);
+  if (st) {
+    if (st.serial_short > 5 || st.rx_drops + st.hello_drops + (st.uart_dropped || 0) > 0) warn.push("Hive link has losses");
+    if (st.strip && st.strip.last_seen_ms > 6000) warn.push("LED strip silent");
+  }
+  const b = S.bridgeInfo;
+  if (b && b.stale) bad.push("Bridge not answering");
+  return {bad, warn, age};
+}
+function drawGame() {
+  const st = S.status, d = gameDiag(), hv = gameHive();
+  const ids = d ? Object.keys(d) : [];
+  const bad = ids.filter((i) => d[i].level === "bad"), warn = ids.filter((i) => d[i].level === "warn");
+  const v = $("g-verdict");
+  let cls = "ok", head = "ALL CLEAR", sub = "";
+  if (!st) { cls = hv.bad.length ? "bad" : "warn"; head = hv.bad[0] || "WAITING"; sub = "No status from the Hive yet"; }
+  else {
+    const alive = ids.filter((i) => d[i].c.health === "alive").length;
+    sub = `${alive} of ${ids.length} controllers alive · round ${st.round} · channel ${st.channel}`;
+    if (hv.bad.length || bad.length) { cls = "bad"; head = hv.bad[0] || `${bad.length} NEED${bad.length === 1 ? "S" : ""} ATTENTION`; }
+    else if (warn.length || hv.warn.length) { cls = "warn"; head = warn.length ? `${warn.length} TO CHECK` : "CHECK LINKS"; }
+    if (S.gameActive) sub = "GAME IN PLAY · " + sub;
+    else if (S.test) sub = `TEST RUNNING (${S.test.mode || ""}) · ` + sub;
+  }
+  v.className = "g-verdict " + cls;
+  v.innerHTML = `${esc(head)}<small>${esc(sub)}</small>`;
+  // Problems, worst first, one tappable line each
+  let ph = hv.bad.concat(hv.warn).map((t, i) => `<div class="g-prob ${i < hv.bad.length ? "bad" : "warn"}"><b>!</b><span>${esc(t)}</span></div>`).join("");
+  if (d) {
+    const order = ids.filter((i) => d[i].level !== "ok").sort((a, b) => (d[a].level === "bad" ? 0 : 1) - (d[b].level === "bad" ? 0 : 1) || a - b);
+    ph += order.map((i) => `<button class="g-prob ${d[i].level}" data-gsel="${esc(i)}"><b>#${esc(i)}</b><span>${d[i].real.map((w) => `<strong>${esc(w[1])}</strong> ${esc(w[2])}`).join("<br>")}</span></button>`).join("");
+  }
+  $("g-problems").innerHTML = ph;
+  // Tiles: 1..N where N is the larger of 12 and the highest number in use
+  if (d) {
+    const top = Math.max(12, ...ids.map(Number));
+    let h = "";
+    for (let n = 1; n <= Math.min(20, top); n++) {
+      const x = d[String(n)];
+      if (!x) { h += `<div class="g-t free"><span class="n">${n}</span><span class="s">free</span></div>`; continue; }
+      const c = x.c, first = x.real[0], inf = x.why.find((w) => w[0] === "info");
+      const small = first ? first[1] : c.rssi != null ? c.rssi + " dBm" : "ok";
+      const line2 = first ? first[2].split(" at ")[0].split(" · ")[0].split(" since")[0] : inf ? "fw " + c.fw : c.battery_mv != null ? (c.battery_mv / 1000).toFixed(2) + " V" : tag(c.mac);
+      h += `<button class="g-t ${x.level}" data-gsel="${n}"><span class="n">${n}</span><span class="s">${esc(small)}</span><span class="d">${esc(line2 || "")}</span></button>`;
+    }
+    $("g-grid").innerHTML = h;
+  } else $("g-grid").innerHTML = "";
+  // Last round
+  const w = S.windows[0];
+  $("g-round").innerHTML = w ? `<p class="cmd" style="margin-bottom:6px">${Math.max(0, Math.round(Date.now() / 1000 - w.t))} s ago · ${w.presses.length} press${w.presses.length === 1 ? "" : "es"}</p>` +
+    w.presses.slice().sort((a, b) => a.delta_us - b.delta_us).slice(0, 6).map((p, i) =>
+      `<div class="row between" style="padding:6px 0;border-bottom:1px solid #ffffff0d"><span class="mono" style="font-size:${i ? 16 : 22}px;font-weight:700;color:${i ? "var(--text)" : "var(--green)"}">#${esc(p.id)}${i ? "" : " first"}</span><span class="mono" style="color:var(--soft)">${i ? "+" + ms(p.delta_us) : "held " + ms(p.age_us)}</span></div>`).join("")
+    : `<p class="empty">No presses yet.</p>`;
+  // Links
+  const b = S.bridgeInfo;
+  const kv = [];
+  if (st) {
+    kv.push(["Hive", `fw ${st.fw} · up ${fmtUp(st.uptime_s)}`], ["Radio", `ch ${st.channel} ${st.channel_auto ? "auto" : "fixed"} · ${st.press_rate} Mbps`],
+      ["USB/UART", `short ${st.serial_short} · rx ${st.rx_drops} · hello ${st.hello_drops} · uart ${st.uart_dropped || 0}`],
+      ["Hive heap", `${Math.round(st.free_heap / 1024)} KB free · low ${Math.round(st.min_free_heap / 1024)} KB`]);
+    if (st.strip) kv.push(["LED strip", `${st.strip.leds} LEDs · seen ${(st.strip.last_seen_ms / 1000).toFixed(1)} s ago · ${st.strip.too_big} too big`]);
+  }
+  if (b && !b.stale) kv.push(["Bridge", `fw ${b.fw} · ${b.ap ? "own network " + b.ssid : b.ssid + " " + b.rssi + " dBm"} · up ${fmtUp(b.uptime_s)}`], ["Bridge heap", `${Math.round(b.free_heap / 1024)} KB free · ${b.viewers} viewing · ${b.viewer_drops} dropped`]);
+  else if (b) kv.push(["Bridge", "not answering"]);
+  $("g-links").innerHTML = `<div class="g-kv">${kv.map((r) => `<i>${esc(r[0])}</i><span>${esc(r[1])}</span>`).join("")}</div>`;
+  $("g-note").textContent = st ? `Status ${Math.round(hv.age)} s old. Thresholds: battery < ${GM.lowBatt / 1000} V, signal < ${GM.badRssi} dBm, reboot within 5 min.` : "";
+  drawGameSheet(d);
+}
+function drawGameSheet(d) {
+  const el = $("g-sheet"), id = S.gsel;
+  if (!id || !d || !d[id]) { el.hidden = true; return; }
+  const c = d[id].c, why = d[id].why;
+  const rows = [["Status", `${c.health} · seen ${c.last_seen_ms != null ? (c.last_seen_ms / 1000).toFixed(1) + " s ago" : "—"}`], ["Signal", c.rssi != null ? c.rssi + " dBm at the Hive" : "—"],
+    ["Battery", c.battery_mv != null ? (c.battery_mv / 1000).toFixed(2) + " V" : "not reported"], ["Temperature", c.temp_c != null ? Math.round(c.temp_c) + " °C" : "—"],
+    ["Firmware", c.fw || "?"], ["Up", `${fmtUp(c.uptime_s)} · reset: ${c.reset_reason || "?"} · ${c.reboots} reboots`],
+    ["Presses", `${c.presses} · ${c.dups} dup · ${c.lost} lost · ${c.retried} retried`], ["Sends", `${c.tx_retries} retries · ${c.tx_drops} dropped · ${c.tx_slow} slow`],
+    ["Hellos lost", String(c.hellos_lost)], ["Board", `${tag(c.mac) || ""} ${c.mac}`]];
+  el.hidden = false;
+  el.innerHTML = `<div class="row between"><h2>#${esc(id)}</h2><button class="btn" id="g-close">Close</button></div>` +
+    (why.length ? `<p style="margin:0 0 10px">${why.map((w) => `<strong style="color:var(--${w[0] === "bad" ? "red" : w[0] === "warn" ? "amber" : "soft"})">${esc(w[1])}</strong> ${esc(w[2])}`).join("<br>")}</p>` : `<p style="margin:0 0 10px;color:var(--green)"><strong>OK</strong></p>`) +
+    `<div class="g-kv">${rows.map((r) => `<i>${esc(r[0])}</i><span>${esc(r[1])}</span>`).join("")}</div>` +
+    `<div class="row" style="margin-top:14px"><button class="btn pri" data-identify="${esc(id)}">Blink its number</button></div>`;
+}
+function gameReport() {
+  const st = S.status, d = gameDiag();
+  if (!st || !d) return "No status yet.";
+  const L = [`BuzzAir ${new Date().toLocaleString()} · Hive ${st.fw} · ch ${st.channel} · round ${st.round}`];
+  for (const id of Object.keys(d).sort((a, b) => a - b)) {
+    const x = d[id], c = x.c;
+    L.push(`#${id} ${c.health} ${c.rssi != null ? c.rssi + "dBm" : ""} fw ${c.fw || "?"} up ${fmtUp(c.uptime_s)}${x.why.length ? " · " + x.why.map((w) => w[1] + " " + w[2]).join("; ") : ""}`);
+  }
+  return L.join("\n");
+}
+function gameAwake() { if ($("g-awake") && $("g-awake").checked) keepAwake(true); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.tab === "game") gameAwake(); });
+document.addEventListener("click", (e) => {
+  const t = e.target.closest && e.target.closest("[data-gsel],#g-close,#g-refresh,#g-copy");
+  if (!t) return;
+  if (t.dataset.gsel) { S.gsel = t.dataset.gsel; render(); }
+  else if (t.id === "g-close") { S.gsel = null; render(); }
+  else if (t.id === "g-refresh") { send({buzzair: "status"}); toast("Asked for status"); }
+  else if (t.id === "g-copy") {
+    const ta = document.createElement("textarea"); ta.value = gameReport(); ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+    ta.remove(); toast(ok ? "Report copied" : "Could not copy");
+  }
+});
+$("g-awake").onchange = () => { if ($("g-awake").checked) gameAwake(); else keepAwake(false); };
+if (location.hash === "#game" || matchMedia("(max-width:700px)").matches) go("game");
+
 setInterval(() => {
   askBridge();
-  if ($("auto").checked && S.es && S.conn && !S.test && document.visibilityState === "visible" && ["monitor", "controller", "setup"].includes(S.tab)) send({buzzair: "status"});
+  if ($("auto").checked && S.es && S.conn && !S.test && document.visibilityState === "visible" && ["game", "monitor", "controller", "setup"].includes(S.tab)) send({buzzair: "status"});
   render();
 }, 3000);
 </script>
