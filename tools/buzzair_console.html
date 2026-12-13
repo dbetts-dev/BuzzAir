@@ -21,6 +21,14 @@ nav button{font-weight:600;font-size:14px;font-family:inherit;color:var(--soft);
 nav button:hover{background:#ffffff0d;color:var(--text)}
 nav button.on{background:#f2b6301f;color:var(--cyan)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.urow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.uinfo{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.uinfo b{font-size:15px}
+.uact{display:flex;gap:8px;flex-shrink:0}
+.uadv{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.uadv summary{cursor:pointer;color:var(--muted);font-size:13px;min-height:32px}
+.uadv input{margin:8px 0}
+.chips .chip.cur{color:var(--green)}.chips .chip.up{color:var(--amber)}.chips .chip.usb{color:var(--muted)}
 .chip{font:700 12px var(--mono);padding:5px 9px;border-radius:6px;border:1.5px solid currentColor;white-space:nowrap;display:inline-block}
 main{max-width:1440px;margin:0 auto;padding:20px 24px 48px}
 section.tab{display:flex;flex-direction:column;gap:18px}
@@ -201,14 +209,18 @@ h1{font-size:21px}
 <div class="grid-cards" id="b-cards"></div>
 <!-- Kept out of b-cards, which is redrawn every few seconds: a redraw would drop the chosen file. -->
 <div class="grid-cards"><div class="card" id="b-upd">
-<p class="over">Updates</p>
+<div class="row" style="justify-content:space-between"><p class="over" style="margin:0">Updates</p><button class="btn" id="b-upd-check">Check for updates</button></div>
 <p class="big" style="color:#4cff91" id="b-upd-head">Not checked yet</p>
-<div id="b-upd-rows"></div>
-<p class="cmd">Stable releases only. This page (your phone or laptop) fetches the list and the image and hands it to the Bridge, which checks the image against the list before installing, so the Bridge itself needs no internet.</p>
-<input type="text" id="b-upd-url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Where updates are listed">
-<div class="row"><button class="btn" id="b-upd-check">Check for updates</button><button class="btn pri" id="b-upd-go" disabled>Install</button><button class="btn pri" id="b-upd-hive" disabled>Install Hive</button></div>
-<div class="row"><button class="btn pri" id="b-upd-ctl" disabled>Update controllers</button><button class="btn" id="b-upd-ctl-stop" disabled>Stop</button></div>
+<div class="urow"><div class="uinfo"><b>Bridge</b><span id="u-bridge" class="cmd">Press Check for updates</span></div><div class="uact"><button class="btn pri" id="b-upd-go" disabled>Install</button></div></div>
+<div class="urow"><div class="uinfo"><b>Hive</b><span id="u-hive" class="cmd"></span></div><div class="uact"><button class="btn pri" id="b-upd-hive" disabled>Install</button></div></div>
+<div class="urow"><div class="uinfo"><b>Controllers</b><span id="u-ctl" class="cmd"></span><div class="chips" id="u-ctl-chips"></div><span id="u-ctl-prog" class="cmd"></span></div><div class="uact"><button class="btn pri" id="b-upd-ctl" disabled>Update</button><button class="btn" id="b-upd-ctl-stop" disabled>Stop</button></div></div>
 <p class="cmd" id="b-upd-msg"></p>
+<div id="b-upd-rows"></div>
+<details class="uadv"><summary>Where updates come from</summary>
+<p class="cmd">Stable releases only. This page (your phone or laptop) fetches the list and the images and hands them to the Bridge, which checks each against the list before installing, so the Bridge itself needs no internet.</p>
+<input type="text" id="b-upd-url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Where updates are listed">
+<div class="row"><button class="btn" id="b-upd-reseturl">Use the standard address</button></div>
+</details>
 </div></div>
 <div class="grid-cards"><div class="card">
 <p class="over">Firmware</p>
@@ -635,7 +647,7 @@ async function checkUpdates() {
     UPD.man = m; UPD.url = new URL(url, location.href).href;
     UPD.msg = "";
   } catch (e) {
-    UPD.man = null; UPD.msg = "Couldn't read the update list (" + e.message + "). This page needs internet; a phone on the Bridge's own network may not have it.";
+    UPD.man = null; UPD.msg = "Couldn't read the update list at " + url + " (" + e.message + "). This page needs internet; a phone on the Bridge's own network may not have it. If the address is wrong, open \"Where updates come from\" and use the standard one.";
   }
   drawUpdates();
 }
@@ -645,35 +657,47 @@ function drawUpdates() {
   const inp = $("b-upd-url");
   if (document.activeElement !== inp) inp.value = localStorage.getItem("updUrl") || DEFAULT_MANIFEST;
   const rows = [], m = UPD.man, e = updEntry();
-  let head = "Not checked yet";
+  const tag = (txt, cls) => `<span style="color:var(--${cls})">${txt}</span>`;
+  let head = "Not checked yet", nUp = 0;
+  const bridgeNew = !!(m && e && newer(e.fw, b.fw));
+  const h = m && (hiveEntry() || m.images["hive/s3-supermini"]);
+  const hiveNew = !!(h && st && newer(h.fw, st.fw));
+  const ce = ctlEntry(), todoNow = ctlTargets();
   if (m) {
-    const bridgeNew = e && newer(e.fw, b.fw);
-    head = bridgeNew ? "Update available" : "Up to date";
-    rows.push(`<p class="cmd">Bridge · running ${esc(b.fw)} · latest stable ${e ? esc(e.fw) : "none for this board"}${bridgeNew ? " ← newer" : ""}</p>`);
-    const h = hiveEntry() || m.images["hive/s3-supermini"];
-    if (h && st) rows.push(`<p class="cmd">Hive · running ${esc(st.fw)} · latest stable ${esc(h.fw)}${newer(h.fw, st.fw) ? (st.ota ? " ← newer" : " ← newer (this Hive is too old to update itself: flash it over USB once)") : ""}</p>`);
-    const ce = ctlEntry();
+    nUp = (bridgeNew ? 1 : 0) + (hiveNew && st.ota ? 1 : 0) + (todoNow.length ? 1 : 0);
+    head = nUp ? (nUp === 1 ? "1 update available" : nUp + " updates available") : "Everything is up to date";
+    $("u-bridge").innerHTML = e ? `Running ${esc(b.fw)} · ` + (bridgeNew ? tag("new: " + esc(e.fw), "amber") : tag("up to date", "green")) : "No image for this board in the list";
+    $("u-hive").innerHTML = h && st ? `Running ${esc(st.fw)} · ` + (hiveNew ? (st.ota ? tag("new: " + esc(h.fw), "amber") : tag("new: " + esc(h.fw) + " — too old to update itself; flash it over USB once", "amber")) : tag("up to date", "green")) : "";
     if (ce && st) {
-      const bits = st.controllers.filter((c) => c.fw).map((c) => `#${esc(c.id)} ${esc(c.fw)}${verParts(c.fw)[0] === 0 && verParts(c.fw)[1] < 18 ? " (USB)" : newer(ce.fw, c.fw) ? " ↑" : ""}`);
-      rows.push(`<p class="cmd">Controllers · latest stable ${esc(ce.fw)} · ${bits.join(" · ")}</p>`);
+      $("u-ctl").innerHTML = `Latest ${esc(ce.fw)} · ` + (todoNow.length ? tag(todoNow.length + " to update", "amber") : tag("none need updating", "green"));
+      $("u-ctl-chips").innerHTML = st.controllers.filter((c) => c.fw).map((c) => {
+        const old = verParts(c.fw)[0] === 0 && verParts(c.fw)[1] < 18;
+        const cls = old ? "usb" : newer(ce.fw, c.fw) ? "up" : "cur";
+        return `<span class="chip ${cls}" title="${old ? "Too old for radio updates: flash over USB once" : newer(ce.fw, c.fw) ? "Update available" : "Up to date"}">#${esc(c.id)} ${esc(c.fw)}${old ? " · USB" : ""}</span>`;
+      }).join("");
       const oc = st.ota_ctl;
-      if (oc && oc.state && oc.state !== "idle") rows.push(`<p class="cmd">Radio update: ${esc(oc.state)} · ${oc.sent || 0} chunks sent · ${(oc.controllers || []).map((c) => `#${esc(ctlId(c.mac))} ${Math.round(100 * (c.received || 0) / (oc.chunks || 1))}%${c.state === 2 ? " ready" : c.state === 3 ? " failed(" + c.error + ")" : ""}`).join(" · ")}</p>`);
+      $("u-ctl-prog").textContent = oc && oc.state && oc.state !== "idle"
+        ? `Radio update ${oc.state}: ` + (oc.controllers || []).map((c) => `#${ctlId(c.mac)} ${Math.round(100 * (c.received || 0) / (oc.chunks || 1))}%${c.state === 2 ? " ready" : c.state === 3 ? " failed (" + c.error + ")" : ""}`).join(" · ")
+        : "";
     }
-    rows.push(`<p class="cmd">${esc(m.release || "release")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
+    rows.push(`<p class="cmd">Release ${esc(m.release || "")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
+  } else {
+    $("u-bridge").textContent = "Press Check for updates"; $("u-hive").textContent = "";
+    $("u-ctl").textContent = ""; $("u-ctl-chips").innerHTML = ""; $("u-ctl-prog").textContent = "";
   }
   $("b-upd-head").textContent = head;
-  $("b-upd-head").style.color = head === "Update available" ? "#f2b630" : "#4cff91";
+  $("b-upd-head").style.color = nUp ? "#f2b630" : "#4cff91";
   $("b-upd-rows").innerHTML = rows.join("");
   const can = e && newer(e.fw, b.fw) && !UPD.busy && !fwBusy && !b.round_open && !b.stale && b.ota;
   $("b-upd-go").disabled = !can;
-  $("b-upd-go").textContent = armed === "upd" ? "Tap again to install " + (e ? e.fw : "") : "Install";
+  $("b-upd-go").textContent = armed === "upd" ? "Tap again to install" : "Install";
   const he = hiveEntry();
   $("b-upd-hive").disabled = !(he && st && newer(he.fw, st.fw) && S.conn && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
-  $("b-upd-hive").textContent = armed === "hive" ? "Tap again to install " + (he ? he.fw : "") + " on the Hive" : "Install Hive";
+  $("b-upd-hive").textContent = armed === "hive" ? "Tap again to install" : "Install";
   const ce2 = ctlEntry();
   const todo = ctlTargets();
   $("b-upd-ctl").disabled = !(ce2 && todo.length && S.conn && st && st.ota && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
-  $("b-upd-ctl").textContent = armed === "ctl" ? `Tap again to update ${todo.length} controller${todo.length === 1 ? "" : "s"}` : "Update controllers";
+  $("b-upd-ctl").textContent = armed === "ctl" ? `Tap again: ${todo.length} controller${todo.length === 1 ? "" : "s"}` : "Update";
   $("b-upd-ctl-stop").disabled = !UPD.ctlRun;
   $("b-upd-msg").textContent = !UPD.busy && b.round_open && e && newer(e.fw, b.fw) ? "A round is open: install after it ends." : UPD.msg;
 }
@@ -812,6 +836,7 @@ async function installControllers() {
 $("b-upd-ctl").onclick = installControllers;
 $("b-upd-ctl-stop").onclick = () => { UPD.ctlStop = true; };
 $("b-upd-check").onclick = checkUpdates;
+$("b-upd-reseturl").onclick = () => { localStorage.removeItem("updUrl"); $("b-upd-url").value = DEFAULT_MANIFEST; checkUpdates(); };
 $("b-upd-hive").onclick = installHive;
 $("b-upd-go").onclick = installUpdate;
 
