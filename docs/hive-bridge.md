@@ -379,6 +379,11 @@ The Updates card's **Install Hive** button updates the Hive through the Bridge. 
 - About 17 s for the 1 MB image over USB; the Hive keeps running its game until the install.
 - A Hive older than 0.17.0 can't do this: flash it over USB once. (The Hive's USB receive buffer was 256 bytes, too small for a 1.4 KB chunk line; it is 4096 from 0.17.0.)
 - Controllers still flash over USB.
+- **Phone in the background:** a phone freezes a page that is not on screen, so leaving the browser pauses the install. The Hive just waits (an upload has no time limit) and the page carries on from the same piece when you come back; a repeated piece is acknowledged, not written twice. The page asks the phone to keep the screen on while it installs (Bridge 0.12.1). If the page is closed or reloaded mid-install, nothing changes: the Hive keeps its old firmware and the next install starts from the beginning.
+
+### Hive update test set (`tools/bridge_bench/hive_ota.py`, Dec 13, Hive #48 + Bridge #49)
+
+Run from the laptop with the Hive on its USB port and the Bridge on the wire. Needs four images: a different-version Hive build, the same built with `-DBUZZAIR_TEST_CRASH` (aborts at every start), a `controller_s3` image, and a `buzzair_hive` (XIAO C3) image. Results, all passing: a new version installs (0.17.0 to 0.17.1, slot flips, trial then kept); a 50 s pause mid-install is fine; an abandoned upload leaves the Hive running and a new begin starts clean; a repeated piece is acknowledged and a skipped one stops the upload; a C3 image (wrong chip), a controller image (wrong marker) and a wrong checksum are all refused with nothing installed; an armed round refuses begin and stops an upload in progress; a crash-at-start image is rolled back after three crashes; a plain restart during the trial minute does not roll back. After a crash-loop restart Windows can keep a stale USB port until the board is reset again; the Hive is fine on the wire.
 
 ## USB host build (untested)
 
