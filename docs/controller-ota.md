@@ -26,6 +26,10 @@ Stage 3 of firmware updates (Bridge: 0.10.0, Hive: 0.17.0). Controllers have no 
 
 Hive #48 on USB, controllers #1 and #2, 0.18.0 and 0.18.1 images and a crash-at-start image (`PLATFORMIO_BUILD_FLAGS=-DBUZZAIR_TEST_CRASH`). Everyone updates (4,358 chunks, about 4,600 sent with repairs, both verified and installed); only one controller when `only` is given; a round mid-update pauses sending completely, refuses activate, and the update finishes after; abort and restart; wrong checksum refused; start refused during a round and with nothing staged; a Hive update clears the staged image; a crash image rolls back after three crashes; a restart during the trial minute does not roll back.
 
+### Nine controllers at once (Dec 13)
+
+Controllers #1, 2, 3, 5, 6, 7, 10, 15 and 16 (the ones on this laptop's USB; #4, 8 and 11-14 were not attached and stay on old firmware, which ignores all this). One staged image, one carousel: 4,358 chunks, 5,041 sent with repairs (about 16 %), all nine verified and installed, versions 0.18.0 to 0.18.1 on every one. A round opened mid-update stopped all sending (738 chunks before and after), the update finished when the round ended, and all nine went back to 0.18.0. A crash-at-start image rolled one controller back after three crashes.
+
 ## From the console (Bridge 0.13.0)
 
 The Bridge tab's Updates card has **Update controllers**. After **Check for updates** it lists each controller's version (a `(USB)` mark means older than 0.18.0: flash it over USB once; `↑` means a newer stable image exists). Two taps start it: the page downloads the `controller/s3` image, sends it to the Hive through the Bridge (`/hive-ota/begin?...&for=controller`, `/data`, `/end`, about 100 s over the wire), starts the carousel, shows each controller's progress, and activates when every controller that answered has the whole image and has checked it. **Stop** aborts; controllers keep their old firmware. If exactly one controller needs the update, only that one is addressed. The page asks the phone to keep the screen on.
