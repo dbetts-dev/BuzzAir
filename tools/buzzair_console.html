@@ -695,10 +695,20 @@ async function hivePost(step, query, body) {
     }
   }
 }
+// Phones freeze a page that is not on screen, which pauses the install (the
+// Hive just waits; it carries on when you come back). Keep the screen on.
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock) wake = await navigator.wakeLock.request("screen");
+    else if (!on && wake) { await wake.release(); wake = null; }
+  } catch (_) {}
+}
 async function installHive() {
   const e = hiveEntry();
   if (!e || UPD.busy || !arm("hive")) return;
-  UPD.busy = true; UPD.msg = "Downloading…"; render();
+  UPD.busy = true; UPD.msg = "Downloading… keep this screen open"; render();
+  keepAwake(true);
   let started = false;
   try {
     const r = await fetch(new URL(e.url, UPD.url).href, {cache: "no-store"});
@@ -719,6 +729,7 @@ async function installHive() {
     if (started) { try { await hivePost("abort"); } catch (_) {} }
     UPD.busy = false; UPD.msg = "Not installed: " + err.message + (started ? " (the Hive keeps its old firmware)" : "");
   }
+  keepAwake(false);
   render();
 }
 $("b-upd-check").onclick = checkUpdates;

@@ -178,7 +178,11 @@ void hive_ota_tick() {
 void hive_ota_command(const char *cmd, JsonDocument &in, JsonDocument &out,
                       const char *busy_why) {
   out["buzzair"] = "ota";
-  if (!strcmp(cmd, "ota_begin")) {
+  // A round starting mid-upload stops it: flash writes must not compete
+  // with presses.
+  if (busy_why && strcmp(cmd, "ota_abort")) {
+    fail(out, busy_why);
+  } else if (!strcmp(cmd, "ota_begin")) {
     begin(in, out, busy_why);
   } else if (!strcmp(cmd, "ota_data")) {
     data(in, out);

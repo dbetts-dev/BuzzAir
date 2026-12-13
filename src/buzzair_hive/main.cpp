@@ -1930,6 +1930,12 @@ static void bridge_hello_tick() {
 
 void setup() {
   hive_ota_boot_check();
+#ifdef BUZZAIR_TEST_CRASH
+  // Bench only: an image that crashes at every start, to prove the
+  // rollback (build with -DBUZZAIR_TEST_CRASH).
+  delay(1500);
+  abort();
+#endif
   Serial.setTxBufferSize(SERIAL_TX_BUF);  // must come before begin()
   Serial.setRxBufferSize(4096);  // firmware chunks are ~1.4 KB lines (default 256)
   Serial.begin(115200);
