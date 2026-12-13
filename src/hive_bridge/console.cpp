@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <mbedtls/base64.h>
 #include <sys/time.h>
 
 // Embedded from tools/ (platformio.ini), so there is one copy of each.
@@ -446,6 +447,72 @@ void on_command(const char *line) {
                 uplink_set(url.c_str(), token.c_str(), verify) ? "saved" : "bad url");
 }
 
+// --- Updating the Hive over the wire -----------------------------------
+// The page sends the Hive's image in 1 KB pieces; each is passed to the
+// Hive as a JSON line and the request is answered with the Hive's reply.
+// The Hive checks the image and installs it; the Bridge only carries it.
+AsyncWebServerRequestPtr hota_req;  // the request waiting for the Hive (paused)
+bool hota_waiting = false;
+uint32_t hota_deadline = 0;
+uint8_t hota_buf[1100];
+size_t hota_len = 0;
+
+bool hota_reply(const char *line) {
+  if (!hota_waiting) return false;
+  hota_waiting = false;
+  auto r = hota_req.lock();
+  if (!r) return true;  // the page gave up
+  JsonDocument d;
+  bool ok = !deserializeJson(d, line) && d["ok"] == true;
+  if (ok)
+    r->send(200, "application/json", line);
+  else
+    r->send(400, "text/plain", String(d["error"] | "the Hive said no"));
+  return true;
+}
+
+void hota_body(AsyncWebServerRequest *, uint8_t *data, size_t len, size_t index,
+               size_t total) {
+  if (index == 0) hota_len = 0;
+  if (total <= 1024 && index + len <= sizeof(hota_buf)) {
+    memcpy(hota_buf + index, data, len);
+    hota_len = index + len;
+  }
+}
+
+void handle_hota(AsyncWebServerRequest *req) {
+  const String step = req->url().substring(req->url().lastIndexOf('/') + 1);
+  if (!hive_open) return req->send(503, "text/plain", "no BuzzAirHive on the wire");
+  if (judge_window_open()) return req->send(409, "text/plain", "a round is open: wait until it ends");
+  if (hota_waiting) return req->send(409, "text/plain", "the Hive is still answering the last piece");
+  String line;
+  if (step == "begin") {
+    if (!req->hasParam("size") || !req->hasParam("sha256"))
+      return req->send(400, "text/plain", "begin needs size and sha256");
+    line = "{\"buzzair\":\"ota_begin\",\"size\":" + req->getParam("size")->value() +
+           ",\"sha256\":\"" + req->getParam("sha256")->value() + "\"}";
+  } else if (step == "data") {
+    if (!req->hasParam("off") || !hota_len) return req->send(400, "text/plain", "no data in the request");
+    unsigned char out[1500];
+    size_t n = 0;
+    mbedtls_base64_encode(out, sizeof(out) - 1, &n, hota_buf, hota_len);
+    out[n] = 0;
+    line = "{\"buzzair\":\"ota_data\",\"off\":" + req->getParam("off")->value() +
+           ",\"b64\":\"" + reinterpret_cast<char *>(out) + "\"}";
+    hota_len = 0;
+  } else if (step == "end") {
+    line = "{\"buzzair\":\"ota_end\"}";
+  } else {
+    line = "{\"buzzair\":\"ota_abort\"}";
+  }
+  hota_req = req->pause();
+  hota_waiting = true;
+  hota_deadline = millis() + (step == "end" ? 20000 : 4000);
+  // A leading newline ends any half line left on the wire (the Bridge's
+  // own start-up can leave one), so the Hive reads this one whole.
+  hive_write(("\n" + line).c_str());
+}
+
 void on_hive_line(const char *line) {
   // The relay's hello stands in for USB enumeration: it says a Hive is
   // there and gives its MAC.
@@ -461,6 +528,9 @@ void on_hive_line(const char *line) {
     }
     return;
   }
+  // The Hive's answer to a firmware chunk goes back to the page waiting
+  // for it, not into the log.
+  if (strstr(line, "\"buzzair\":\"ota\"") && hota_reply(line)) return;
   // The server hears what it heard from the Pi: the judge's events, and
   // that the countdown ran out. Everything else stays here.
   if (strstr(line, "\"CLOCK_EXPIRED\"")) uplink_send("{\"event\":\"CLOCK_EXPIRED\"}");
@@ -740,6 +810,8 @@ void console_begin(const char *fw_version) {
   web.on("/wifisetup", HTTP_POST, handle_wifisetup);
   web.on("/identify", HTTP_POST, handle_identify);
   web.on("/ota", HTTP_POST, handle_ota, nullptr, ota_body);
+  for (const char *step : {"/hive-ota/begin", "/hive-ota/data", "/hive-ota/end", "/hive-ota/abort"})
+    web.on(step, HTTP_POST, handle_hota, nullptr, hota_body);
   web.begin();
   hive_port_begin();
   judge_begin(on_judge);
@@ -764,6 +836,10 @@ void console_loop() {
     last_up = millis();
   else if (millis() - last_up > ORPHAN_MS)
     judge_command("reset", JsonVariantConst());
+  if (hota_waiting && (int32_t)(millis() - hota_deadline) >= 0) {
+    hota_waiting = false;
+    if (auto r = hota_req.lock()) r->send(504, "text/plain", "the Hive didn't answer");
+  }
   Stream &hive = hive_port();
   while (hive.available()) {
     char c = hive.read();

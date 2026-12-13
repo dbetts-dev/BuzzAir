@@ -365,9 +365,20 @@ the controllers still flash over USB (stages 2 and 3, not built).
 
 The Bridge tab has an **Updates** card. **Check for updates** makes the page (your phone or laptop) fetch `manifest.json` from the stable releases site (default `https://dbetts-dev.github.io/BuzzAir/manifest.json`, editable) and compare it with what is running: the Bridge, and the Hive for information. **Install** (two taps) makes the page download the Bridge image and post it to `/ota?sha256=...`; the Bridge hashes the image as it arrives and refuses it, with nothing installed, if it doesn't match the manifest. So the Bridge itself needs no internet or TLS, only the device holding the page does. A phone on the Bridge's own hotspot may have no internet: use the venue Wi-Fi, or pick a downloaded file in the Firmware card below.
 
-Stable only: `tools/make_manifest.py` and `.github/workflows/release.yml` publish a manifest when a `v*` tag is pushed (GitHub Release for every version, GitHub Pages for the latest). The Hive and controllers show their versions but still flash over USB.
+Stable only: `tools/make_manifest.py` and `.github/workflows/release.yml` publish a manifest when a `v*` tag is pushed (GitHub Release for every version, GitHub Pages for the latest). The Hive can be updated from the same card (0.12.0, below); controllers show their versions but still flash over USB.
 
 Tested on board 49 against a stand-in release served from the laptop: 0.11.0 to 0.11.1 through the card, a wrong checksum refused, a malformed checksum refused. Pages itself is untested until the repo is public.
+
+## Updating the Hive over the wire (Bridge 0.12.0, Hive 0.17.0, Dec 13)
+
+The Updates card's **Install Hive** button updates the Hive through the Bridge. The page downloads the Hive image from the stable release, checks its size, and sends it to the Bridge in 1 KB pieces (`POST /hive-ota/begin`, `/data?off=N`, `/end`, `/abort`). The Bridge passes each piece to the Hive as a JSON line (`ota_begin`, `ota_data` with base64, `ota_end`, `ota_abort`; protocol in `src/buzzair_hive/hive_ota.h`) and answers the page with the Hive's reply. The Bridge only carries the bytes: the Hive checks the image header, chip, board marker (`BuzzAirImage:hive/<board>;`) and the SHA-256 from the manifest before it installs, and refuses with its old firmware untouched otherwise.
+
+- Refused while a round is open (Bridge: judge window; Hive: its own armed/locked state, fairness window or a running test).
+- Spare slot, then restart; the new image is on trial for a minute and the Hive goes back to the old one after three crashes in that minute (NVS namespace `hota`), like the Bridge.
+- Works over the UART wire or the USB relay; a laptop can send the same lines straight to the Hive's USB port.
+- About 17 s for the 1 MB image over USB; the Hive keeps running its game until the install.
+- A Hive older than 0.17.0 can't do this: flash it over USB once. (The Hive's USB receive buffer was 256 bytes, too small for a 1.4 KB chunk line; it is 4096 from 0.17.0.)
+- Controllers still flash over USB.
 
 ## USB host build (untested)
 
