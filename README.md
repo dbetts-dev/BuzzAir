@@ -158,3 +158,10 @@ hardware/                   # boards, parts, datasheets, photos
 - The earlier Wi-Fi hub designs (Host-A + Host-B, `host_single`, REST
   + WebSocket API) were removed Dec 4, 2026; they are in git history
   before that date.
+
+## License
+
+The firmware, tools, docs and case designs are MIT-licensed (see `LICENSE`).
+The two Espressif datasheets under `hardware/*/datasheets/` are Espressif's
+documents, included for reference, and are not covered by that license.
+Library dependencies keep their own licenses.
