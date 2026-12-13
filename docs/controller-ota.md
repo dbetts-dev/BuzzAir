@@ -26,6 +26,10 @@ Stage 3 of firmware updates (Bridge: 0.10.0, Hive: 0.17.0). Controllers have no 
 
 Hive #48 on USB, controllers #1 and #2, 0.18.0 and 0.18.1 images and a crash-at-start image (`PLATFORMIO_BUILD_FLAGS=-DBUZZAIR_TEST_CRASH`). Everyone updates (4,358 chunks, about 4,600 sent with repairs, both verified and installed); only one controller when `only` is given; a round mid-update pauses sending completely, refuses activate, and the update finishes after; abort and restart; wrong checksum refused; start refused during a round and with nothing staged; a Hive update clears the staged image; a crash image rolls back after three crashes; a restart during the trial minute does not roll back.
 
+## From the console (Bridge 0.13.0)
+
+The Bridge tab's Updates card has **Update controllers**. After **Check for updates** it lists each controller's version (a `(USB)` mark means older than 0.18.0: flash it over USB once; `↑` means a newer stable image exists). Two taps start it: the page downloads the `controller/s3` image, sends it to the Hive through the Bridge (`/hive-ota/begin?...&for=controller`, `/data`, `/end`, about 100 s over the wire), starts the carousel, shows each controller's progress, and activates when every controller that answered has the whole image and has checked it. **Stop** aborts; controllers keep their old firmware. If exactly one controller needs the update, only that one is addressed. The page asks the phone to keep the screen on.
+
 ## Not done yet
 
-The Bridge and console do not drive this yet (stage 3c): staging and `ota_ctl` are USB/serial lines for now. Every controller needs one USB flash with 0.18.0 first. Tested on two controllers only.
+Every controller needs one USB flash with 0.18.0 first. The button itself has not been clicked in a browser (the Chrome extension was not connected); a script drove the same Bridge endpoints and `/send` commands.

@@ -490,7 +490,12 @@ void handle_hota(AsyncWebServerRequest *req) {
     if (!req->hasParam("size") || !req->hasParam("sha256"))
       return req->send(400, "text/plain", "begin needs size and sha256");
     line = "{\"buzzair\":\"ota_begin\",\"size\":" + req->getParam("size")->value() +
-           ",\"sha256\":\"" + req->getParam("sha256")->value() + "\"}";
+           ",\"sha256\":\"" + req->getParam("sha256")->value() + "\"" +
+           // An image for the controllers, kept by the Hive for its radio carousel.
+           (req->hasParam("for") && req->getParam("for")->value() == "controller"
+                ? ",\"for\":\"controller\""
+                : "") +
+           "}";
   } else if (step == "data") {
     if (!req->hasParam("off") || !hota_len) return req->send(400, "text/plain", "no data in the request");
     unsigned char out[1500];
