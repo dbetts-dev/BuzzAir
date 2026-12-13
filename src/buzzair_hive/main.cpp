@@ -96,7 +96,7 @@
 
 #include "identify_led.h"
 #include "hive_ota.h"
-#include "hive_ota.h"
+#include "ota_ctl.h"
 #include "config.h"
 #include "packet.h"
 
@@ -297,6 +297,10 @@ static QueuedPress press_q[PRESS_Q_LEN];
 static volatile uint16_t q_head = 0, q_tail = 0;
 static QueuedHello hello_q[HELLO_Q_LEN];
 static volatile uint16_t hq_head = 0, hq_tail = 0;
+// Controller update reports (OtaStatusPacket), about one a second each.
+static constexpr uint16_t OTAQ_LEN = 32;
+static OtaStatusPacket ota_q[OTAQ_LEN];
+static volatile uint16_t oq_head = 0, oq_tail = 0;
 static constexpr uint16_t FIX_Q_LEN = 32;
 static QueuedFix fix_q[FIX_Q_LEN];
 static volatile uint16_t fq_head = 0, fq_tail = 0;
@@ -355,6 +359,16 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     if (loop_task) xTaskNotifyGive(loop_task);
     return;
   }
+  if (data[0] == PKT_OTA_STATUS && len >= (int)sizeof(OtaStatusPacket)) {
+    portENTER_CRITICAL(&q_mux);
+    uint16_t next = (oq_head + 1) % OTAQ_LEN;
+    if (next != oq_tail) {
+      memcpy(&ota_q[oq_head], data, sizeof(OtaStatusPacket));
+      oq_head = next;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
   if (data[0] == PKT_STRIP_HELLO && len >= (int)sizeof(StripHelloPacket)) {
     portENTER_CRITICAL(&q_mux);
     memcpy(&strip_hello_rx, data, sizeof(StripHelloPacket));
@@ -407,6 +421,18 @@ static bool pop_fix(QueuedFix &out) {
   if (fq_tail != fq_head) {
     out = fix_q[fq_tail];
     fq_tail = (fq_tail + 1) % FIX_Q_LEN;
+    ok = true;
+  }
+  portEXIT_CRITICAL(&q_mux);
+  return ok;
+}
+
+static bool pop_ota_status(OtaStatusPacket &out) {
+  bool ok = false;
+  portENTER_CRITICAL(&q_mux);
+  if (oq_tail != oq_head) {
+    out = ota_q[oq_tail];
+    oq_tail = (oq_tail + 1) % OTAQ_LEN;
     ok = true;
   }
   portEXIT_CRITICAL(&q_mux);
@@ -1292,6 +1318,7 @@ static void send_status() {
   doc["uart_dropped"] = uart_dropped;
   doc["free_heap"] = ESP.getFreeHeap();
   hive_ota_report(doc["ota"].to<JsonObject>());
+  ota_ctl_report(doc["ota_ctl"].to<JsonObject>());
   doc["min_free_heap"] = ESP.getMinFreeHeap();
   doc["max_block"] = ESP.getMaxAllocHeap();  // largest piece left: fragmentation
   doc["diag_skipped"] = diag_skipped;
@@ -1706,6 +1733,10 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     hive_ota_command(cmd, in, doc, why);
     send_line(doc);
+  } else if (strcmp(cmd, "ota_ctl") == 0) {
+    JsonDocument doc;
+    ota_ctl_command(in, doc, round_on || win_open || test_mode != TEST_STOP);
+    send_line(doc);
   } else if (strcmp(cmd, "identify_hive") == 0) {
     identify_led_start();
     JsonDocument doc;
@@ -1992,6 +2023,7 @@ void setup() {
   peer.channel = 0;  // follow the radio's current channel
   peer.encrypt = false;
   esp_now_add_peer(&peer);
+  ota_ctl_begin([](const uint8_t *d, size_t n) { return esp_now_send(bcast_mac, d, n) == ESP_OK; });
   send_line(doc);
 }
 
@@ -2011,6 +2043,9 @@ void loop() {
   while (pop_fix(fx)) handle_fix(fx);
   QueuedHello h;
   while (pop_hello(h)) handle_hello(h);
+  OtaStatusPacket os;
+  while (pop_ota_status(os)) ota_ctl_on_status(os);
+  ota_ctl_tick(round_on || win_open || test_mode != TEST_STOP);
 
   // End of the fairness window: send presses, earliest first.
   if (win_open && (int32_t)(millis() - win_ends_ms) >= 0) close_window();

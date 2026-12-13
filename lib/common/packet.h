@@ -19,6 +19,12 @@ inline constexpr uint8_t PKT_PRESS_FIX = 6;  // fw 0.8.0, see PressFixPacket
 inline constexpr uint8_t PKT_SHOW = 7;       // fw 0.11.0, see ShowPacket
 inline constexpr uint8_t PKT_STRIP = 8;      // fw 0.16.0, see StripPacket
 inline constexpr uint8_t PKT_STRIP_HELLO = 9;  // fw 0.16.0, see StripHelloPacket
+// Controller firmware updates (fw 0.18.0): see OtaBeginPacket.
+inline constexpr uint8_t PKT_OTA_BEGIN = 10;
+inline constexpr uint8_t PKT_OTA_DATA = 11;
+inline constexpr uint8_t PKT_OTA_STATUS = 12;
+inline constexpr uint8_t PKT_OTA_ACTIVATE = 13;
+inline constexpr uint8_t PKT_OTA_ABORT = 14;
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -301,3 +307,78 @@ inline void mac_to_str(const uint8_t mac[6], char *out, size_t out_len) {
 inline bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
   return memcmp(a, b, 6) == 0;
 }
+
+// --- Controller firmware updates over ESP-NOW (fw 0.18.0) --------------
+// The Hive holds the new image (staged in its spare app slot) and
+// broadcasts it to every controller at once, numbered chunk by chunk
+// (a "carousel"). Controllers keep what they get and say what is
+// missing; the Hive sends just those again until every controller has
+// the whole image. A controller checks the image (SHA-256, chip, board
+// marker) and installs it only on OtaActivate, so all can switch
+// together. Nothing here runs during a round: controllers ignore it
+// unless idle, and the Hive stops sending when a round starts.
+inline constexpr uint16_t OTA_CHUNK = 224;       // image bytes per OtaData
+inline constexpr uint16_t OTA_MAX_CHUNKS = 5600; // 1.25 MB, the slot size
+inline constexpr uint8_t OTA_MISSING_BITS = 128;  // OtaStatus bitmap window
+
+// Controller states in OtaStatus.
+enum : uint8_t {
+  OTA_ST_IDLE = 0,       // nothing going on
+  OTA_ST_RECEIVING = 1,  // taking chunks
+  OTA_ST_READY = 2,      // whole image here and verified; waits for activate
+  OTA_ST_FAILED = 3,     // see error
+  OTA_ST_ACTIVATING = 4  // installing, restarting
+};
+// OtaStatus.error
+enum : uint8_t {
+  OTA_ERR_NONE = 0,
+  OTA_ERR_BUSY = 1,       // not idle (round, show, test)
+  OTA_ERR_BATTERY = 2,    // battery below the floor
+  OTA_ERR_SIZE = 3,       // image does not fit the spare slot
+  OTA_ERR_CHECKSUM = 4,   // SHA-256 does not match
+  OTA_ERR_IMAGE = 5,      // not an ESP32 image, wrong chip or board
+  OTA_ERR_FLASH = 6       // flash write or erase failed
+};
+inline constexpr int16_t OTA_MIN_BATTERY_MV = 3700;
+
+// Hive -> controllers, broadcast (3x). only_mac all zero = everyone.
+struct OtaBeginPacket {
+  uint8_t type;  // PKT_OTA_BEGIN
+  uint16_t session;
+  uint32_t size;
+  uint16_t chunks;
+  uint8_t sha256[32];
+  uint8_t only_mac[6];
+} __attribute__((packed));
+
+// Hive -> controllers, broadcast. data[len]; every chunk but the last is
+// OTA_CHUNK bytes.
+struct OtaDataPacket {
+  uint8_t type;  // PKT_OTA_DATA
+  uint16_t session;
+  uint16_t idx;
+  uint8_t len;
+  uint8_t data[OTA_CHUNK];
+} __attribute__((packed));
+inline constexpr int OTA_DATA_HEADER = 6;
+
+// Controller -> Hive, broadcast about once a second while a session runs
+// (staggered by MAC). missing_from = the first chunk it lacks (or chunks
+// when it has all); missing bit i set = chunk missing_from + i missing,
+// for OTA_MISSING_BITS chunks from there.
+struct OtaStatusPacket {
+  uint8_t type;  // PKT_OTA_STATUS
+  uint8_t mac[6];
+  uint16_t session;
+  uint8_t state;  // OTA_ST_*
+  uint8_t error;  // OTA_ERR_*
+  uint16_t received;
+  uint16_t missing_from;
+  uint8_t missing[OTA_MISSING_BITS / 8];
+} __attribute__((packed));
+
+// Hive -> controllers, broadcast (3x, 20 ms apart).
+struct OtaSessionPacket {
+  uint8_t type;  // PKT_OTA_ACTIVATE or PKT_OTA_ABORT
+  uint16_t session;
+} __attribute__((packed));
