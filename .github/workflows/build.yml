@@ -22,6 +22,7 @@ jobs:
           - buzzair_hive_s3sm
           - hive_bridge_s3sm
           - hive_bridge_s3sm_relay
+          - strip_mled1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

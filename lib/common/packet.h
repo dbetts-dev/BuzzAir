@@ -17,6 +17,8 @@ inline constexpr uint8_t PKT_BEACON = 4;
 inline constexpr uint8_t PKT_TEST = 5;
 inline constexpr uint8_t PKT_PRESS_FIX = 6;  // fw 0.8.0, see PressFixPacket
 inline constexpr uint8_t PKT_SHOW = 7;       // fw 0.11.0, see ShowPacket
+inline constexpr uint8_t PKT_STRIP = 8;      // fw 0.16.0, see StripPacket
+inline constexpr uint8_t PKT_STRIP_HELLO = 9;  // fw 0.16.0, see StripHelloPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -247,6 +249,48 @@ struct ShowPacket {
   uint8_t count;        // positions in use
   uint8_t ids[SHOW_MAX_MACS];
   uint8_t macs[SHOW_MAX_MACS][6];
+} __attribute__((packed));
+
+// Hive -> LED strip (e.g. the Apollo MLED-1, src/strip). Broadcast.
+// The Pi's LED lines for the Buzz Pico's perimeter strip
+// (WINDOW_STATE, BUZZ_ACCEPTED, CORRECT, WRONG, STEAL, BUZZ_REJECTED,
+// RESET, CLOCK_START / CLOCK_STOP, LED_EFFECT, LED_TEST, LED_PIXEL),
+// flattened (payload merged in, judge-only fields dropped) and passed
+// on as JSON text, so the strip runs the Pico's own handle_event().
+// Sent only while a strip has said hello in the last STRIP_SEEN_MS, so
+// a venue without one has no extra traffic. Each new line goes out
+// STRIP_BURST times, STRIP_BURST_GAP_MS apart; on every strip hello
+// the latest line goes out once more, so a strip that missed it, or
+// booted mid-show, catches up within STRIP_HELLO_MS.
+// hive_boot is random per Hive boot; seq counts lines. The strip
+// applies a line once: a new hive_boot, or seq ahead of the last.
+// elapsed_ms = how long ago the Hive got the line; the strip starts the
+// effect that far in, so a late copy lands in the right place.
+// json is not NUL-terminated: its length is the packet length minus
+// STRIP_HEADER_LEN. Lines longer than STRIP_JSON_MAX are dropped.
+// Older controllers ignore both packet types.
+inline constexpr uint8_t STRIP_JSON_MAX = 236;
+inline constexpr uint8_t STRIP_BURST = 3;
+inline constexpr uint32_t STRIP_BURST_GAP_MS = 20;
+inline constexpr uint32_t STRIP_HELLO_MS = 2000;
+inline constexpr uint32_t STRIP_SEEN_MS = 10000;
+struct StripPacket {
+  uint8_t type;         // PKT_STRIP
+  uint16_t hive_boot;   // random per Hive boot
+  uint16_t seq;         // per line
+  uint32_t elapsed_ms;  // since the Hive got this line
+  uint8_t len;          // bytes of json
+  char json[STRIP_JSON_MAX];
+} __attribute__((packed));
+inline constexpr int STRIP_HEADER_LEN = (int)offsetof(StripPacket, json);
+
+// Strip -> Hive. Broadcast every STRIP_HELLO_MS once the strip hears
+// the Hive's beacon. The strip's only transmission: it never presses,
+// never gets a controller label, never touches the fairness window.
+struct StripHelloPacket {
+  uint8_t type;  // PKT_STRIP_HELLO
+  uint16_t leds;
+  char fw[12];
 } __attribute__((packed));
 
 inline void mac_to_str(const uint8_t mac[6], char *out, size_t out_len) {
