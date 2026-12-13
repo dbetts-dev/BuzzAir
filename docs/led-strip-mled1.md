@@ -49,7 +49,7 @@ Pi --USB serial--> BuzzAirHive --ESP-NOW broadcast--> MLED-1 strip
 
 Hardware, from the MLED-1's WLED config (Dec 13): data GPIO 13, GRB,
 WS281x, 160 LEDs. WLED's `cfg.json` and `presets.json` are backed up
-on Dave's laptop (`C:\Users\dbett\Projects\mled1\backup\`).
+on Dave's laptop, next to the MLED-1 helper script.
 
 ## Checking it
 
