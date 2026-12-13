@@ -30,10 +30,12 @@
 // - Diagnostics go out as JSON lines with an "buzzair" key. The Pi's
 //   parser ignores JSON without controllerId/event, so they are
 //   harmless there and readable on a laptop.
-// - The 320-LED strip is NOT driven here (open item, see
-//   docs/buzzair-hive.md). The controllers' own LEDs mirror the
-//   judge state instead (armed / winner / locked out / idle), carried
-//   in the beacon so a controller that missed a change catches up.
+// - The perimeter LED strip is NOT wired here. The controllers' own
+//   LEDs mirror the judge state (armed / winner / locked out / idle),
+//   carried in the beacon so a controller that missed a change catches
+//   up. The Pi's strip lines are passed on over ESP-NOW to a wireless
+//   strip (src/strip, e.g. the Apollo MLED-1) when one is on the air
+//   (fw 0.16.0, packet.h StripPacket); this board draws nothing.
 //
 // Pi-side extension commands (ignored by Brian's code, for setup):
 //   {"buzzair":"labels"}                          list MAC -> label
@@ -302,6 +304,10 @@ static volatile uint32_t rx_drops = 0, hello_drops = 0;
 // loop() sleeps on a task notification so a press wakes it at once.
 static TaskHandle_t loop_task = nullptr;
 
+// Wireless LED strip (packet.h StripHelloPacket / StripPacket).
+static StripHelloPacket strip_hello_rx{};
+static volatile bool strip_hello_pending = false;
+
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the Hive clock — first thing, before any work.
@@ -334,6 +340,14 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     }
     portEXIT_CRITICAL(&q_mux);
     if (loop_task) xTaskNotifyGive(loop_task);
+    return;
+  }
+  if (data[0] == PKT_STRIP_HELLO && len >= (int)sizeof(StripHelloPacket)) {
+    portENTER_CRITICAL(&q_mux);
+    memcpy(&strip_hello_rx, data, sizeof(StripHelloPacket));
+    strip_hello_rx.fw[sizeof(strip_hello_rx.fw) - 1] = 0;
+    strip_hello_pending = true;
+    portEXIT_CRITICAL(&q_mux);
     return;
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
@@ -1267,6 +1281,16 @@ static void send_status() {
   doc["min_free_heap"] = ESP.getMinFreeHeap();
   doc["max_block"] = ESP.getMaxAllocHeap();  // largest piece left: fragmentation
   doc["diag_skipped"] = diag_skipped;
+  if (strip_seen) {
+    JsonObject st = doc["strip"].to<JsonObject>();
+    st["last_seen_ms"] = millis() - strip_seen_ms;
+    st["leds"] = strip_leds;
+    st["fw"] = strip_fw;
+    st["sent"] = strip_sent;
+    st["too_big"] = strip_too_big;
+  } else {
+    doc["strip"] = nullptr;
+  }
   bool ready = true;
   uint8_t n = 0;
   JsonArray arr = doc["controllers"].to<JsonArray>();
@@ -1680,6 +1704,124 @@ static void handle_buzzair_cmd(JsonDocument &in) {
   }
 }
 
+// --- Wireless LED strip ----------------------------------------------
+// The Pi's strip lines go out over ESP-NOW (packet.h StripPacket) to a
+// strip that has said hello lately; nothing is sent otherwise. Only the
+// latest line is kept. Never touches presses, the window or serial.
+static StripPacket strip_pkt{};
+static bool strip_have = false;      // a line to send
+static uint32_t strip_line_ms = 0;   // when the Hive got it
+static uint8_t strip_burst_left = 0;
+static uint32_t strip_burst_next_ms = 0;
+static bool strip_seen = false;
+static uint32_t strip_seen_ms = 0;
+static uint16_t strip_leds = 0;
+static char strip_fw[12] = "";
+static uint32_t strip_sent = 0, strip_too_big = 0;
+
+static bool strip_present() {
+  return strip_seen && millis() - strip_seen_ms < STRIP_SEEN_MS;
+}
+
+static void strip_send() {
+  strip_pkt.type = PKT_STRIP;
+  strip_pkt.elapsed_ms = millis() - strip_line_ms;
+  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&strip_pkt),
+               STRIP_HEADER_LEN + strip_pkt.len);
+  strip_sent++;
+}
+
+// Lines the Buzz Pico's strip reacts to (its handle_event()).
+static bool strip_event(const char *e) {
+  static const char *const events[] = {
+      "WINDOW_STATE", "BUZZ_ACCEPTED", "CORRECT",  "WRONG",
+      "STEAL",        "BUZZ_REJECTED", "RESET",    "CLOCK_START",
+      "CLOCK_STOP",   "LED_EFFECT",    "LED_TEST", "LED_PIXEL"};
+  for (const char *x : events) {
+    if (strcmp(e, x) == 0) return true;
+  }
+  return false;
+}
+
+// Fields the strip uses from judge lines; LED_EFFECT keeps all of its
+// params. Judge-only fields (timestamps, eligible lists) would only
+// make the line too long.
+static bool strip_key(const char *k) {
+  static const char *const keys[] = {"windowState", "windowId", "teamColor",
+                                     "controllerId", "reason", "durationMs",
+                                     "segment", "mode", "active", "index"};
+  for (const char *x : keys) {
+    if (strcmp(k, x) == 0) return true;
+  }
+  return false;
+}
+
+static void strip_forward(JsonDocument &in, const char *event, JsonVariant payload) {
+  if (!strip_event(event)) return;
+  const bool fx = strcmp(event, "LED_EFFECT") == 0;
+  JsonDocument out;
+  out["event"] = event;
+  // Like the Pico: payload first, then top-level fields over it.
+  auto copy = [&](JsonObjectConst src) {
+    for (JsonPairConst kv : src) {
+      const char *k = kv.key().c_str();
+      if (!strcmp(k, "type") || !strcmp(k, "payload") || !strcmp(k, "event") ||
+          !strcmp(k, "timestamp")) {
+        continue;
+      }
+      if (fx || strip_key(k)) out[k] = kv.value();
+    }
+  };
+  copy(payload.as<JsonObjectConst>());
+  copy(in.as<JsonObjectConst>());
+  // The strip only checks the "ttoto-" prefix (no armed pulse there).
+  if (out["windowId"].is<const char *>()) {
+    out["windowId"] = String(out["windowId"].as<const char *>()).substring(0, 6);
+  }
+  size_t n = measureJson(out);
+  if (n >= STRIP_JSON_MAX) {  // room for the NUL serializeJson writes
+    strip_too_big++;
+    return;
+  }
+  serializeJson(out, strip_pkt.json, STRIP_JSON_MAX);
+  strip_pkt.len = (uint8_t)n;
+  strip_pkt.seq++;
+  strip_line_ms = millis();
+  strip_have = true;
+  if (!strip_present()) return;
+  strip_send();
+  strip_burst_left = STRIP_BURST - 1;
+  strip_burst_next_ms = millis() + STRIP_BURST_GAP_MS;
+}
+
+static void strip_tick() {
+  if (strip_hello_pending) {
+    StripHelloPacket h;
+    portENTER_CRITICAL(&q_mux);
+    h = strip_hello_rx;
+    strip_hello_pending = false;
+    portEXIT_CRITICAL(&q_mux);
+    if (!strip_present()) {
+      JsonDocument doc;
+      doc["buzzair"] = "strip";
+      doc["leds"] = h.leds;
+      doc["fw"] = h.fw;
+      send_line(doc, true);
+    }
+    strip_seen = true;
+    strip_seen_ms = millis();
+    strip_leds = h.leds;
+    strncpy(strip_fw, h.fw, sizeof(strip_fw) - 1);
+    // Catch-up copy of the latest line; the strip ignores it if it has it.
+    if (strip_have && !strip_burst_left) strip_send();
+  }
+  if (strip_burst_left && (int32_t)(millis() - strip_burst_next_ms) >= 0) {
+    strip_send();
+    strip_burst_left--;
+    strip_burst_next_ms = millis() + STRIP_BURST_GAP_MS;
+  }
+}
+
 static void handle_pi_line(const String &line) {
   JsonDocument in;
   if (deserializeJson(in, line)) return;  // not JSON: ignore
@@ -1696,6 +1838,7 @@ static void handle_pi_line(const String &line) {
   const char *event = in["event"] | (const char *)nullptr;
   if (!event) event = in["type"] | "";
   JsonVariant payload = in["payload"];
+  strip_forward(in, event, payload);
   auto field = [&](const char *k) -> JsonVariant {
     if (!in[k].isNull()) return in[k];
     return payload[k];
@@ -1788,6 +1931,7 @@ void setup() {
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a Hive reboot as a state change.
   beacon.state_seq = (uint16_t)esp_random();
+  strip_pkt.hive_boot = (uint16_t)esp_random();
   beacon.cmd = CMD_RESET;
 
   WiFi.mode(WIFI_STA);
@@ -1851,6 +1995,7 @@ void loop() {
   health_tick();
   test_tick();
   show_tick();
+  strip_tick();
 
   beacon_tick();
   // Up to 1 ms idle (lets lower-priority tasks run), but a press from

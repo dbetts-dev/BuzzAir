@@ -44,8 +44,10 @@ Behavior:
   (`radio-reliability.md`). While the game is idle, a laptop can run
   an LED show on them ("LED shows" below); Brian's Pi never starts
   one.
-- **Not done, on hold (Dec 8, 2026):** the 320-LED perimeter strip
-  (GP20 on the Pico) — see `roadmap.md`.
+- **The perimeter strip** (GP20 on the Pico) is not wired here. Since
+  fw 0.16.0 the Hive passes the Pi's strip lines on over ESP-NOW to a
+  wireless strip (Apollo MLED-1), when one is on the air — see
+  `led-strip-mled1.md`.
 
 ## Setup and diagnostic commands (`"buzzair"`)
 
