@@ -1,6 +1,9 @@
 # BuzzAir 🐝 — Wireless LED strip (Apollo MLED-1)
 
-> **Status (Dec 13, 2026): built, compiles in CI, not yet on hardware.**
+> **Status (Dec 13, 2026): on the bench.** The Hive (0.14.0 → 0.16.0) and
+> the MLED-1 are flashed. The Hive sees the strip (160 LEDs), and the
+> rainbow, armed and 10 s clock lines reached it in 3–6 ms. The
+> integrity soak and tie tests with the strip running are not done yet.
 > Dave chose this over stock WLED's ESP-NOW (Dec 13). It is the
 > "separate output-only LED board fed one-way by BuzzAirHive" from
 > `roadmap.md`, wireless instead of wired. `led-strip-plan.md` (strip
