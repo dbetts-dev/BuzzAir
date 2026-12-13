@@ -206,7 +206,7 @@ h1{font-size:21px}
 <div id="b-upd-rows"></div>
 <p class="cmd">Stable releases only. This page (your phone or laptop) fetches the list and the image and hands it to the Bridge, which checks the image against the list before installing, so the Bridge itself needs no internet.</p>
 <input type="text" id="b-upd-url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Where updates are listed">
-<div class="row"><button class="btn" id="b-upd-check">Check for updates</button><button class="btn pri" id="b-upd-go" disabled>Install</button></div>
+<div class="row"><button class="btn" id="b-upd-check">Check for updates</button><button class="btn pri" id="b-upd-go" disabled>Install</button><button class="btn pri" id="b-upd-hive" disabled>Install Hive</button></div>
 <p class="cmd" id="b-upd-msg"></p>
 </div></div>
 <div class="grid-cards"><div class="card">
@@ -609,6 +609,10 @@ function updEntry() {
   const b = S.bridgeInfo;
   return UPD.man && b && b.ota ? UPD.man.images["hive_bridge/" + b.ota.board] : null;
 }
+function hiveEntry() {
+  const st = S.status;
+  return UPD.man && st && st.ota ? UPD.man.images["hive/" + st.ota.board] : null;
+}
 async function checkUpdates() {
   const url = $("b-upd-url").value.trim() || DEFAULT_MANIFEST;
   localStorage.setItem("updUrl", url);
@@ -636,8 +640,8 @@ function drawUpdates() {
     const bridgeNew = e && newer(e.fw, b.fw);
     head = bridgeNew ? "Update available" : "Up to date";
     rows.push(`<p class="cmd">Bridge · running ${esc(b.fw)} · latest stable ${e ? esc(e.fw) : "none for this board"}${bridgeNew ? " ← newer" : ""}</p>`);
-    const h = m.images["hive/s3-supermini"];
-    if (h && st) rows.push(`<p class="cmd">Hive · running ${esc(st.fw)} · latest stable ${esc(h.fw)}${newer(h.fw, st.fw) ? " ← newer (flash over USB for now)" : ""}</p>`);
+    const h = hiveEntry() || m.images["hive/s3-supermini"];
+    if (h && st) rows.push(`<p class="cmd">Hive · running ${esc(st.fw)} · latest stable ${esc(h.fw)}${newer(h.fw, st.fw) ? (st.ota ? " ← newer" : " ← newer (this Hive is too old to update itself: flash it over USB once)") : ""}</p>`);
     rows.push(`<p class="cmd">${esc(m.release || "release")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
   }
   $("b-upd-head").textContent = head;
@@ -646,6 +650,9 @@ function drawUpdates() {
   const can = e && newer(e.fw, b.fw) && !UPD.busy && !fwBusy && !b.round_open && !b.stale && b.ota;
   $("b-upd-go").disabled = !can;
   $("b-upd-go").textContent = armed === "upd" ? "Tap again to install " + (e ? e.fw : "") : "Install";
+  const he = hiveEntry();
+  $("b-upd-hive").disabled = !(he && st && newer(he.fw, st.fw) && S.conn && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
+  $("b-upd-hive").textContent = armed === "hive" ? "Tap again to install " + (he ? he.fw : "") + " on the Hive" : "Install Hive";
   $("b-upd-msg").textContent = !UPD.busy && b.round_open && e && newer(e.fw, b.fw) ? "A round is open: install after it ends." : UPD.msg;
 }
 async function installUpdate() {
@@ -673,7 +680,49 @@ async function installUpdate() {
     UPD.busy = false; UPD.msg = "Not installed: " + err.message; render();
   }
 }
+// The Hive's image goes through the Bridge in 1 KB pieces; the Hive checks
+// it against the listed checksum before it installs anything.
+async function hivePost(step, query, body) {
+  for (let tries = 0; ; tries++) {
+    try {
+      const r = await fetch("/hive-ota/" + step + (query || ""), {method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: body || ""});
+      if (r.ok) return await r.json();
+      const t = await r.text();
+      if (r.status < 500 || tries >= 2) throw new Error(t || "HTTP " + r.status);
+    } catch (e) {
+      if (e instanceof TypeError && tries < 2) continue;  // network blip: send the piece again
+      throw e;
+    }
+  }
+}
+async function installHive() {
+  const e = hiveEntry();
+  if (!e || UPD.busy || !arm("hive")) return;
+  UPD.busy = true; UPD.msg = "Downloading…"; render();
+  let started = false;
+  try {
+    const r = await fetch(new URL(e.url, UPD.url).href, {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength !== e.size) throw new Error("size " + buf.byteLength + " is not the listed " + e.size);
+    await hivePost("begin", "?size=" + e.size + "&sha256=" + encodeURIComponent(e.sha256));
+    started = true;
+    for (let off = 0; off < buf.byteLength; off += 1024) {
+      UPD.msg = `Sending to the Hive ${Math.round(100 * off / buf.byteLength)}%…`; $("b-upd-msg").textContent = UPD.msg;
+      await hivePost("data", "?off=" + off, new Blob([buf.slice(off, off + 1024)], {type: "application/octet-stream"}));
+    }
+    UPD.msg = "Checking and installing…"; render();
+    await hivePost("end");
+    UPD.busy = false;
+    UPD.msg = "Installed. The Hive is restarting and tries the new firmware for a minute; its version above updates in about 20 seconds.";
+  } catch (err) {
+    if (started) { try { await hivePost("abort"); } catch (_) {} }
+    UPD.busy = false; UPD.msg = "Not installed: " + err.message + (started ? " (the Hive keeps its old firmware)" : "");
+  }
+  render();
+}
 $("b-upd-check").onclick = checkUpdates;
+$("b-upd-hive").onclick = installHive;
 $("b-upd-go").onclick = installUpdate;
 
 const FW_ENV = {"s3-supermini": "hive_bridge_s3sm", "xiao-c3": "hive_bridge_c3",

@@ -96,6 +96,17 @@ battery sense exists), `presses`, `dups`, `lost`, `retried`,
 `{"buzzair":"clear_stats"}` → `{"buzzair":"stats_cleared"}`; zeroes
 every counter.
 
+`{"buzzair":"ota_begin","size":N,"sha256":"<64 hex>"}`,
+`{"buzzair":"ota_data","off":N,"b64":"<1 KB, base64>"}`,
+`{"buzzair":"ota_end"}`, `{"buzzair":"ota_abort"}` (fw 0.17.0+) → each
+answers `{"buzzair":"ota","ok":true,"off":N}` or `"ok":false` with an
+`error`. Firmware update into the spare slot: refused while a round is
+armed or locked, the fairness window is open or a test runs; the image
+must match the checksum and carry the Hive's board marker; `ota_end`
+installs and restarts, with a 60 s trial and rollback after 3 crashes.
+`status` gains `ota` (board, slot, room, trial, busy, note). The
+Bridge's Updates card drives this; see `hive-bridge.md`.
+
 Unprompted lines:
 
 | Line | When |

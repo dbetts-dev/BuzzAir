@@ -95,6 +95,8 @@
 #include <ArduinoJson.h>
 
 #include "identify_led.h"
+#include "hive_ota.h"
+#include "hive_ota.h"
 #include "config.h"
 #include "packet.h"
 
@@ -1289,6 +1291,7 @@ static void send_status() {
   doc["serial_short"] = serial_short;
   doc["uart_dropped"] = uart_dropped;
   doc["free_heap"] = ESP.getFreeHeap();
+  hive_ota_report(doc["ota"].to<JsonObject>());
   doc["min_free_heap"] = ESP.getMinFreeHeap();
   doc["max_block"] = ESP.getMaxAllocHeap();  // largest piece left: fragmentation
   doc["diag_skipped"] = diag_skipped;
@@ -1408,7 +1411,11 @@ static void beacon_tick() {
 // ARMED: eligible controllers solid, failed ones slow-blink. The arm
 // list only matters for the LED — forward_all controllers send every
 // press anyway, and this board drops failed ones itself.
+// The Pi has a round on (armed or locked): no firmware update then.
+static bool round_on = false;
+
 static void leds_armed() {
+  round_on = true;
   led_round++;
   uint8_t macs[STATE_MAX_MACS][6];
   uint8_t n = 0;
@@ -1430,7 +1437,10 @@ static void leds_winner(uint8_t label) {
   set_state(CMD_LOCK, mac, 1);
 }
 
-static void leds_idle() { set_state(CMD_RESET, nullptr, 0); }
+static void leds_idle() {
+  round_on = false;
+  set_state(CMD_RESET, nullptr, 0);
+}
 
 // --- Clock countdown (the Pico reports CLOCK_EXPIRED) ----------------
 static bool clock_running = false;
@@ -1687,6 +1697,15 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "stats_cleared";
     send_line(doc);
+  } else if (strncmp(cmd, "ota_", 4) == 0 &&
+             (strcmp(cmd, "ota_begin") == 0 || strcmp(cmd, "ota_data") == 0 ||
+              strcmp(cmd, "ota_end") == 0 || strcmp(cmd, "ota_abort") == 0)) {
+    const char *why = nullptr;
+    if (round_on || win_open) why = "a round is open: wait until it ends";
+    else if (test_mode != TEST_STOP) why = "a test is running: stop it first";
+    JsonDocument doc;
+    hive_ota_command(cmd, in, doc, why);
+    send_line(doc);
   } else if (strcmp(cmd, "identify_hive") == 0) {
     identify_led_start();
     JsonDocument doc;
@@ -1910,7 +1929,9 @@ static void bridge_hello_tick() {
 }
 
 void setup() {
+  hive_ota_boot_check();
   Serial.setTxBufferSize(SERIAL_TX_BUF);  // must come before begin()
+  Serial.setRxBufferSize(4096);  // firmware chunks are ~1.4 KB lines (default 256)
   Serial.begin(115200);
   // Never block the radio/fairness loop on USB: if the Pi is not
   // reading (or not plugged in), drop output instead of stalling.
@@ -1975,6 +1996,7 @@ void loop() {
   read_lines(Serial1, uart_line);
   bridge_hello_tick();
   identify_led_tick();
+  hive_ota_tick();
 
   // Presses and hellos from the radio.
   QueuedPress q;
