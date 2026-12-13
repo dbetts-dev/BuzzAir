@@ -207,6 +207,7 @@ h1{font-size:21px}
 <p class="cmd">Stable releases only. This page (your phone or laptop) fetches the list and the image and hands it to the Bridge, which checks the image against the list before installing, so the Bridge itself needs no internet.</p>
 <input type="text" id="b-upd-url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Where updates are listed">
 <div class="row"><button class="btn" id="b-upd-check">Check for updates</button><button class="btn pri" id="b-upd-go" disabled>Install</button><button class="btn pri" id="b-upd-hive" disabled>Install Hive</button></div>
+<div class="row"><button class="btn pri" id="b-upd-ctl" disabled>Update controllers</button><button class="btn" id="b-upd-ctl-stop" disabled>Stop</button></div>
 <p class="cmd" id="b-upd-msg"></p>
 </div></div>
 <div class="grid-cards"><div class="card">
@@ -437,6 +438,7 @@ function inLine(o, e, live) {
         if (c.mac) S.labels[c.id] = c.mac;
       }
       break;
+    case "ota_ctl": S.ctlReply = o; break;
     case "labels": S.labels = Object.assign({}, o.map); break;
     case "label":
       for (const [n, m] of Object.entries(S.labels)) if (m === o.mac) delete S.labels[n];
@@ -613,6 +615,14 @@ function hiveEntry() {
   const st = S.status;
   return UPD.man && st && st.ota ? UPD.man.images["hive/" + st.ota.board] : null;
 }
+function ctlEntry() { return UPD.man ? UPD.man.images["controller/s3"] : null; }
+const ctlId = (mac) => { const c = S.status && S.status.controllers.find((x) => x.mac === mac); return c ? c.id : "?"; };
+// Controllers that can take a radio update (fw 0.18.0+), are alive, and run something older.
+function ctlTargets() {
+  const e = ctlEntry(), st = S.status;
+  if (!e || !st) return [];
+  return st.controllers.filter((c) => c.fw && c.health === "alive" && newer(c.fw, "0.17.99") && newer(e.fw, c.fw));
+}
 async function checkUpdates() {
   const url = $("b-upd-url").value.trim() || DEFAULT_MANIFEST;
   localStorage.setItem("updUrl", url);
@@ -642,6 +652,13 @@ function drawUpdates() {
     rows.push(`<p class="cmd">Bridge · running ${esc(b.fw)} · latest stable ${e ? esc(e.fw) : "none for this board"}${bridgeNew ? " ← newer" : ""}</p>`);
     const h = hiveEntry() || m.images["hive/s3-supermini"];
     if (h && st) rows.push(`<p class="cmd">Hive · running ${esc(st.fw)} · latest stable ${esc(h.fw)}${newer(h.fw, st.fw) ? (st.ota ? " ← newer" : " ← newer (this Hive is too old to update itself: flash it over USB once)") : ""}</p>`);
+    const ce = ctlEntry();
+    if (ce && st) {
+      const bits = st.controllers.filter((c) => c.fw).map((c) => `#${esc(c.id)} ${esc(c.fw)}${verParts(c.fw)[0] === 0 && verParts(c.fw)[1] < 18 ? " (USB)" : newer(ce.fw, c.fw) ? " ↑" : ""}`);
+      rows.push(`<p class="cmd">Controllers · latest stable ${esc(ce.fw)} · ${bits.join(" · ")}</p>`);
+      const oc = st.ota_ctl;
+      if (oc && oc.state && oc.state !== "idle") rows.push(`<p class="cmd">Radio update: ${esc(oc.state)} · ${oc.sent || 0} chunks sent · ${(oc.controllers || []).map((c) => `#${esc(ctlId(c.mac))} ${Math.round(100 * (c.received || 0) / (oc.chunks || 1))}%${c.state === 2 ? " ready" : c.state === 3 ? " failed(" + c.error + ")" : ""}`).join(" · ")}</p>`);
+    }
     rows.push(`<p class="cmd">${esc(m.release || "release")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
   }
   $("b-upd-head").textContent = head;
@@ -653,6 +670,11 @@ function drawUpdates() {
   const he = hiveEntry();
   $("b-upd-hive").disabled = !(he && st && newer(he.fw, st.fw) && S.conn && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
   $("b-upd-hive").textContent = armed === "hive" ? "Tap again to install " + (he ? he.fw : "") + " on the Hive" : "Install Hive";
+  const ce2 = ctlEntry();
+  const todo = ctlTargets();
+  $("b-upd-ctl").disabled = !(ce2 && todo.length && S.conn && st && st.ota && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
+  $("b-upd-ctl").textContent = armed === "ctl" ? `Tap again to update ${todo.length} controller${todo.length === 1 ? "" : "s"}` : "Update controllers";
+  $("b-upd-ctl-stop").disabled = !UPD.ctlRun;
   $("b-upd-msg").textContent = !UPD.busy && b.round_open && e && newer(e.fw, b.fw) ? "A round is open: install after it ends." : UPD.msg;
 }
 async function installUpdate() {
@@ -732,6 +754,63 @@ async function installHive() {
   keepAwake(false);
   render();
 }
+// Controllers: the page stages the image in the Hive (through the Bridge),
+// starts the Hive's radio carousel, watches it, and installs when every
+// controller has the whole image and has checked it.
+async function ctlSay(obj, wait = 6000) {
+  S.ctlReply = null;
+  if (!(await send(obj))) throw new Error("the Bridge did not take the command");
+  const end = Date.now() + wait;
+  while (Date.now() < end) { if (S.ctlReply) return S.ctlReply; await new Promise((r) => setTimeout(r, 100)); }
+  throw new Error("the Hive did not answer");
+}
+async function installControllers() {
+  const e = ctlEntry(), todo = ctlTargets();
+  if (!e || !todo.length || UPD.busy || !arm("ctl")) return;
+  UPD.busy = true; UPD.ctlRun = true; UPD.ctlStop = false; UPD.msg = "Downloading… keep this screen open"; render();
+  keepAwake(true);
+  let staged = false;
+  try {
+    const r = await fetch(new URL(e.url, UPD.url).href, {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength !== e.size) throw new Error("size " + buf.byteLength + " is not the listed " + e.size);
+    await hivePost("begin", "?size=" + e.size + "&sha256=" + encodeURIComponent(e.sha256) + "&for=controller");
+    for (let off = 0; off < buf.byteLength; off += 1024) {
+      if (UPD.ctlStop) throw new Error("stopped");
+      UPD.msg = `Sending to the Hive ${Math.round(100 * off / buf.byteLength)}%…`; $("b-upd-msg").textContent = UPD.msg;
+      await hivePost("data", "?off=" + off, new Blob([buf.slice(off, off + 1024)], {type: "application/octet-stream"}));
+    }
+    await hivePost("end");
+    staged = true;
+    const go = await ctlSay(todo.length === 1 ? {buzzair: "ota_ctl", action: "start", only: todo[0].mac} : {buzzair: "ota_ctl", action: "start"});
+    if (!go.ok) throw new Error(go.error || "the Hive would not start");
+    UPD.msg = "The Hive is sending it to the controllers by radio…"; render();
+    const t0 = Date.now();
+    for (;;) {
+      if (UPD.ctlStop) throw new Error("stopped");
+      if (Date.now() - t0 > 600000) throw new Error("took too long");
+      await new Promise((r) => setTimeout(r, 2000));
+      send({buzzair: "status"});
+      await new Promise((r) => setTimeout(r, 600));
+      const oc = S.status && S.status.ota_ctl;
+      if (!oc) continue;
+      if (oc.state === "failed") throw new Error(oc.error || "the controllers did not take it");
+      if (oc.state === "ready") break;
+    }
+    const act = await ctlSay({buzzair: "ota_ctl", action: "activate"}, 10000);
+    if (!act.ok) throw new Error(act.error || "install refused");
+    UPD.msg = `Installing on ${act.activated} controller${act.activated === 1 ? "" : "s"}: they restart and show the new version in about a minute.`;
+  } catch (err) {
+    if (staged) { try { await ctlSay({buzzair: "ota_ctl", action: "abort"}, 4000); } catch (_) {} }
+    UPD.msg = "Not installed: " + err.message + " (controllers keep their old firmware)";
+  }
+  UPD.busy = false; UPD.ctlRun = false;
+  keepAwake(false);
+  render();
+}
+$("b-upd-ctl").onclick = installControllers;
+$("b-upd-ctl-stop").onclick = () => { UPD.ctlStop = true; };
 $("b-upd-check").onclick = checkUpdates;
 $("b-upd-hive").onclick = installHive;
 $("b-upd-go").onclick = installUpdate;
