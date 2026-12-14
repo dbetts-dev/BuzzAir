@@ -258,6 +258,7 @@ h1{font-size:21px}
 <p class="big" style="color:#4cff91" id="b-upd-head">Not checked yet</p>
 <div class="urow"><div class="uinfo"><b>Bridge</b><span id="u-bridge" class="cmd">Press Check for updates</span></div><div class="uact"><button class="btn pri" id="b-upd-go" disabled>Install</button></div></div>
 <div class="urow"><div class="uinfo"><b>Hive</b><span id="u-hive" class="cmd"></span></div><div class="uact"><button class="btn pri" id="b-upd-hive" disabled>Install</button></div></div>
+<div class="urow"><div class="uinfo"><b>BuzzLight</b><span id="u-bl" class="cmd"></span></div><div class="uact"><button class="btn pri" id="b-upd-bl" disabled>Update</button></div></div>
 <div class="urow"><div class="uinfo"><b>Controllers</b><span id="u-ctl" class="cmd"></span><div class="chips" id="u-ctl-chips"></div><span id="u-ctl-prog" class="cmd"></span></div><div class="uact"><button class="btn pri" id="b-upd-ctl" disabled>Update</button><button class="btn" id="b-upd-ctl-stop" disabled>Stop</button></div></div>
 <p class="cmd" id="b-upd-msg"></p>
 <div id="b-upd-rows"></div>
@@ -689,6 +690,10 @@ function hiveEntry() {
   return UPD.man && st && st.ota ? UPD.man.images["hive/" + st.ota.board] : null;
 }
 function ctlEntry() { return UPD.man ? UPD.man.images["controller/s3"] : null; }
+function blEntry() { return UPD.man ? UPD.man.images["buzzlight/esp32"] : null; }
+// BuzzLight can take a radio update from 0.20.0; older ones need USB once.
+const blCan = (st) => st && st.strip && newer(st.strip.fw, "0.19.99");
+const ctlName = (mac) => S.status && S.status.strip && S.status.strip.mac === mac ? "BuzzLight" : "#" + ctlId(mac);
 const ctlId = (mac) => { const c = S.status && S.status.controllers.find((x) => x.mac === mac); return c ? c.id : "?"; };
 // Controllers that can take a radio update (fw 0.18.0+), are alive, and run something older.
 function ctlTargets() {
@@ -729,6 +734,12 @@ function drawUpdates() {
     head = nUp ? (nUp === 1 ? "1 update available" : nUp + " updates available") : "Everything is up to date";
     $("u-bridge").innerHTML = e ? `Running ${esc(b.fw)} · ` + (bridgeNew ? tag("new: " + esc(e.fw), "amber") : tag("up to date", "green")) : "No image for this board in the list";
     $("u-hive").innerHTML = h && st ? `Running ${esc(st.fw)} · ` + (hiveNew ? (st.ota ? tag("new: " + esc(h.fw), "amber") : tag("new: " + esc(h.fw) + " — too old to update itself; flash it over USB once", "amber")) : tag("up to date", "green")) : "";
+    const be = blEntry(), sl = st && st.strip;
+    if (be && sl) {
+      const can = blCan(st), nw = newer(be.fw, sl.fw);
+      $("u-bl").innerHTML = `Running ${esc(sl.fw)} · ` + (!nw ? tag("up to date", "green") : can ? tag("new: " + esc(be.fw), "amber") : tag("new: " + esc(be.fw) + " — flash it over USB once (needs " + "0.20.0+" + ")", "amber"));
+      if (nw && can) { nUp++; head = nUp === 1 ? "1 update available" : nUp + " updates available"; }
+    } else $("u-bl").textContent = sl ? "No BuzzLight image in the list" : "Not on the air";
     if (ce && st) {
       $("u-ctl").innerHTML = `Latest ${esc(ce.fw)} · ` + (todoNow.length ? tag(todoNow.length + " to update", "amber") : tag("none need updating", "green"));
       $("u-ctl-chips").innerHTML = st.controllers.filter((c) => c.fw).map((c) => {
@@ -738,7 +749,7 @@ function drawUpdates() {
       }).join("");
       const oc = st.ota_ctl;
       $("u-ctl-prog").textContent = oc && oc.state && oc.state !== "idle"
-        ? `Radio update ${oc.state}: ` + (oc.controllers || []).map((c) => `#${ctlId(c.mac)} ${Math.round(100 * (c.received || 0) / (oc.chunks || 1))}%${c.state === 2 ? " ready" : c.state === 3 ? " failed (" + c.error + ")" : ""}`).join(" · ")
+        ? `Radio update ${oc.state}: ` + (oc.controllers || []).map((c) => `${ctlName(c.mac)} ${Math.round(100 * (c.received || 0) / (oc.chunks || 1))}%${c.state === 2 ? " ready" : c.state === 3 ? " failed (" + c.error + ")" : ""}`).join(" · ")
         : "";
     }
     rows.push(`<p class="cmd">Release ${esc(m.release || "")} · ${esc(String(m.built || "").slice(0, 10))}${m.notes ? " · " + esc(m.notes) : ""}</p>`);
@@ -760,6 +771,9 @@ function drawUpdates() {
   $("b-upd-ctl").disabled = !(ce2 && todo.length && S.conn && st && st.ota && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
   $("b-upd-ctl").textContent = armed === "ctl" ? `Tap again: ${todo.length} controller${todo.length === 1 ? "" : "s"}` : "Update";
   $("b-upd-ctl-stop").disabled = !UPD.ctlRun;
+  const be2 = blEntry();
+  $("b-upd-bl").disabled = !(be2 && blCan(st) && newer(be2.fw, st.strip.fw) && S.conn && st.ota && !UPD.busy && !fwBusy && !b.round_open && !b.stale);
+  $("b-upd-bl").textContent = armed === "bl" ? "Tap again to update" : "Update";
   $("b-upd-msg").textContent = !UPD.busy && b.round_open && e && newer(e.fw, b.fw) ? "A round is open: install after it ends." : UPD.msg;
 }
 async function installUpdate() {
@@ -849,9 +863,11 @@ async function ctlSay(obj, wait = 6000) {
   while (Date.now() < end) { if (S.ctlReply) return S.ctlReply; await new Promise((r) => setTimeout(r, 100)); }
   throw new Error("the Hive did not answer");
 }
-async function installControllers() {
-  const e = ctlEntry(), todo = ctlTargets();
-  if (!e || !todo.length || UPD.busy || !arm("ctl")) return;
+async function installControllers(kind = "ctl") {
+  const bl = kind === "bl";
+  const st0 = S.status;
+  const e = bl ? blEntry() : ctlEntry(), todo = bl ? (e && blCan(st0) && newer(e.fw, st0.strip.fw) ? [{mac: st0.strip.mac}] : []) : ctlTargets();
+  if (!e || !todo.length || UPD.busy || !arm(kind)) return;
   UPD.busy = true; UPD.ctlRun = true; UPD.ctlStop = false; UPD.msg = "Downloading… keep this screen open"; render();
   keepAwake(true);
   let staged = false;
@@ -860,7 +876,7 @@ async function installControllers() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const buf = await r.arrayBuffer();
     if (buf.byteLength !== e.size) throw new Error("size " + buf.byteLength + " is not the listed " + e.size);
-    await hivePost("begin", "?size=" + e.size + "&sha256=" + encodeURIComponent(e.sha256) + "&for=controller");
+    await hivePost("begin", "?size=" + e.size + "&sha256=" + encodeURIComponent(e.sha256) + "&for=" + (bl ? "buzzlight" : "controller"));
     for (let off = 0; off < buf.byteLength; off += 1024) {
       if (UPD.ctlStop) throw new Error("stopped");
       UPD.msg = `Sending to the Hive ${Math.round(100 * off / buf.byteLength)}%…`; $("b-upd-msg").textContent = UPD.msg;
@@ -868,9 +884,9 @@ async function installControllers() {
     }
     await hivePost("end");
     staged = true;
-    const go = await ctlSay(todo.length === 1 ? {buzzair: "ota_ctl", action: "start", only: todo[0].mac} : {buzzair: "ota_ctl", action: "start"});
+    const go = await ctlSay(bl ? {buzzair: "ota_ctl", action: "start", target: "buzzlight"} : todo.length === 1 ? {buzzair: "ota_ctl", action: "start", only: todo[0].mac} : {buzzair: "ota_ctl", action: "start"});
     if (!go.ok) throw new Error(go.error || "the Hive would not start");
-    UPD.msg = "The Hive is sending it to the controllers by radio…"; render();
+    UPD.msg = bl ? "The Hive is sending it to BuzzLight by radio…" : "The Hive is sending it to the controllers by radio…"; render();
     const t0 = Date.now();
     for (;;) {
       if (UPD.ctlStop) throw new Error("stopped");
@@ -885,7 +901,7 @@ async function installControllers() {
     }
     const act = await ctlSay({buzzair: "ota_ctl", action: "activate"}, 10000);
     if (!act.ok) throw new Error(act.error || "install refused");
-    UPD.msg = `Installing on ${act.activated} controller${act.activated === 1 ? "" : "s"}: they restart and show the new version in about a minute.`;
+    UPD.msg = bl ? "Installing on BuzzLight: it restarts and shows the new version in about a minute." : `Installing on ${act.activated} controller${act.activated === 1 ? "" : "s"}: they restart and show the new version in about a minute.`;
   } catch (err) {
     if (staged) { try { await ctlSay({buzzair: "ota_ctl", action: "abort"}, 4000); } catch (_) {} }
     UPD.msg = "Not installed: " + err.message + " (controllers keep their old firmware)";
@@ -894,7 +910,8 @@ async function installControllers() {
   keepAwake(false);
   render();
 }
-$("b-upd-ctl").onclick = installControllers;
+$("b-upd-ctl").onclick = () => installControllers("ctl");
+$("b-upd-bl").onclick = () => installControllers("bl");
 $("b-upd-ctl-stop").onclick = () => { UPD.ctlStop = true; };
 $("b-upd-check").onclick = checkUpdates;
 $("b-upd-reseturl").onclick = () => { localStorage.removeItem("updUrl"); $("b-upd-url").value = DEFAULT_MANIFEST; checkUpdates(); };

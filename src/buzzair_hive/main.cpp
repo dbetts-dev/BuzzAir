@@ -319,6 +319,7 @@ static bool strip_have = false;      // a line to send
 static uint32_t strip_line_ms = 0;   // when the Hive got it
 static uint8_t strip_burst_left = 0;
 static uint32_t strip_burst_next_ms = 0;
+static uint8_t strip_mac[6] = {0};   // from its hello
 static bool strip_seen = false;
 static uint32_t strip_seen_ms = 0;
 static uint16_t strip_leds = 0;
@@ -372,6 +373,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (data[0] == PKT_STRIP_HELLO && len >= (int)sizeof(StripHelloPacket)) {
     portENTER_CRITICAL(&q_mux);
     memcpy(&strip_hello_rx, data, sizeof(StripHelloPacket));
+    memcpy(strip_mac, info->src_addr, 6);
     strip_hello_rx.fw[sizeof(strip_hello_rx.fw) - 1] = 0;
     strip_hello_pending = true;
     portEXIT_CRITICAL(&q_mux);
@@ -1334,6 +1336,7 @@ static void send_status() {
     st["last_seen_ms"] = millis() - strip_seen_ms;
     st["leds"] = strip_leds;
     st["fw"] = strip_fw;
+    { char m[18]; mac_to_str(strip_mac, m, sizeof(m)); st["mac"] = m; }
     st["sent"] = strip_sent;
     st["too_big"] = strip_too_big;
   } else {
@@ -1659,6 +1662,7 @@ static void set_channel_cmd(JsonDocument &in) {
 }
 
 static void strip_command(JsonDocument &in);
+static bool strip_present();
 static void handle_buzzair_cmd(JsonDocument &in) {
   const char *cmd = in["buzzair"];
   if (strcmp(cmd, "labels") == 0) {
@@ -1743,7 +1747,25 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     send_line(doc);
   } else if (strcmp(cmd, "ota_ctl") == 0) {
     JsonDocument doc;
-    ota_ctl_command(in, doc, round_on || win_open || test_mode != TEST_STOP);
+    // "target":"buzzlight" sends the staged image to the strip only.
+    const bool bl = !strcmp(in["target"] | "", "buzzlight");
+    bool ok = true;
+    if (!strcmp(in["action"] | "", "start")) {
+      const bool staged_bl = !strcmp(hive_ota_staged_kind(), "buzzlight");
+      if (bl && !strip_present()) {
+        doc["buzzair"] = "ota_ctl"; doc["ok"] = false; doc["error"] = "no BuzzLight on the air";
+        ok = false;
+      } else if (bl != staged_bl) {
+        doc["buzzair"] = "ota_ctl"; doc["ok"] = false;
+        doc["error"] = bl ? "the staged image is not for BuzzLight" : "the staged image is for BuzzLight: start it with target buzzlight";
+        ok = false;
+      } else if (bl) {
+        char m[18];
+        mac_to_str(strip_mac, m, sizeof(m));
+        in["only"] = m;
+      }
+    }
+    if (ok) ota_ctl_command(in, doc, round_on || win_open || test_mode != TEST_STOP);
     send_line(doc);
   } else if (strcmp(cmd, "identify_hive") == 0) {
     identify_led_start();

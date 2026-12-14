@@ -28,6 +28,8 @@ const char MARK[] = "BuzzAirImage:hive/" HIVE_BOARD ";";
 // image (a Hive image must not pass as a controller image).
 char CTL_MARK[40];
 constexpr uint16_t CTL_CHIP_ID = 9;
+constexpr uint16_t BL_CHIP_ID = 0;  // classic ESP32 (BuzzLight)
+bool stage_bl = false;  // the image being staged is for BuzzLight
 
 constexpr uint8_t CRASHES_BEFORE_ROLLBACK = 3;
 constexpr uint32_t TRIAL_MS = 60000;
@@ -74,8 +76,11 @@ void begin(JsonDocument &in, JsonDocument &out, const char *busy_why) {
   if (busy_why) return fail(out, busy_why);
   if (Update.isRunning()) Update.abort();  // an earlier upload that died
   running = false;
-  staging = !strcmp(in["for"] | "", "controller");
-  snprintf(CTL_MARK, sizeof(CTL_MARK), "%s%s%s", "BuzzAirImage:", "controller/", "s3;");
+  const char *for_what = in["for"] | "";
+  stage_bl = !strcmp(for_what, "buzzlight");
+  staging = stage_bl || !strcmp(for_what, "controller");
+  // Built from pieces so these texts are not in the Hive's own image.
+  snprintf(CTL_MARK, sizeof(CTL_MARK), "%s%s%s", "BuzzAirImage:", stage_bl ? "buzzlight/" : "controller/", stage_bl ? "esp32;" : "s3;");
   mark = staging ? CTL_MARK : MARK;
   mark_len = staging ? strlen(CTL_MARK) : sizeof(MARK) - 1;
   // Either kind of upload uses the spare slot: whatever was staged there is gone.
@@ -138,8 +143,8 @@ void data(JsonDocument &in, JsonDocument &out) {
   if (before < sizeof(header) && seen >= sizeof(header)) {
     if (header[0] != 0xE9) return fail(out, "not an ESP32 firmware image (use firmware.bin)");
     uint16_t chip = header[12] | (header[13] << 8);
-    if (chip != (staging ? CTL_CHIP_ID : CHIP_ID))
-      return fail(out, staging ? "this image is for a different chip than the controllers'"
+    if (chip != (staging ? (stage_bl ? BL_CHIP_ID : CTL_CHIP_ID) : CHIP_ID))
+      return fail(out, staging ? (stage_bl ? "this image is for a different chip than BuzzLight's" : "this image is for a different chip than the controllers'")
                                : "this image is for a different chip than this Hive's");
   }
   sha.add(buf, n);
@@ -162,7 +167,7 @@ void finish(JsonDocument &out) {
   if (!running) return fail(out, "no upload running");
   if (seen != total) return fail(out, "image incomplete: " + String(seen) + " of " + String(total));
   if (!mark_found)
-    return fail(out, staging ? "not a controller image (controller/s3)"
+    return fail(out, staging ? (stage_bl ? "not a BuzzLight image (buzzlight/esp32)" : "not a controller image (controller/s3)")
                              : "not a Hive image for this board (" HIVE_BOARD ")");
   uint8_t got[32];
   sha.calculate();
@@ -173,6 +178,7 @@ void finish(JsonDocument &out) {
     store.putBytes("stg_sha", want, 32);
     store.putString("stg_part", stage_part->label);
     store.putUInt("stg_size", (uint32_t)total);
+    store.putUChar("stg_kind", stage_bl ? 1 : 0);
     out["ok"] = true;
     out["staged"] = true;
     return;
@@ -269,3 +275,5 @@ bool hive_ota_staged(size_t *size, uint8_t sha[32], const esp_partition_t **p) {
 }
 
 void hive_ota_set_ctl_running(bool on) { ctl_running_flag = on; }
+
+const char *hive_ota_staged_kind() { return store.getUChar("stg_kind", 0) == 1 ? "buzzlight" : "controller"; }

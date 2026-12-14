@@ -39,4 +39,6 @@ void hive_ota_report(JsonObject o);
 // slot (not installed); ota_end answers "staged":true. ota_ctl.cpp
 // broadcasts it. Any Hive update, or another staging, replaces it.
 bool hive_ota_staged(size_t *size, uint8_t sha256[32], const esp_partition_t **part);
+// What the staged image is for: "controller" or "buzzlight" (the strip).
+const char *hive_ota_staged_kind();
 void hive_ota_set_ctl_running(bool on);  // a carousel is using the slot

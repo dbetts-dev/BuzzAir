@@ -5,6 +5,11 @@
 // No Wi-Fi network, nothing to set up: it finds the Hive the way the
 // controllers do.
 //
+// Updates: the Hive can send a new BuzzLight image over ESP-NOW (the same
+// receiver as the controllers, src/controller/ota.cpp, with this board's own
+// marker and chip). Checked as a whole, installed on the Hive's say-so, on
+// trial for a minute, back to the old one after three crashes.
+//
 // Radio:
 // - Scans 1, 6, 11, then the rest, for the Hive's beacon and stays on
 //   that channel; scans again after BEACON_LOST_MS without one (the
@@ -41,9 +46,11 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_random.h>
+#include <esp_mac.h>
 #include <esp_wifi.h>
 #include <math.h>
 
+#include "../controller/ota.h"  // the same receiver the controllers use
 #include "config.h"
 #include "packet.h"
 
@@ -663,6 +670,7 @@ static volatile uint32_t beacon_ms = 0;      // last beacon heard
 static volatile uint8_t beacon_channel = 0;  // channel it was sent on
 static volatile bool beacon_heard = false;
 static uint8_t channel = ESPNOW_CHANNEL;
+static uint8_t my_mac[6];
 
 struct QueuedStrip {
   StripPacket pkt;
@@ -683,6 +691,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info, const uint8_t *data,
       beacon_ms = millis();
       beacon_heard = true;
     }
+    return;
+  }
+  if (data[0] >= PKT_OTA_BEGIN && data[0] <= PKT_OTA_ABORT && data[0] != PKT_OTA_STATUS) {
+    ota_on_recv(data, len);  // firmware updates from the Hive (only when addressed to this strip)
     return;
   }
   if (data[0] == PKT_STRIP && len >= STRIP_HEADER_LEN) {
@@ -806,6 +818,13 @@ static void show(uint32_t now) {
 }
 
 void setup() {
+  ota_boot_check();
+#ifdef BUZZAIR_TEST_CRASH
+  // Bench only: an image that crashes at every start, to prove the
+  // rollback (build with -DBUZZAIR_TEST_CRASH).
+  delay(1500);
+  abort();
+#endif
   Serial.begin(115200);
   delay(200);
   Serial.printf("\n[strip] BuzzLight fw %s, %d LEDs on GPIO %d\n",
@@ -830,6 +849,7 @@ void setup() {
     return;
   }
   esp_now_register_recv_cb(on_espnow_recv);
+  esp_read_mac(my_mac, ESP_MAC_WIFI_STA);  // not WiFi.macAddress(): that gave zeros here
   esp_now_peer_info_t peer{};
   memset(peer.peer_addr, 0xFF, 6);
   peer.channel = 0;  // follow the radio's current channel
@@ -843,6 +863,7 @@ void loop() {
   while (pop_strip(q)) apply_line(q);
   scan_tick();
   hello_tick();
+  ota_tick(true, -1, my_mac);  // a Hive update, taken in the background
 
   static uint32_t last_frame = 0;
   uint32_t now = millis();

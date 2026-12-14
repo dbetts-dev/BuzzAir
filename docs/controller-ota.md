@@ -30,6 +30,10 @@ Hive #48 on USB, controllers #1 and #2, 0.18.0 and 0.18.1 images and a crash-at-
 
 Controllers #1, 2, 3, 5, 6, 7, 10, 15 and 16 (the ones on this laptop's USB; #4, 8 and 11-14 were not attached and stay on old firmware, which ignores all this). One staged image, one carousel: 4,358 chunks, 5,041 sent with repairs (about 16 %), all nine verified and installed, versions 0.18.0 to 0.18.1 on every one. A round opened mid-update stopped all sending (738 chunks before and after), the update finished when the round ended, and all nine went back to 0.18.0. A crash-at-start image rolled one controller back after three crashes.
 
+## BuzzLight, the LED strip (Hive and strip 0.20.0, Bridge 0.16.0)
+
+BuzzLight (`docs/buzzlight.md`) uses the same carousel and receiver. Stage its image with `"for":"buzzlight"`, start with `"target":"buzzlight"`, then `activate`. Bench (Dec 14, Hive #48, the MLED-1 strip): kinds refused both ways and a start for the wrong kind refused; 0.20.0 to 0.20.1 over the radio (staged through the Bridge, 4,484 chunks, 12,374 sent with repairs, ready, installed, still there after the trial minute); a crash-at-start image ran, BuzzLight went silent for about 10 s, and it rolled back to 0.20.1 after three crashes. Found on the way: `WiFi.macAddress()` returned zeros on the strip, so it ignored its own update; the receiver now gets the MAC with `esp_read_mac`.
+
 ## From the console (Bridge 0.13.0)
 
 The Bridge tab's Updates card has **Update controllers**. After **Check for updates** it lists each controller's version (a `(USB)` mark means older than 0.18.0: flash it over USB once; `↑` means a newer stable image exists). Two taps start it: the page downloads the `controller/s3` image, sends it to the Hive through the Bridge (`/hive-ota/begin?...&for=controller`, `/data`, `/end`, about 100 s over the wire), starts the carousel, shows each controller's progress, and activates when every controller that answered has the whole image and has checked it. **Stop** aborts; controllers keep their old firmware. If exactly one controller needs the update, only that one is addressed. The page asks the phone to keep the screen on.
