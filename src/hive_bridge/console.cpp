@@ -418,7 +418,8 @@ void judge_line(const char *line) {
   if (*id) judge_buzz(id);
 }
 
-// Uplink settings, typed on the USB port:
+// Uplink settings, typed on the USB port (the console's VPS relay card,
+// handle_uplink below, is the usual way in now):
 //   uplink <url> [token] [noverify]     uplink off
 void on_command(const char *line) {
   // password <text>     password off
@@ -696,6 +697,26 @@ constexpr bool link_is_usb_build() { return false; }
 constexpr bool link_is_usb_build() { return true; }
 #endif
 
+// Point the Bridge at a relay, or turn it off: {"url":..., "token":...,
+// "verify":bool}. The same setting as `uplink <url> [token] [noverify]`
+// typed on the serial line (on_command, above) -- this is the console's
+// own way in, for a phone or laptop with no serial cable. No restart:
+// uplink_set() hands the change to the uplink task directly.
+void handle_uplink(AsyncWebServerRequest *req) {
+  String line = body;
+  body = "";
+  JsonDocument d;
+  if (deserializeJson(d, line) || !d["url"].is<const char *>())
+    return req->send(400, "text/plain", "url is required");
+  if (judge_window_open())
+    return req->send(409, "text/plain", "a round is open: wait until it ends");
+  bool ok = uplink_set(d["url"].as<const char *>(), d["token"] | "", d["verify"] | true);
+  if (!ok)
+    return req->send(400, "text/plain",
+                      "bad address: use ws://host[:port]/path, wss://..., or \"off\"");
+  req->send(204);
+}
+
 // Switch where the Hive is: {"link":"uart"} or {"link":"usb"}.
 void handle_hivelink(AsyncWebServerRequest *req) {
   String line = body;
@@ -813,6 +834,7 @@ void console_begin(const char *fw_version) {
   web.on("/send", HTTP_POST, handle_send, nullptr, collect);
   web.on("/bridge", HTTP_GET, handle_bridge);
   web.on("/hivelink", HTTP_POST, handle_hivelink, nullptr, collect);
+  web.on("/uplink", HTTP_POST, handle_uplink, nullptr, collect);
   web.on("/wifisetup", HTTP_POST, handle_wifisetup);
   web.on("/identify", HTTP_POST, handle_identify);
   web.on("/ota", HTTP_POST, handle_ota, nullptr, ota_body);

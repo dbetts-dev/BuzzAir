@@ -201,10 +201,14 @@ where the Pi stood.
    restarting the relay, no code or bridge-firmware change needed —
    just a new `uplink` scheme below. Not yet tried against a real
    certificate or a real VPS.
-4. On the bridge's USB serial (relay stopped):
+4. Point the Bridge at it from the console's **Bridge** tab, **VPS relay**
+   card (Bridge 1.1.0): address, token, and a "verify certificate" box
+   (leave checked once TLS is on; uncheck only for a bench test against a
+   self-signed cert). No restart needed. Or, with no network to the
+   console yet, on the bridge's USB serial (relay stopped):
    `uplink ws://<vps address>:<port>/ws/hive <token>` to test as-is, or
    `uplink wss://<vps address>:<port>/ws/hive <token>` once TLS is on.
-   `uplink off` clears it.
+   `uplink off` clears it (both ways reach the same setting).
 
 ### When things fail
 
@@ -465,3 +469,22 @@ The console's first tab, **Game**, is built for an iPhone in one hand (it opens 
 Tap a tile or problem for the detail sheet (signal, battery, temperature, uptime and reset reason, press / duplicate / lost counts, send retries, hellos lost) and **Blink its number**. **Keep screen on** holds the phone awake (Safari 16.4+); **Copy report** puts a text summary on the clipboard to paste into a message.
 
 Thresholds (top of `gameDiag` in `tools/buzzair_console.html`): battery below 3.7 V is red, below 3.85 V amber; signal at the Hive below -85 dBm red, below -78 amber; a reboot in the last 5 minutes is amber; die temperature 95 °C amber, 105 °C red (an S3 reads 70-95 °C on USB power); any dropped send or lost press since boot is amber. The Hive-side checks are: no status for 12 s (red), more than 5 short USB lines or any rx / hello / UART drops (amber), LED strip silent for 6 s (amber).
+
+## VPS relay card in the console (Bridge 1.1.0, Dec 14)
+
+The **Bridge** tab has a **VPS relay** card, next to Updates and Firmware:
+address, token, and a "verify certificate" box, with **Save** and **Turn
+off**. It's a web form in front of the same setting as `uplink <url>
+[token] [noverify]` typed on serial (above) — either one changes the
+same stored value, and neither needs a restart.
+
+- Shows whether the uplink is set, connected or not, and the running
+  counts (`sent` / `received` / `dropped` / `connects`) from
+  `uplink_report()`.
+- The token is never sent back to the page once saved (same rule as the
+  console password), so re-enter it any time you change the address.
+- Refused with a 409 while a round is open, like Wi-Fi setup and the Hive
+  link switch — the button greys out on the page instead of letting a tap
+  end in a "waiting" message.
+- `/uplink` (POST, JSON `{"url":..., "token":..., "verify":bool}`) is the
+  endpoint behind it; `handle_uplink` in `src/hive_bridge/console.cpp`.
