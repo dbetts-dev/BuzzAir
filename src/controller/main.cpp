@@ -119,6 +119,9 @@ static volatile bool send_done = false;
 // A unicast HELLO is waiting for its send callback; no press is sent
 // meanwhile, so that callback is not taken as the press result.
 static volatile bool hello_cb_pending = false;
+// Results of unicast HELLOs: acked by the Hive or not (shown with the
+// [power] line while a computer is attached).
+static volatile uint32_t hello_acked = 0, hello_unacked = 0;
 static uint32_t hello_sent_ms = 0;
 static volatile bool send_ok = false;
 // Filled by the send callback, for the "[slow]" log (see pump_tx).
@@ -956,6 +959,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
   if (hello_cb_pending && host_peer_added && mac_equal(info->des_addr, host_mac)) {
     hello_cb_pending = false;  // the HELLO's result, not a press's
+    if (status == ESP_NOW_SEND_SUCCESS) hello_acked++; else hello_unacked++;
     return;
   }
   if (in_flight < 0 || send_done) return;
@@ -1162,8 +1166,9 @@ void loop() {
   static uint32_t last_rail_ms = 0;
   if (Serial && millis() - last_rail_ms > 5000) {
     last_rail_ms = millis();
-    Serial.printf("[power] rail=%d mV battery_mv=%d\n", read_rail_mv(),
-                  read_battery_mv());
+    Serial.printf("[power] rail=%d mV battery_mv=%d hello acked=%u unacked=%u\n",
+                  read_rail_mv(), read_battery_mv(), (unsigned)hello_acked,
+                  (unsigned)hello_unacked);
   }
 #endif
 
