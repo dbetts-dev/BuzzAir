@@ -47,7 +47,7 @@ Behavior:
 - **The perimeter strip** (GP20 on the Pico) is not wired here. Since
   fw 0.16.0 the Hive passes the Pi's strip lines on over ESP-NOW to a
   wireless strip (Apollo MLED-1), when one is on the air — see
-  `led-strip-mled1.md`.
+  `buzzlight.md`.
 
 ## Setup and diagnostic commands (`"buzzair"`)
 
@@ -171,6 +171,8 @@ a white pulse spreading out from that controller.
 | `{"buzzair":"show","effect":"demo"}` | steps through rainbow, wave, chase, bounce, breathe, sparkle, fire, police, fill and strobe, `step_secs` (8) each |
 | `{"buzzair":"show","effect":"wave","secs":60}` | one effect: `rainbow`, `wave`, `chase`, `bounce`, `breathe`, `strobe`, `sparkle`, `fire`, `police`, `fill`, `count`, `sync` |
 | `{"buzzair":"show","effect":"stop"}` | ends the show; the LEDs go back to the game state |
+| `{"buzzair":"show",...,"strip":false}` | keep the BuzzLight strip dark for this show (it joins a show for all controllers by default; `"strip":true` makes a show for chosen `ids` play on it too) |
+| `{"buzzair":"strip","mode":"rainbow"}` | try the BuzzLight strip: `off`, `solid`, `flash` (with `color`), `rainbow`, `armed`, `clock`, `reject`, `test`, `test_stop`; `secs` where it applies. Only while the game is idle; reply `strip_sent`. See `buzzlight.md` |
 
 Options: `secs` (60, demo 120, at most 3600), `period_ms` (one cycle;
 each effect has its own default), `color` (`"#RRGGBB"` or `[r,g,b]`;

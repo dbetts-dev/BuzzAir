@@ -356,7 +356,7 @@ h1{font-size:21px}
 <!-- SHOWS -->
 <section class="tab" id="tab-shows" hidden>
 <div class="row between">
-<div><h1>LED shows</h1><p class="sub">Every controller's light, in step. Only while the game is idle.</p></div>
+<div><h1>LED shows</h1><p class="sub">Every controller's light, and the BuzzLight strip, in step. Only while the game is idle.</p></div>
 <div class="row"><button class="btn danger" id="sh-stop">Stop show</button><button class="btn pri" id="sh-start">Start</button></div>
 </div>
 <div class="split">
@@ -375,7 +375,22 @@ h1{font-size:21px}
 </div>
 <div class="field"><label for="sh-bri">Brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
 <div class="field"><label for="sh-ids">Row order (blank = all, by number)</label><input id="sh-ids" type="text" placeholder="1,2,3,4"></div>
+<label class="check" title="Play the show on the BuzzLight LED strip too. A show for chosen controllers leaves it dark unless this is checked."><input type="checkbox" id="sh-strip" checked> Also on BuzzLight</label>
 <div class="row"><button class="btn sm" id="sh-bytag">Order by housing tag</button><button class="btn sm" id="sh-clearids">All</button></div>
+</div>
+<div class="card" id="bl-card">
+<div class="row between"><h2>BuzzLight</h2><p class="cmd" id="bl-stat"></p></div>
+<p class="cmd" id="bl-sub">The wireless LED strip. Game lines from the Pi or server reach it automatically, as on the Buzz Pico; these buttons try it out while the game is idle.</p>
+<div class="row" id="bl-btns">
+<button class="btn sm" data-bl="rainbow">Rainbow</button>
+<button class="btn sm" data-bl="armed">Armed pulse</button>
+<button class="btn sm" data-bl="clock">10 s clock</button>
+<button class="btn sm" data-bl="reject">Rejected flash</button>
+<button class="btn sm" data-bl="flash">Flash</button>
+<button class="btn sm" data-bl="test">Test pattern</button>
+<button class="btn sm danger" data-bl="off">Off</button>
+</div>
+<div class="row" style="align-items:center;margin-top:8px"><input id="bl-color" type="color" value="#ff0000"><button class="btn sm" data-bl="solid">Solid color</button></div>
 </div>
 <div class="card"><h2>Now playing</h2><div id="sh-now"></div></div>
 <div class="card"><h2>Sync check</h2><div id="sh-sync"><p class="empty">Run the "sync" effect to measure how close the flashes land.</p></div></div>
@@ -1108,9 +1123,22 @@ function showMsg() {
   if (+$("sh-bri").value !== 120) m.brightness = +$("sh-bri").value;
   const list = ids($("sh-ids").value);
   if (list.length) m.ids = list;
+  if (!$("sh-strip").checked) m.strip = false;
+  else if (list.length) m.strip = true;
   return m;
 }
+function drawBuzzLight() {
+  const st = S.status && S.status.strip, el = $("bl-stat");
+  if (!st) { el.innerHTML = `<span style="color:var(--amber)">not seen yet</span>`; }
+  else {
+    const silent = st.last_seen_ms > 6000;
+    el.innerHTML = `<span style="color:var(--${silent ? "red" : "green"})">${silent ? "SILENT " + Math.round(st.last_seen_ms / 1000) + " s" : "ON THE AIR"}</span> · fw ${esc(st.fw)} · ${st.leds} LEDs · ${st.sent} lines sent`;
+  }
+  const off = !st || st.last_seen_ms > 6000 || S.gameActive || !S.conn;
+  document.querySelectorAll("#bl-card [data-bl]").forEach((b) => { b.disabled = off; });
+}
 function drawShows() {
+  drawBuzzLight();
   $("sh-fx").querySelectorAll(".fx").forEach((b) => b.classList.toggle("on", b.dataset.fx === S.effect));
   $("sh-cmd").textContent = JSON.stringify(showMsg());
   $("sh-start").textContent = "Start " + S.effect;
@@ -1225,6 +1253,14 @@ $("sh-fx").innerHTML = EFFECTS.map(([id, desc, c]) => `<button class="fx" data-f
 $("sh-fx").addEventListener("click", (e) => { const b = e.target.closest(".fx"); if (b) { S.effect = b.dataset.fx; render(); } });
 ["sh-secs", "sh-period", "sh-usecolor", "sh-color", "sh-step", "sh-bri", "sh-ids"].forEach((id) => $(id).addEventListener("input", () => { $("sh-bri-v").textContent = $("sh-bri").value; render(); }));
 $("sh-start").onclick = () => send(showMsg());
+document.addEventListener("click", (e) => {
+  const m = e.target.dataset && e.target.dataset.bl;
+  if (!m) return;
+  const msg = {buzzair: "strip", mode: m};
+  if (m === "solid") msg.color = $("bl-color").value.toUpperCase();
+  if (m === "flash") msg.color = $("bl-color").value.toUpperCase();
+  send(msg);
+});
 $("sh-stop").onclick = () => send({buzzair: "show", effect: "stop"});
 $("sh-clearids").onclick = () => { $("sh-ids").value = ""; render(); };
 $("sh-bytag").onclick = () => {
@@ -1341,7 +1377,7 @@ function gameHive() {
   else if (age > 12) bad.push(`No status for ${Math.round(age)} s`);
   if (st) {
     if (st.serial_short > 5 || st.rx_drops + st.hello_drops + (st.uart_dropped || 0) > 0) warn.push("Hive link has losses");
-    if (st.strip && st.strip.last_seen_ms > 6000) warn.push("LED strip silent");
+    if (st.strip && st.strip.last_seen_ms > 6000) warn.push("BuzzLight silent");
   }
   const b = S.bridgeInfo;
   if (b && b.stale) bad.push("Bridge not answering");
@@ -1398,7 +1434,7 @@ function drawGame() {
     kv.push(["Hive", `fw ${st.fw} · up ${fmtUp(st.uptime_s)}`], ["Radio", `ch ${st.channel} ${st.channel_auto ? "auto" : "fixed"} · ${st.press_rate} Mbps`],
       ["USB/UART", `short ${st.serial_short} · rx ${st.rx_drops} · hello ${st.hello_drops} · uart ${st.uart_dropped || 0}`],
       ["Hive heap", `${Math.round(st.free_heap / 1024)} KB free · low ${Math.round(st.min_free_heap / 1024)} KB`]);
-    if (st.strip) kv.push(["LED strip", `${st.strip.leds} LEDs · seen ${(st.strip.last_seen_ms / 1000).toFixed(1)} s ago · ${st.strip.too_big} too big`]);
+    if (st.strip) kv.push(["BuzzLight", `fw ${st.strip.fw} · ${st.strip.leds} LEDs · seen ${(st.strip.last_seen_ms / 1000).toFixed(1)} s ago · ${st.strip.too_big} too big`]);
   }
   if (b && !b.stale) kv.push(["Bridge", `fw ${b.fw} · ${b.ap ? "own network " + b.ssid : b.ssid + " " + b.rssi + " dBm"} · up ${fmtUp(b.uptime_s)}`], ["Bridge heap", `${Math.round(b.free_heap / 1024)} KB free · ${b.viewers} viewing · ${b.viewer_drops} dropped`]);
   else if (b) kv.push(["Bridge", "not answering"]);

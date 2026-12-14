@@ -117,7 +117,7 @@ Smaller items:
 - **LED strip:** who drives the perimeter strip if the Buzz Pico goes.
   Dec 13, 2026 (Dave): a separate wireless strip fed one-way by
   BuzzAirHive over ESP-NOW, first on an Apollo MLED-1
-  (`led-strip-mled1.md`; built, not yet on hardware). The strip on
+  (`buzzlight.md`; built, not yet on hardware). The strip on
   BuzzAirHive itself (`led-strip-plan.md`) stays on hold.
 - **Controller light ring:** see R2 below.
 - **PCB vs ceramic antenna:** Dave first wanted a PCB antenna; the

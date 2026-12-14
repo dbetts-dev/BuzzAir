@@ -1,4 +1,4 @@
-// BuzzAir wireless LED strip: the Buzz Pico's perimeter strip
+// BuzzLight, the BuzzAir wireless LED strip: the Buzz Pico's perimeter strip
 // (brianncunningham/game-show, pico/buzz_pico/main.py), driven over
 // ESP-NOW from BuzzAirHive instead of a wire. Target: the Apollo MLED-1
 // (ESP32-PICO-V3-02, 160 WS2812 LEDs), or any ESP32 with a WS2812 strip.
@@ -23,6 +23,11 @@
 // top 71, left 36, bottom 69 of 212 visible LEDs); the segments here
 // are the same proportions of STRIP_LEDS unless set with
 // STRIP_TOP_START / STRIP_LEFT_START / STRIP_BOTTOM_START.
+//
+// Shows: when the Hive runs an LED show (rainbow, wave, chase, ...) it also
+// sends BUZZ_SHOW lines, and the strip plays the same effect along its whole
+// length, each LED being one "controller" of the row (draw_show, a port of
+// the controller's show_color).
 //
 // Differences from the Pico, on purpose:
 // - The red "rejected" flash (BUZZ_REJECTED) is drawn over the running
@@ -398,6 +403,128 @@ static void draw_test(uint32_t t) {
   draw_marquee(p.as<JsonVariantConst>(), t, colors[(t / 2000) % 4]);
 }
 
+// --- Shows (the Hive's LED shows, packet.h SHOW_*) ----------------------
+// The same look as the controllers' show_color() in src/controller/main.cpp,
+// with every LED as one position of the row (k of n). Keep the two in step.
+static RGB show_hue(float h) {
+  h -= floorf(h);
+  const float x = h * 6;
+  const int i = (int)x;
+  const float f = x - i;
+  const uint8_t up = (uint8_t)(255 * f), down = (uint8_t)(255 * (1 - f));
+  switch (i) {
+    case 0: return RGB{255, up, 0};
+    case 1: return RGB{down, 255, 0};
+    case 2: return RGB{0, 255, up};
+    case 3: return RGB{0, down, 255};
+    case 4: return RGB{up, 0, 255};
+    default: return RGB{255, 0, down};
+  }
+}
+static float show_rand01(uint32_t a, uint32_t b, uint32_t c) {
+  uint32_t h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du;
+  h ^= h >> 15;
+  h *= 0x2C1B3C6Du;
+  h ^= h >> 12;
+  return (h & 0xFFFF) / 65535.0f;
+}
+static uint16_t show_default_period(uint8_t effect) {
+  switch (effect) {
+    case SHOW_RAINBOW: return 4000;
+    case SHOW_WAVE: return 3000;
+    case SHOW_CHASE: return 1500;
+    case SHOW_BOUNCE: return 2000;
+    case SHOW_BREATHE: return 3000;
+    case SHOW_POLICE: return 1000;
+    case SHOW_FILL: return 4000;
+    default: return 1000;
+  }
+}
+static RGB show_color(uint8_t effect, uint32_t id, uint16_t period_ms, RGB c, bool custom,
+                      uint32_t t_ms, int k, int n) {
+  const uint32_t P = period_ms ? period_ms : show_default_period(effect);
+  const float ph = (float)(t_ms % P) / P;
+  const uint32_t cycle = t_ms / P;
+  switch (effect) {
+    case SHOW_RAINBOW: return show_hue((float)t_ms / P);
+    case SHOW_WAVE: return show_hue((float)t_ms / P - (float)k / n);
+    case SHOW_CHASE: {
+      float d = ph * n - k;
+      if (d < 0) d += n;
+      float v = d < 3 ? 1 - d / 3 : 0;
+      return scale(custom ? c : show_hue(cycle * 0.13f), v * v);
+    }
+    case SHOW_BOUNCE: {
+      float p = (ph < 0.5f ? ph * 2 : 2 - ph * 2) * (n - 1);
+      float d = fabsf(p - k);
+      float v = d < 1.5f ? 1 - d / 1.5f : 0;
+      return scale(custom ? c : RGB{255, 0, 0}, v * v);
+    }
+    case SHOW_BREATHE: {
+      float v = (1 - cosf(2 * PI * ph)) / 2;
+      return scale(custom ? c : show_hue(cycle * 0.17f), v * v);
+    }
+    case SHOW_STROBE: return (t_ms % P) < 40 ? (custom ? c : WHITE) : OFF;
+    case SHOW_SYNC: return (t_ms % P) < 50 ? WHITE : OFF;
+    case SHOW_SPARKLE: {
+      const uint32_t slot = t_ms / 60;
+      float v = 0;
+      for (uint32_t j = 0; j < 3 && j <= slot; j++) {
+        if (show_rand01(id, k, slot - j) < 0.07f) {
+          float f = 1 - (float)(t_ms - (slot - j) * 60) / 180;
+          if (f > v) v = f;
+        }
+      }
+      RGB bg = scale(custom ? c : RGB{0, 40, 255}, 0.15f);
+      RGB sp = scale(WHITE, v);
+      return RGB{max(bg.r, sp.r), max(bg.g, sp.g), max(bg.b, sp.b)};
+    }
+    case SHOW_FIRE: {
+      const uint32_t slot = t_ms / 80;
+      const float a = show_rand01(id, k, slot), b = show_rand01(id, k, slot + 1);
+      float v = a + (b - a) * (t_ms % 80) / 80.0f;
+      v = 0.3f + 0.7f * v;
+      return RGB{(uint8_t)(255 * v), (uint8_t)(255 * v * v * 0.45f), 0};
+    }
+    case SHOW_POLICE: {
+      const bool first_half = ph < 0.5f;
+      const float in = (first_half ? ph : ph - 0.5f) * 2;
+      const bool flash = in < 0.15f || (in > 0.25f && in < 0.4f);
+      const bool even = (k % 2) == 0;
+      if (!flash || even != first_half) return OFF;
+      return even ? RGB{255, 0, 0} : RGB{0, 0, 255};
+    }
+    case SHOW_FILL: {
+      const float step = ph * (n + 3);
+      const RGB col = custom ? c : show_hue(cycle * 0.21f);
+      if (step < n) {
+        if (k < (int)step) return col;
+        if (k == (int)step) return scale(col, step - k);
+        return OFF;
+      }
+      if (step < n + 2) return ((int)((step - n) * 6) % 2) ? col : WHITE;
+      return OFF;
+    }
+  }
+  return OFF;
+}
+
+// BUZZ_SHOW: {"effect":N,"show_id":..,"period":ms,"rgb":[r,g,b],"secs":s}
+static bool draw_show(JsonVariantConst p, uint32_t t) {
+  const float secs = num(p, "secs", 0);
+  if (secs > 0 && t >= secs * 1000.0f) {
+    fx_finish(fx_start_ms + (uint32_t)(secs * 1000));
+    return false;
+  }
+  const uint8_t effect = (uint8_t)num(p, "effect", 0);
+  const uint32_t id = (uint32_t)num(p, "show_id", 0);
+  const uint16_t period = (uint16_t)num(p, "period", 0);
+  RGB c = color_of(p["rgb"], OFF);
+  const bool custom = c.r || c.g || c.b;
+  for (int i = 0; i < N; i++) px(i, show_color(effect, id, period, c, custom, t, i, N));
+  return true;
+}
+
 // One frame of the running effect. A timed effect that ends switches
 // to its end state, which is drawn on the same frame.
 static void draw_frame(uint32_t now) {
@@ -415,6 +542,7 @@ static void draw_frame(uint32_t now) {
     else if (n == "spin") draw_spin(p, t);
     else if (n == "flash") { if (!draw_flash(p, t)) continue; }
     else if (n == "test") draw_test(t);
+    else if (n == "show") { if (!draw_show(p, t)) continue; }
     return;  // "off" and unknown: leave the buffer as it is
   }
 }
@@ -503,6 +631,15 @@ static void handle_event(JsonDocument &m, uint32_t elapsed_ms) {
         fill(OFF);
       }
       fx_start(effect.c_str(), m.as<JsonVariantConst>(), start);
+    }
+  } else if (!strcmp(event, "BUZZ_SHOW")) {
+    // The Hive's LED show; effect 0 = it ended. It also ends on its own
+    // after "secs", in case the stop line is lost.
+    if ((int)(m["effect"] | 0) == 0) {
+      if (fx_name == "show") game_idle();
+    } else {
+      m.remove("event");
+      fx_start("show", m.as<JsonVariantConst>(), start);
     }
   } else if (!strcmp(event, "LED_TEST")) {
     if (m["active"] | false) {
@@ -671,7 +808,7 @@ static void show(uint32_t now) {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.printf("\n[strip] BuzzAir LED strip fw %s, %d LEDs on GPIO %d\n",
+  Serial.printf("\n[strip] BuzzLight fw %s, %d LEDs on GPIO %d\n",
                 BUZZAIR_FW_VERSION, N, STRIP_PIN);
   Serial.printf("[strip] segments right 0-%d, top %d-%d, left %d-%d, bottom %d-%d\n",
                 TOP0 - 1, TOP0, LEFT0 - 1, LEFT0, BOT0 - 1, BOT0, N - 1);
