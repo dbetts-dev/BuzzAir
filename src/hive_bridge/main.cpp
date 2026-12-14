@@ -44,7 +44,7 @@
 
 namespace {
 
-constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.15.0";
+constexpr char HIVE_BRIDGE_FW_VERSION[] = "0.16.0";
 constexpr char HOST_NAME[] = "buzzair";
 constexpr uint32_t STA_JOIN_TIMEOUT_MS = 15000;
 constexpr uint32_t REJOIN_AFTER_MS = 120000;

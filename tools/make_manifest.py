@@ -26,6 +26,8 @@ IMAGES = {
                           r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
     "controller/s3": ("controller_s3", "lib/common/config.h",
                       r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    "buzzlight/esp32": ("buzzlight", "lib/common/config.h",
+                        r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
 }
 
 

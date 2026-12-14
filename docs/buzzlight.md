@@ -1,7 +1,7 @@
 # BuzzAir 🐝 — BuzzLight, the wireless LED strip (Apollo MLED-1)
 
 > **BuzzLight** is the name of this firmware (`src/strip`, env
-> `strip_mled1`) and of the strip it drives. Status (Dec 14, 2026): on
+> `buzzlight`) and of the strip it drives. Status (Dec 14, 2026): on
 > the bench, plays the Hive's shows and the game lines. Earlier note, Dec 13: The Hive (0.14.0 → 0.16.0) and
 > the MLED-1 are flashed. The Hive sees the strip (160 LEDs), and the
 > rainbow, armed and 10 s clock lines reached it in 3–6 ms. The
@@ -39,7 +39,7 @@ Pi --USB serial--> BuzzAirHive --ESP-NOW broadcast--> MLED-1 strip
   every strip hello (2 s) the latest line goes out once more, with how
   long ago it arrived, so a strip that missed it or rebooted mid-show
   catches up on the right frame.
-- **The strip** (`src/strip/main.cpp`, env `strip_mled1`) needs no
+- **The strip** (`src/strip/main.cpp`, env `buzzlight`) needs no
   Wi-Fi setup. It scans for the Hive's beacon like a controller and
   follows the Hive's channel, which the Hive picks at every venue. It
   sends only the hello: no presses, no controller label, nothing in the
@@ -62,7 +62,7 @@ on Dave's laptop, next to the MLED-1 helper script.
 - **Game time.** Unchanged from the Pico: the Pi's (or the server's) `LED_EFFECT`, `WINDOW_STATE`, `BUZZ_ACCEPTED`, ... lines reach it through the Hive. The Hive's own shows are refused during a round, and so are the strip commands below.
 - **`{"buzzair":"strip","mode":"off|solid|flash|rainbow|armed|clock|reject|test|test_stop","color":"#RRGGBB","secs":10}`** tries the strip from the console (same refusals as a show: game not idle, or no strip on the air). Reply `strip_sent`.
 - **Status.** `status.strip` = `last_seen_ms`, `leds`, `fw`, lines `sent`, `too_big`. The console's **LED shows** tab has a BuzzLight card (status, Rainbow, Armed pulse, 10 s clock, Rejected flash, Flash, Test pattern, Solid color, Off) and an "Also on BuzzLight" box in the show options; the **Game** tab shows it under Links and warns when it goes silent for 6 s.
-- **Updates.** BuzzLight is flashed over USB only (CH340 adapter, `pio run -e strip_mled1 -t upload`). It is a classic ESP32 and is not in the release list yet, so the console cannot update it.
+- **Updates (fw 0.20.0+).** BuzzLight takes firmware over the radio, like the controllers: the Hive stages the `buzzlight/esp32` image (`ota_begin` with `"for":"buzzlight"`, via the Bridge's `/hive-ota/` endpoints) and sends it with `{"buzzair":"ota_ctl","action":"start","target":"buzzlight"}` (the Hive addresses the strip's own MAC, so the controllers ignore it), then `activate`. It uses the controllers' receiver (`src/controller/ota.cpp`) with its own marker (`BuzzAirImage:buzzlight/esp32;`) and chip (classic ESP32): a controller image is refused as a BuzzLight image and the other way round, and the Hive refuses to start the wrong kind. A new image is on trial for a minute and is rolled back after three crashes. The console's Updates card has a **BuzzLight** row. The first flash with 0.20.0 (or later) is over USB (CH340 adapter, `pio run -e buzzlight -t upload --upload-port COMx`); the update image is about 1 MB, 4,484 chunks, roughly 100 s over the radio.
 
 ## Checking it
 

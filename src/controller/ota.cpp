@@ -12,7 +12,12 @@
 
 namespace {
 
-#ifdef BUZZAIR_S3
+#ifdef BUZZAIR_OTA_MARK
+// Another kind of board using this receiver (the BuzzLight strip): its
+// own marker and chip id come from the build.
+const char MARK[] = BUZZAIR_OTA_MARK ";";
+constexpr uint16_t CHIP_ID = BUZZAIR_OTA_CHIP;
+#elif defined(BUZZAIR_S3)
 const char MARK[] = "BuzzAirImage:controller/s3;";
 constexpr uint16_t CHIP_ID = 9;
 #else
