@@ -78,6 +78,31 @@ unless noted. Where a decision was later superseded, that is stated.
 - The Host-A / Host-B / `host_single` code and the REST + WebSocket
   API were removed from the repo the same day (in git history).
 
+## Relay reachable on a public VPS port — no VPN yet (Dec 14, 2026)
+
+- Dave: for the Hive Bridge → VPS link (`docs/hive-bridge.md`, "Judge on
+  the bridge, relay on the VPS"), expose the relay's hub face (port 3003)
+  directly on the VPS's public IP. No Tailscale Funnel, no VPN, no travel
+  router — none of that exists in this path yet.
+- Reason: get something reachable from a venue without first standing up
+  a tunnel; the bridge only needs one outbound WebSocket connection, and
+  the relay already authenticates it with a bearer token
+  (`HIVE_TOKEN`, checked with a constant-time compare in `relay.mjs`).
+- What this now depends on that Funnel used to supply for free: TLS on
+  that port, and a firewall rule that opens *only* that port, since the
+  Pi face (3002) and everything else must stay on `127.0.0.1`.
+- **TLS added the same day:** `relay.mjs` serves `wss://` on the hub face
+  when `HUB_TLS_CERT`/`HUB_TLS_KEY` (a cert/key PEM pair, e.g. certbot's
+  `fullchain.pem`/`privkey.pem`) are set, and plain `ws://` when they
+  aren't — a restart away from either, no firmware change (the switch is
+  just the `uplink` URL's scheme on the bridge's USB serial). Dave's call
+  (Dec 14, 2026): stage and test the public port first with it unset
+  (plain `ws://`, to prove out the firewall rule and DNS), then turn TLS
+  on once a certificate is in place — not held until TLS lands.
+- Revisit if the public port draws scanning/abuse traffic, or once a
+  travel router or Funnel is easy to stand up at a venue — this is a
+  starting point, not a final stance on exposure.
+
 ## Two-ESP production Hive vs one-ESP prototype Hive (superseded Dec 4, 2026)
 
 Superseded by the decision above; kept for the reasoning.

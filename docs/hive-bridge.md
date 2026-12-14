@@ -184,11 +184,27 @@ where the Pi stood.
 2. Point the game server at it: `JUDGE_URL=http://127.0.0.1:3002`.
    Leave `BIND_ADDR` unset, or set `PI_HOST` to the same address.
    Switching back to the Pi is that one setting.
-3. Publish only the bridge side (port 3003) with TLS, for example
-   `tailscale funnel --bg --https=8443 http://127.0.0.1:3003`. **Not on
-   443:** other dashboards share it and would become public. Not tried.
+3. **Decided (Dec 14, 2026, Dave):** expose the hub face (port 3003)
+   directly on the VPS's public IP — no Tailscale Funnel, no VPN, no
+   travel router, for now. Firewall the VPS so that port is the only one
+   open to the internet (3002, the Pi face, and the console/game ports
+   stay bound to `127.0.0.1`).
+   `relay.mjs` now speaks TLS on the hub face itself (Dec 14, 2026) when
+   given a certificate: set `HUB_TLS_CERT`/`HUB_TLS_KEY` to a cert/key PEM
+   pair (a certbot `fullchain.pem`/`privkey.pem` is the usual shape) and it
+   serves `wss://`; have certbot's renewal hook restart the relay so a
+   renewed cert gets picked up. **Leave both unset to stage and test as-is
+   first** — the relay then falls back to plain `ws://` on the same public
+   port (logs a warning saying so) so the public-port plumbing (firewall
+   rule, DNS, the bridge actually dialing in) can be proven out before a
+   certificate is in place. Flip TLS on by setting the two variables and
+   restarting the relay, no code or bridge-firmware change needed —
+   just a new `uplink` scheme below. Not yet tried against a real
+   certificate or a real VPS.
 4. On the bridge's USB serial (relay stopped):
-   `uplink wss://<vps name>:8443/ws/hive <token>`. `uplink off` clears it.
+   `uplink ws://<vps address>:<port>/ws/hive <token>` to test as-is, or
+   `uplink wss://<vps address>:<port>/ws/hive <token>` once TLS is on.
+   `uplink off` clears it.
 
 ### When things fail
 
