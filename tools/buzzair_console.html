@@ -504,7 +504,9 @@ function inLine(o, e, live) {
   S.feed.length = Math.min(S.feed.length, 60);
   switch (k) {
     case "status":
-      S.status = o; S.statusAt = e.t;
+      S.status = o; S.statusAt = Date.now() / 1000;  // not e.t: a restarted Bridge has no clock for a while
+      // A test the Hive restarted in the middle of never reports a result.
+      if (S.test && o.uptime_s != null && Date.now() / 1000 - o.uptime_s > S.test.localT) S.test = null;
       for (const c of o.controllers) {
         (S.rssi[c.id] = S.rssi[c.id] || []).push([e.t, c.rssi]);
         if (S.rssi[c.id].length > 300) S.rssi[c.id].shift();
@@ -530,7 +532,10 @@ function inLine(o, e, live) {
       if (ctrl(o.id)) ctrl(o.id).health = o.state;
       if (live && o.state !== "alive") toast(`Controller ${o.id} ${tag(S.labels[o.id])} is ${o.state}`);
       break;
-    case "test_started": S.test = Object.assign({t: e.t}, o); S.tieRounds = []; break;
+    case "test_started":
+      // Replayed history counts only with a real Bridge clock and under 15 minutes old.
+      if (live || (e.t > 1e9 && Date.now() / 1000 - e.t < 900)) S.test = Object.assign({t: e.t, localT: live ? Date.now() / 1000 : e.t}, o);
+      S.tieRounds = []; break;
     case "tie_round": S.tieRounds.unshift(o); S.tieRounds.length = Math.min(S.tieRounds.length, 50); break;
     case "test_result": S.results[o.mode] = Object.assign({t: e.t}, o); S.test = null; break;
     case "show_started": S.show = Object.assign({t: e.t, step: o.effect}, o); S.showDone = null; S.syncs = []; break;
@@ -1499,10 +1504,12 @@ document.addEventListener("click", (e) => {
   }
 });
 $("g-awake").onchange = () => { if ($("g-awake").checked) gameAwake(); else keepAwake(false); };
-if (location.hash === "#game" || matchMedia("(max-width:700px)").matches) go("game");
+// Every section starts hidden, so something must pick the first one.
+go(location.hash === "#game" || matchMedia("(max-width:700px)").matches ? "game" : "monitor");
 
 setInterval(() => {
   askBridge();
+  if (S.test && Date.now() / 1000 - S.test.localT > 900) S.test = null;  // no test runs 15 minutes; a result was lost
   if ($("auto").checked && S.es && S.conn && !S.test && document.visibilityState === "visible" && ["game", "monitor", "controller", "setup"].includes(S.tab)) send({buzzair: "status"});
   render();
 }, 3000);
