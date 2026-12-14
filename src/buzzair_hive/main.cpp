@@ -680,6 +680,7 @@ static void test_error(const char *msg) {
 
 static int label_from_id(const char *id);
 static void show_stop(const char *reason);
+static void strip_show_update(bool stop);
 
 static void test_start(JsonDocument &in) {
   const char *mode = in["mode"] | "";
@@ -939,6 +940,7 @@ static int8_t show_pos[MAX_LABELS];  // label -> position, -1 = not in
 static uint8_t show_order[MAX_LABELS];
 static uint8_t show_order_n = 0;
 // Demo: steps through DEMO_EFFECTS, demo_step_ms each.
+static bool show_strip = true;       // BuzzLight plays this show too
 static bool show_demo = false;
 static uint8_t demo_idx = 0;
 static uint32_t demo_step_ms = 0, demo_next_ms = 0;
@@ -988,6 +990,7 @@ static void show_effect(uint8_t effect) {
   show_start_us = micros();
   show_send();
   show_burst = 2;
+  strip_show_update(false);
 }
 
 static void sync_close(SyncFlash &f) {
@@ -1043,6 +1046,7 @@ static void show_stop(const char *reason) {
   show_pkt.effect = SHOW_STOP;
   show_send();
   show_stop_left = 2;
+  strip_show_update(true);
   JsonDocument doc;
   doc["buzzair"] = "show_done";
   doc["reason"] = reason;
@@ -1139,6 +1143,9 @@ static void show_start(JsonDocument &in) {
     const int idx = label_from_id(v.as<const char *>());
     if (idx >= 0 && show_order_n < MAX_LABELS) show_order[show_order_n++] = idx;
   }
+  // BuzzLight joins a show for every controller; a show for chosen ids
+  // ("ids") leaves it dark unless "strip":true says otherwise.
+  show_strip = in["strip"].is<bool>() ? in["strip"].as<bool>() : show_order_n == 0;
   sync_flashes = sync_incomplete = sync_spread_max = 0;
   sync_spread_sum = 0;
   show_demo = demo;
@@ -1651,6 +1658,7 @@ static void set_channel_cmd(JsonDocument &in) {
   reply_channel();
 }
 
+static void strip_command(JsonDocument &in);
 static void handle_buzzair_cmd(JsonDocument &in) {
   const char *cmd = in["buzzair"];
   if (strcmp(cmd, "labels") == 0) {
@@ -1746,6 +1754,8 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     test_start(in);
   } else if (strcmp(cmd, "show") == 0) {
     show_start(in);
+  } else if (strcmp(cmd, "strip") == 0) {
+    strip_command(in);
   } else if (strcmp(cmd, "survey") == 0) {
     if (test_mode != TEST_STOP) test_stop(false);
     show_stop("survey");
@@ -1807,6 +1817,7 @@ static bool strip_key(const char *k) {
   return false;
 }
 
+static void strip_emit(JsonDocument &out);
 static void strip_forward(JsonDocument &in, const char *event, JsonVariant payload) {
   if (!strip_event(event)) return;
   const bool fx = strcmp(event, "LED_EFFECT") == 0;
@@ -1829,6 +1840,12 @@ static void strip_forward(JsonDocument &in, const char *event, JsonVariant paylo
   if (out["windowId"].is<const char *>()) {
     out["windowId"] = String(out["windowId"].as<const char *>()).substring(0, 6);
   }
+  strip_emit(out);
+}
+
+// Queue a line for the strip: sent now (3 times) if one is on the air,
+// and again on every strip hello so a late strip catches up.
+static void strip_emit(JsonDocument &out) {
   size_t n = measureJson(out);
   if (n >= STRIP_JSON_MAX) {  // room for the NUL serializeJson writes
     strip_too_big++;
@@ -1843,6 +1860,115 @@ static void strip_forward(JsonDocument &in, const char *event, JsonVariant paylo
   strip_send();
   strip_burst_left = STRIP_BURST - 1;
   strip_burst_next_ms = millis() + STRIP_BURST_GAP_MS;
+}
+
+static bool strip_show_on = false;  // the strip has been told a show is running
+
+// The Hive's own LED show, as a line the strip understands (BUZZ_SHOW):
+// the effect and its settings, and how long it has left. COUNT (identify)
+// is for finding a controller, so it is not played on the strip.
+static void strip_show_update(bool stop) {
+  if (stop || !show_strip || show_pkt.effect == SHOW_COUNT || show_pkt.effect == SHOW_STOP) {
+    if (!strip_show_on) return;
+    strip_show_on = false;
+    JsonDocument out;
+    out["event"] = "BUZZ_SHOW";
+    out["effect"] = 0;
+    strip_emit(out);
+    return;
+  }
+  JsonDocument out;
+  out["event"] = "BUZZ_SHOW";
+  out["effect"] = show_pkt.effect;
+  out["show_id"] = show_pkt.show_id;
+  out["period"] = show_pkt.period_ms;
+  if (show_pkt.rgb[0] || show_pkt.rgb[1] || show_pkt.rgb[2]) {
+    JsonArray c = out["rgb"].to<JsonArray>();
+    c.add(show_pkt.rgb[0]);
+    c.add(show_pkt.rgb[1]);
+    c.add(show_pkt.rgb[2]);
+  }
+  const int32_t left_ms = (int32_t)(show_ends_ms - millis());
+  out["secs"] = left_ms > 0 ? (left_ms + 999) / 1000 : 1;
+  strip_emit(out);
+  strip_show_on = true;
+}
+
+// {"buzzair":"strip","mode":"off|solid|rainbow|armed|clock|reject|test|test_stop|flash",
+//  "color":"#RRGGBB" or [r,g,b], "secs":N}: try the strip from the console.
+// Only while the game is idle, like a show.
+static void strip_command(JsonDocument &in) {
+  const char *mode = in["mode"] | "";
+  if (!game_idle()) {
+    test_error("strip: the game is not idle");
+    return;
+  }
+  if (!strip_present()) {
+    test_error("strip: no BuzzLight on the air");
+    return;
+  }
+  uint8_t rgb[3] = {255, 255, 255};
+  if (in["color"].is<const char *>()) {
+    const char *c = in["color"];
+    if (*c == '#') c++;
+    const uint32_t v = strtoul(c, nullptr, 16);
+    rgb[0] = v >> 16; rgb[1] = v >> 8; rgb[2] = v;
+  } else if (in["color"].is<JsonArrayConst>()) {
+    for (uint8_t i = 0; i < 3; i++) rgb[i] = in["color"][i] | 0;
+  }
+  uint32_t secs = in["secs"] | 10;
+  if (secs < 1) secs = 1;
+  if (secs > 600) secs = 600;
+  JsonDocument out;
+  auto color = [&](const char *key) {
+    JsonArray c = out[key].to<JsonArray>();
+    c.add(rgb[0]); c.add(rgb[1]); c.add(rgb[2]);
+  };
+  if (strcmp(mode, "off") == 0) {
+    out["event"] = "LED_EFFECT";
+    out["effect"] = "off";
+  } else if (strcmp(mode, "solid") == 0) {
+    out["event"] = "LED_EFFECT";
+    out["effect"] = "solid";
+    color("color");
+  } else if (strcmp(mode, "flash") == 0) {
+    out["event"] = "LED_EFFECT";
+    out["effect"] = "flash";
+    out["flashes"] = 5;
+    color("color");
+  } else if (strcmp(mode, "rainbow") == 0) {
+    out["event"] = "LED_EFFECT";
+    out["effect"] = "rainbow";
+    out["duration_ms"] = secs * 1000;
+  } else if (strcmp(mode, "armed") == 0) {
+    out["event"] = "WINDOW_STATE";
+    out["windowState"] = "ARMED";
+    out["windowId"] = "test";
+  } else if (strcmp(mode, "clock") == 0) {
+    out["event"] = "CLOCK_START";
+    out["durationMs"] = secs * 1000;
+    out["segment"] = "top";
+    out["mode"] = "inward";
+  } else if (strcmp(mode, "reject") == 0) {
+    out["event"] = "BUZZ_REJECTED";
+    out["reason"] = "PENALIZED";
+  } else if (strcmp(mode, "test") == 0) {
+    out["event"] = "LED_TEST";
+    out["active"] = true;
+  } else if (strcmp(mode, "test_stop") == 0) {
+    out["event"] = "LED_TEST";
+    out["active"] = false;
+  } else {
+    test_error("strip: mode must be off, solid, flash, rainbow, armed, clock, reject, test or test_stop");
+    return;
+  }
+  // A show in progress would be drawn over by this; end it first.
+  if (show_active) show_stop("strip");
+  strip_emit(out);
+  JsonDocument ack;
+  ack["buzzair"] = "strip_sent";
+  ack["mode"] = mode;
+  send_line(ack);
 }
 
 static void strip_tick() {

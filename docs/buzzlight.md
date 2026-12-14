@@ -1,6 +1,8 @@
-# BuzzAir 🐝 — Wireless LED strip (Apollo MLED-1)
+# BuzzAir 🐝 — BuzzLight, the wireless LED strip (Apollo MLED-1)
 
-> **Status (Dec 13, 2026): on the bench.** The Hive (0.14.0 → 0.16.0) and
+> **BuzzLight** is the name of this firmware (`src/strip`, env
+> `strip_mled1`) and of the strip it drives. Status (Dec 14, 2026): on
+> the bench, plays the Hive's shows and the game lines. Earlier note, Dec 13: The Hive (0.14.0 → 0.16.0) and
 > the MLED-1 are flashed. The Hive sees the strip (160 LEDs), and the
 > rainbow, armed and 10 s clock lines reached it in 3–6 ms. The
 > integrity soak and tie tests with the strip running are not done yet.
@@ -53,6 +55,14 @@ Pi --USB serial--> BuzzAirHive --ESP-NOW broadcast--> MLED-1 strip
 Hardware, from the MLED-1's WLED config (Dec 13): data GPIO 13, GRB,
 WS281x, 160 LEDs. WLED's `cfg.json` and `presets.json` are backed up
 on Dave's laptop, next to the MLED-1 helper script.
+
+## Shows and the console (fw 0.19.0, Bridge 0.15.0)
+
+- **Shows.** When the Hive runs an LED show for all controllers, it also sends the strip a `BUZZ_SHOW` line (effect, settings, seconds left) and the strip draws the same effect along its length, each of the 160 LEDs being one position of the row (`draw_show`, a port of the controller's `show_color`; keep them in step). A show for chosen controllers (`ids`) leaves it dark unless `"strip":true`; `"strip":false` keeps it dark for an all-controller show; `count` (identify) is never played on it. A late or restarted strip catches up on the hello, like game lines. A show ends on the strip after its seconds even if the stop line is lost.
+- **Game time.** Unchanged from the Pico: the Pi's (or the server's) `LED_EFFECT`, `WINDOW_STATE`, `BUZZ_ACCEPTED`, ... lines reach it through the Hive. The Hive's own shows are refused during a round, and so are the strip commands below.
+- **`{"buzzair":"strip","mode":"off|solid|flash|rainbow|armed|clock|reject|test|test_stop","color":"#RRGGBB","secs":10}`** tries the strip from the console (same refusals as a show: game not idle, or no strip on the air). Reply `strip_sent`.
+- **Status.** `status.strip` = `last_seen_ms`, `leds`, `fw`, lines `sent`, `too_big`. The console's **LED shows** tab has a BuzzLight card (status, Rainbow, Armed pulse, 10 s clock, Rejected flash, Flash, Test pattern, Solid color, Off) and an "Also on BuzzLight" box in the show options; the **Game** tab shows it under Links and warns when it goes silent for 6 s.
+- **Updates.** BuzzLight is flashed over USB only (CH340 adapter, `pio run -e strip_mled1 -t upload`). It is a classic ESP32 and is not in the release list yet, so the console cannot update it.
 
 ## Checking it
 

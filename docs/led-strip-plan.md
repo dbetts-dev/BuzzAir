@@ -1,7 +1,7 @@
 # BuzzAir 🐝 — 320-LED Perimeter Strip on BuzzAirHive (proposal)
 
 > **Status: on hold (Dec 8, 2026, Dave). Proposal, not built.** Dec 13:
-> the wireless strip in `led-strip-mled1.md` was built instead. Written Dec 8, 2026
+> the wireless strip in `buzzlight.md` was built instead. Written Dec 8, 2026
 > after reviewing `brianncunningham/game-show` and this repo. Needs
 > Dave's sign-off before any code is written — it runs against the
 > standing constraint below.
