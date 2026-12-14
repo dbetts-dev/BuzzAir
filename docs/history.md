@@ -39,6 +39,7 @@ used at the time.
 | Dec 13 | Wireless LED strip: Apollo MLED-1 runs the Buzz Pico's strip effects, fed by BuzzAirHive over ESP-NOW (`StripPacket`, `buzzlight`; `buzzlight.md`) | 0.16.0 | Hive + MLED-1 on the bench: strip seen (160 LEDs), rainbow / armed / clock lines arrived in 3–6 ms; soak and tie with the strip still to run |
 | Dec 14 | BuzzLight (the wireless strip's name): plays the Hive's LED shows too (`BUZZ_SHOW`), `strip` command, console card; all fleet controllers moved to 0.18.0 over USB; #46 and the strip to 0.19.0 | 0.19.0 | Hive show reached the strip, a show for chosen ids did not; strip commands (rainbow, solid, armed, off) arrived |
 | Dec 14 | BuzzLight over-the-air updates: same receiver as the controllers (own marker and chip), `target:buzzlight`, `for=buzzlight` through the Bridge, `buzzlight/esp32` in the manifest, env renamed `buzzlight` (CI too) | 0.20.0 | Hive #48 + the strip: 0.20.0 to 0.20.1 over the radio (4,484 chunks), kinds refused both ways, crash image rolled back |
+| Dec 14 | **1.0.0**: Bridge, Hive, controllers and BuzzLight all at 1.0.0, tag `v2026.12.14`. Ten controllers (#30–#39); #40–#47 retired (transmit faults, a bad batch). Console fixes (blank first load, stale TEST chip, status age) | 1.0.0 | Integrity suite 11 / 11 on #48/#49 and on #13/#15 with the same ten controllers (`docs/test-reports/2026-12-14-hive-pair-comparison.md`) |
 
 The Dec 3 tests ran on the old `host_single` Wi-Fi hub; the fairness
 and UNLOCK logic they verified lives on in BuzzAirHive.
