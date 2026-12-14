@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        env: [hive_bridge_s3sm, hive_bridge, buzzair_hive_s3sm, controller_s3, buzzlight]
+        env: [hive_bridge_s3sm, hive_bridge, hive_bridge_c3, buzzair_hive_s3sm, buzzair_hive, controller_s3, buzzlight]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
