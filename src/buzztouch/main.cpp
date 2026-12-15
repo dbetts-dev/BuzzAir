@@ -16,6 +16,7 @@
 //   orient defaults  back to the built-in screen and touch settings
 //   rot N            screen rotation 0-7 (kept)
 //   touch S X Y      touch: swap axes, mirror x, mirror y, each 0/1 (kept)
+//   sleep N          screen sleep after N idle seconds, 0 = never (kept)
 //   setup            open the setup screen (also: after a calibration)
 //   echo 0|1         copy the radio lines both ways to USB
 //   {...}            any JSON line (236 bytes at most) goes to the Hive
@@ -49,6 +50,9 @@ void usb_command(String &line) {
       ui_set_touch(s, x, y);
       Serial.printf("touch swap=%d mx=%d my=%d\n", s, x, y);
     }
+  } else if (line.startsWith("sleep ")) {
+    ui_set_sleep(line.substring(6).toInt());
+    Serial.printf("screen sleep after %ld s (0 = never)\n", line.substring(6).toInt());
   } else if (line == "setup") {
     ui_open_setup();
   } else if (line.startsWith("echo ")) {

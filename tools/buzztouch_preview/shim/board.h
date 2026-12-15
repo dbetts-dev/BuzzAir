@@ -7,6 +7,8 @@ class Screen : public lgfx::LGFX_Sprite {
  public:
   void init(){ setColorDepth(24); bool p=getenv("PORTRAIT"); createSprite(p?320:480,p?480:320); }
   void setRotation(int){}
+  void sleep(){}
+  void wakeup(){}
   int getTouchRaw(lgfx::touch_point_t*,int){return 0;}
 };
 constexpr uint8_t DEFAULT_ROTATION = 3;

@@ -48,7 +48,7 @@ enum Act : uint8_t {
   A_SKIP, A_CORRECT, A_WRONG, A_END, A_LOBBY, A_NEW, A_RESUME, A_ROW, A_PLUS, A_MINUS,
   A_BLINK, A_CLOSE,
   // Setup screen: screen and touch orientation, each on its own.
-  A_SCR_TURN, A_SCR_MIRROR, A_T_CAL, A_T_PAD, A_SET_RESET, A_SET_DONE,
+  A_SCR_TURN, A_SCR_MIRROR, A_T_CAL, A_T_PAD, A_SET_RESET, A_SET_DONE, A_SLEEP,
   // Home screen.
   A_PARTY, A_SETUP, A_SOON,
   // Remote mode.
@@ -89,6 +89,16 @@ Phase shown = Phase::OVER;
 bool first = true;
 bool home = true;     // the home screen (logo and modes) instead of a game
 bool remote = false;  // remote mode: controllers, LED shows, the Hive
+// Screen sleep after this many idle seconds (0 = never); see sleep_loop().
+constexpr uint16_t SLEEP_OPTS[] = {60, 120, 300, 600, 0};
+uint16_t sleep_secs = 120;
+const char *sleep_label() {
+  static char b[20];
+  if (!sleep_secs) return "Sleep: never";
+  snprintf(b, sizeof(b), "Sleep: %d min", sleep_secs / 60);
+  return b;
+}
+
 uint32_t seen_version = 0;
 uint8_t modal_id = 0;  // score editor open for this player
 float battery_v = 0;
@@ -879,7 +889,8 @@ void setup_draw() {
   int bw = (W - 18) / 2;
   button(6, 56, bw, 48, "Rotate 90", CARD, A_SCR_TURN, 0, F_S);
   button(12 + bw, 56, bw, 48, r & 4 ? "Mirror: on" : "Mirror: off", r & 4 ? SKY : CARD, A_SCR_MIRROR, 0, F_S);
-  button(6, 112, W - 12, 48, "Calibrate touch", CARD, A_T_CAL, 0, F_S);
+  button(6, 112, bw, 48, "Calibrate touch", CARD, A_T_CAL, 0, F_S);
+  button(12 + bw, 112, bw, 48, sleep_label(), CARD, A_SLEEP, 0, F_S);
   if (portrait()) {  // pad, then Defaults and Done side by side
     PAD_X = 6, PAD_Y = 172, PAD_W = W - 12, PAD_H = BTN_Y - 8 - PAD_Y;
     button(6, BTN_Y, bw, BTN_H, "Defaults", CARD, A_SET_RESET, 0, F_S);
@@ -1252,6 +1263,14 @@ void act(const Btn &b) {
       ui_set_rotation(DEFAULT_ROTATION);  // redraws setup
       break;
     case A_SET_DONE: setup_close(); break;
+    case A_SLEEP: {
+      int i = 0;
+      while (i < 5 && SLEEP_OPTS[i] != sleep_secs) i++;
+      sleep_secs = SLEEP_OPTS[(i + 1) % 5];
+      prefs.putUShort("sleep", sleep_secs);
+      setup_draw();
+      break;
+    }
     case A_PARTY:
       home = false;
       first = true;
@@ -1296,12 +1315,73 @@ void act(const Btn &b) {
   }
 }
 
+// --- Screen sleep ------------------------------------------------------------
+// After sleep_secs with no touch and no game going on, the backlight dims
+// for 15 s, then goes off and the panel sleeps (its picture is kept).
+// A touch wakes it, and that touch does nothing else. A press in the
+// lobby, a new phase, or a radio update wakes it too. Never while a
+// question is armed, locked or showing its result.
+constexpr uint32_t DIM_MS = 15000;
+constexpr uint8_t BL_FULL = 255, BL_DIM = 40;
+enum class Lit : uint8_t { ON, DIM, OFF } lit = Lit::ON;
+uint32_t active_ms = 0;
+
+void backlight(uint8_t level) { analogWrite(pin::BACKLIGHT, level); }
+
+void wake_screen() {
+  active_ms = millis();
+  if (lit == Lit::ON) return;
+  if (lit == Lit::OFF) {
+    tft.wakeup();
+    first = true;  // draw everything again: nothing was drawn while it slept
+  }
+  backlight(BL_FULL);
+  lit = Lit::ON;
+}
+
+bool busy_game() {
+  return !home && !remote &&
+         (game.phase == Phase::ARMED || game.phase == Phase::LOCKED || game.phase == Phase::RESULT);
+}
+
+void sleep_loop() {
+  // Things that count as someone being there.
+  static Phase last_phase = Phase::LOBBY;
+  static uint32_t last_press = 0;
+  uint32_t press = 0;
+  for (int i = 1; i <= MAX_ID; i++) press = max(press, game.p[i].pressed_ms);
+  if (game.phase != last_phase || press != last_press || busy_game() || hive_updating() || cal_on) {
+    last_phase = game.phase;
+    last_press = press;
+    wake_screen();
+    return;
+  }
+  if (!sleep_secs) return;
+  uint32_t idle = millis() - active_ms;
+  if (lit == Lit::ON && idle >= sleep_secs * 1000UL) {
+    backlight(BL_DIM);
+    lit = Lit::DIM;
+  } else if (lit == Lit::DIM && idle >= sleep_secs * 1000UL + DIM_MS) {
+    backlight(0);
+    tft.sleep();
+    lit = Lit::OFF;
+  }
+}
+
 void touch_loop() {
   static uint32_t down_ms = 0;
   static bool held = false;
   int rx = 0, ry = 0, x = 0, y = 0;
   bool down = read_raw(rx, ry);
   if (down) read_touch(x, y);
+  if (down && lit != Lit::ON) {  // this touch only wakes the screen
+    wake_screen();
+    was_down = true;
+    down_ms = millis();
+    held = false;
+    return;
+  }
+  if (down) active_ms = millis();
   if (down && !was_down) {
     down_ms = millis();
     held = false;
@@ -1438,6 +1518,13 @@ void ui_on_hive(JsonDocument &d) {
   }
 }
 
+void ui_set_sleep(uint16_t secs) {
+  sleep_secs = secs;
+  prefs.putUShort("sleep", secs);
+  wake_screen();
+  if (setup_open) setup_draw();
+}
+
 void ui_open_setup() {
   modal_id = 0;
   setup_open = true;
@@ -1452,10 +1539,11 @@ void ui_redraw() {
 }
 
 void ui_begin() {
-  pinMode(pin::BACKLIGHT, OUTPUT);
-  digitalWrite(pin::BACKLIGHT, HIGH);
+  backlight(BL_FULL);
   prefs.begin("buzztouch", false);
   game.set.answer_secs = prefs.getUChar("clock", game.set.answer_secs);
+  sleep_secs = prefs.getUShort("sleep", sleep_secs);
+  active_ms = millis();
   game.set.steals = prefs.getBool("steals", game.set.steals);
   game.set.wrong_points = prefs.getChar("wrongpts", game.set.wrong_points);
   if (prefs.isKey("tkx")) {  // calibrated (0.2.2+)
@@ -1485,6 +1573,8 @@ void ui_begin() {
 void ui_loop() {
   read_battery();
   touch_loop();
+  sleep_loop();
+  if (lit == Lit::OFF) return;  // asleep: draw when it wakes
   if (setup_open || cal_on) return;
   if (home) {
     if (first) {

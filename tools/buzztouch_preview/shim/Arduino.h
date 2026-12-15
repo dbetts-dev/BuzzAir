@@ -15,6 +15,7 @@ inline void delay(uint32_t){}
 inline void pinMode(int,int){}
 inline void digitalWrite(int,int){}
 inline uint32_t analogReadMilliVolts(int){return 1960;}
+inline void analogWrite(int,int){}
 #define OUTPUT 1
 #define HIGH 1
 template<class T> T constrain(T v,T a,T b){return v<a?a:(v>b?b:v);}

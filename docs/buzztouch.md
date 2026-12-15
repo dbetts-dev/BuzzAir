@@ -10,7 +10,8 @@
 > 0.2.2 calibrates the touch from four presses, one per corner; 0.3.0
 > turns the screen by 90 (portrait layouts for every screen) and mirrors
 > it, from the setup page or USB. 0.4.0 opens on a home screen (the
-> BuzzAir bee and name, and the modes). 0.5.0 adds remote mode.
+> BuzzAir bee and name, and the modes). 0.5.0 adds remote mode
+> (0.5.1: no flicker). 0.6.0 adds screen sleep.
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
@@ -62,6 +63,23 @@ Hive refuses a show while a round is open, Brian's game included, and
 says so in the Hive tab. **< Home** (top left) goes back.
 
 ![Remote mode, landscape and portrait](images/buzztouch/remote-screens.png)
+
+## Screen sleep (fw 0.6.0)
+
+To save the battery (2000 mAh LiPo on #21), the screen sleeps when no
+one is using it: after the sleep time with no touch (default 2 min;
+1, 2, 5, 10 min or never, on the Screen and touch page or `sleep N` in
+seconds over USB) the backlight dims for 15 s, then goes off and the
+panel sleeps. A touch wakes it, and that touch does nothing else, so
+nothing gets pressed blind. A controller press, a new game phase or a
+radio update wakes it too, and it never sleeps while a question is
+armed, locked or showing its result. The radio stays on, so the Hive
+link and remote control keep working while it sleeps.
+
+The dim step uses PWM on GPIO15 (also the onboard LED). If the
+backlight turns out to be on/off only, the dim step just looks like
+"on" for 15 s. Saving more (radio power save, deep sleep) needs current
+measurements first.
 
 ## Party mode
 
