@@ -21,7 +21,7 @@ int main(){
    "{\"id\":\"3\",\"health\":\"alive\",\"rssi\":-61},{\"id\":\"4\",\"health\":\"alive\",\"rssi\":-40},{\"id\":\"5\",\"health\":\"stale\",\"rssi\":-80},"
    "{\"id\":\"6\",\"health\":\"alive\",\"rssi\":-50},{\"id\":\"7\",\"health\":\"alive\",\"rssi\":-52},{\"id\":\"8\",\"health\":\"offline\",\"rssi\":-90},"
    "{\"id\":\"9\",\"health\":\"alive\",\"rssi\":-44},{\"id\":\"10\",\"health\":\"alive\",\"rssi\":-47}]}");
-  run(200);
+  run(200); dump("0_home.ppm"); { Btn b{0,0,0,0,A_PARTY,0}; act(b); }
   for (const char* id: {"1","2","4","6","9"}) { char b[40]; snprintf(b,40,"{\"controllerId\":\"%s\"}",id); hive(b); }
   run(800); dump("1_lobby.ppm");
   game_start(); game.p[4].score=3; game.p[9].score=2; game.p[1].score=1; game.p[2].score=-1; run(800); dump("2_ready.ppm");

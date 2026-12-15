@@ -9,7 +9,8 @@
 > setup (turn and mirror each on its own, on the screen or over USB);
 > 0.2.2 calibrates the touch from four presses, one per corner; 0.3.0
 > turns the screen by 90 (portrait layouts for every screen) and mirrors
-> it, from the setup page or USB.
+> it, from the setup page or USB. 0.4.0 opens on a home screen (the
+> BuzzAir bee and name, and the modes).
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
@@ -22,6 +23,23 @@ charger) with the DFR0669 3.5" 480×320 ILI9488 touch screen (GT911) on
 its GDI connector. Its pins, orientation and touch calibration come from
 `dbettinger/ha_config` (`esphome/firebeetle-esp32c5-21.yaml` and
 `hardware-docs/firebeetle-2-esp32-c5/`), where it ran ESPHome and LVGL.
+
+## Home screen (fw 0.4.0)
+
+BuzzTouch starts on the home screen: the BuzzAir bee (rendered from
+`design/buzzair-mark.svg` at the size it is shown, on a cream card),
+"Buzz*Air*" with *Air* in italic, and the modes: **Party**, **Podium**
+and **Remote** (both marked "soon"), and **Screen and touch**. The
+bottom line shows the firmware, the Hive's channel (or "Looking for the
+Hive") and the battery. From a party game, tap **< Home** at the left
+end of the top bar (in the lobby, between questions or on the final
+scores); the game and its scores stay, and **Party** goes back to it.
+
+![Home screen, landscape and portrait](images/buzztouch/home-screen.png)
+
+The logo is `src/buzztouch/logo_png.h`, a 3.6 KB PNG drawn with
+LovyanGFX's `drawPng`; `tools/buzztouch_logo/make_logo.py` makes it
+again from the SVG (`pip install cairosvg pillow`).
 
 ## Party mode
 
@@ -189,9 +207,10 @@ The Hive's update cap is 1.25 MB, so BuzzTouch starts the radio with
 
 `src/buzztouch/`: `board.h` (pins, panel, touch), `hive_link` (the
 ESP-NOW link), `game` (the party judge and scores), `ui` (screens and
-touch), `main.cpp` (USB commands). The update receiver is the
-controllers' (`src/controller/ota.cpp`). Flash 1.07 MB of 1.9 MB
-(`min_spiffs.csv`, two app slots).
+touch), `logo_png.h` (the home screen's bee), `main.cpp` (USB
+commands). The update receiver is the controllers' (`src/controller/ota.cpp`).
+Image 1.15 MB (0.4.0; the Hive's radio update cap is 1.25 MB), in
+`min_spiffs.csv`'s 1.9 MB app slots.
 
 ## Next
 

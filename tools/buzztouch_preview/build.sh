@@ -14,7 +14,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The shims stand in for board.h and hive_link.h, so they sit beside the
 # copied sources (a quoted include looks there first).
-cp "$root"/src/buzztouch/{ui.cpp,ui.h,game.cpp,game.h} "$here"/shim/* "$here"/preview.cpp "$work"/
+cp "$root"/src/buzztouch/{ui.cpp,ui.h,game.cpp,game.h,logo_png.h} "$here"/shim/* "$here"/preview.cpp "$work"/
 mkdir -p "$work/obj" "$here/out"
 for f in "$L"/lgfx/v1/*.cpp; do
   g++ -std=c++17 -O1 -DLGFX_LINUX_FB -I"$L" -c "$f" -o "$work/obj/$(basename "$f").o"

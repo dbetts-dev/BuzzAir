@@ -5,6 +5,7 @@
 #include "board.h"
 #include "game.h"
 #include "hive_link.h"
+#include "logo_png.h"
 
 namespace {
 Screen tft;
@@ -15,12 +16,14 @@ constexpr uint32_t BG = 0x0B0E13, BAR = 0x11151C, CARD = 0x1C2430, EDGE = 0x2E3B
 constexpr uint32_t TEXT = 0xE8EDF4, DIM = 0x8A97AB, FAINT = 0x5D6B80;
 constexpr uint32_t HONEY = 0xFFD23F, GO = 0x2BB673, STOP = 0xE5484D, SKY = 0x3FA9FF;
 constexpr uint32_t AMBER = 0xFF9F1C;
+constexpr uint32_t INK = 0x101318, HONEY_INK = 0x6B5410;  // text on honey
 
 const lgfx::IFont *F_S = &fonts::FreeSansBold9pt7b;
 const lgfx::IFont *F_M = &fonts::FreeSansBold12pt7b;
 const lgfx::IFont *F_L = &fonts::FreeSansBold18pt7b;
 const lgfx::IFont *F_XL = &fonts::FreeSansBold24pt7b;
 const lgfx::IFont *F_NUM = &fonts::Font8;  // 75 px digits
+const lgfx::IFont *F_XL_IT = &fonts::FreeSansBoldOblique24pt7b;  // the "Air" of BuzzAir
 
 constexpr int TOP = 30;        // top bar height
 constexpr int BTN_H = 48;
@@ -46,6 +49,8 @@ enum Act : uint8_t {
   A_BLINK, A_CLOSE,
   // Setup screen: screen and touch orientation, each on its own.
   A_SCR_TURN, A_SCR_MIRROR, A_T_CAL, A_T_PAD, A_SET_RESET, A_SET_DONE,
+  // Home screen.
+  A_PARTY, A_SETUP, A_SOON,
 };
 struct Btn {
   int16_t x, y, w, h;
@@ -80,6 +85,7 @@ void hexagon(int cx, int cy, int r, uint32_t c) {
 // --- State the screen remembers ------------------------------------------
 Phase shown = Phase::OVER;
 bool first = true;
+bool home = true;  // the home screen (logo and modes) instead of a game
 uint32_t seen_version = 0;
 uint8_t modal_id = 0;  // score editor open for this player
 float battery_v = 0;
@@ -94,6 +100,93 @@ int last_clock_deg = -1;
 
 uint32_t mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
+// Home is a tap on the top bar's left end, between questions only.
+bool home_reachable() {
+  return game.phase == Phase::LOBBY || game.phase == Phase::READY || game.phase == Phase::OVER;
+}
+
+// --- Home: logo, BuzzAir, the modes ------------------------------------------
+// "Buzz" upright and "Air" in italic, centred on cx.
+void wordmark(int cx, int cy) {
+  tft.setTextDatum(middle_left);
+  tft.setFont(F_XL);
+  int wb = tft.textWidth("Buzz");
+  tft.setFont(F_XL_IT);
+  int wa = tft.textWidth("Air");
+  int x = cx - (wb + wa) / 2;
+  tft.setFont(F_XL);
+  tft.setTextColor(TEXT);
+  tft.drawString("Buzz", x, cy);
+  tft.setFont(F_XL_IT);
+  tft.setTextColor(SKY);
+  tft.drawString("Air", x + wb, cy);
+}
+
+void logo(int x, int y) { tft.drawPng(LOGO_PNG, sizeof(LOGO_PNG), x, y); }
+
+int home_status_y() { return H - 14; }
+uint32_t sig_home = 0;
+
+void home_status(bool force) {
+  bool hive = hive_heard();
+  char b[64];
+  int n = snprintf(b, sizeof(b), "BuzzTouch " BUZZTOUCH_FW "   |   ");
+  if (hive_updating()) snprintf(b + n, sizeof(b) - n, "Updating firmware...");
+  else if (hive) snprintf(b + n, sizeof(b) - n, "Hive ch %d", game.hive_channel);
+  else snprintf(b + n, sizeof(b) - n, "Looking for the Hive");
+  if (battery_v > 0.5f) snprintf(b + strlen(b), sizeof(b) - strlen(b), "   |   %.2fV", battery_v);
+  uint32_t s = 1;
+  for (const char *p = b; *p; p++) s = mix(s, *p);
+  if (!force && s == sig_home) return;
+  sig_home = s;
+  int cx = W / 2, y = home_status_y();
+  tft.fillRect(0, y - 10, W, 20, BG);
+  tft.setFont(&fonts::Font2);
+  tft.setTextDatum(middle_center);
+  tft.setTextColor(hive ? DIM : AMBER);
+  tft.drawString(b, cx, y);
+}
+
+void home_draw() {
+  nbtn = 0;
+  tft.fillScreen(BG);
+  int lx, ly, wy;  // logo, wordmark
+  int bx, by, bw;  // the mode buttons
+  if (portrait()) {
+    lx = (W - LOGO_W) / 2, ly = 18, wy = ly + LOGO_H + 30;
+    bx = 10, by = wy + 34, bw = W - 20;
+  } else {
+    lx = 131 - LOGO_W / 2, ly = 18, wy = ly + LOGO_H + 36;
+    bx = 268, by = 18, bw = W - bx - 12;
+  }
+  logo(lx, ly);
+  wordmark(portrait() ? W / 2 : 131, wy);
+  int gap = 10, hp = 72, hs = 50;
+  tft.fillRoundRect(bx, by, bw, hp, 12, HONEY);
+  tft.setTextDatum(middle_center);
+  tft.setFont(F_L);
+  tft.setTextColor(INK);
+  tft.drawString("Party", bx + bw / 2, by + 28);
+  tft.setFont(F_S);
+  tft.setTextColor(HONEY_INK);
+  tft.drawString(game.question ? "back to your game" : "buzz-in quiz", bx + bw / 2, by + 55);
+  add_btn(bx, by, bw, hp, A_PARTY);
+  by += hp + gap;
+  if (portrait()) {  // Podium and Remote side by side
+    int hw = (bw - gap) / 2;
+    button(bx, by, hw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
+    button(bx + hw + gap, by, hw, hs, "Remote: soon", CARD, A_SOON, 0, F_S);
+    by += hs + gap;
+  } else {
+    button(bx, by, bw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
+    by += hs + gap;
+    button(bx, by, bw, hs, "Remote: soon", CARD, A_SOON, 0, F_S);
+    by += hs + gap;
+  }
+  button(bx, by, bw, hs, "Screen and touch", EDGE, A_SETUP, 0, F_S);
+  home_status(true);
+}
+
 // --- Top bar ------------------------------------------------------------------
 void top_bar(bool force) {
   bool hive = hive_heard();
@@ -106,7 +199,7 @@ void top_bar(bool force) {
       else snprintf(mid, sizeof(mid), "Question %d", game.question);
   }
   if (hive_updating()) strcpy(mid, "Updating firmware...");
-  uint32_t s = mix(mix(hive, game.hive_channel), (uint32_t)(battery_v * 20));
+  uint32_t s = mix(mix(mix(hive, game.hive_channel), (uint32_t)(battery_v * 20)), home_reachable());
   for (const char *p = mid; *p; p++) s = mix(s, *p);
   if (!force && s == sig_top) return;
   sig_top = s;
@@ -119,7 +212,7 @@ void top_bar(bool force) {
     tft.drawString(mid, 30, 15);
   } else {
     tft.setTextColor(TEXT);
-    tft.drawString("BuzzAir Party", 30, 15);
+    tft.drawString(home_reachable() ? "< Home" : "BuzzAir Party", 30, 15);
     tft.setTextDatum(middle_center);
     tft.setTextColor(game.time_up && game.phase == Phase::LOCKED ? STOP : HONEY);
     tft.drawString(mid, W / 2, 15);
@@ -881,6 +974,11 @@ void act(const Btn &b) {
       ui_set_rotation(DEFAULT_ROTATION);  // redraws setup
       break;
     case A_SET_DONE: setup_close(); break;
+    case A_PARTY:
+      home = false;
+      first = true;
+      break;
+    case A_SETUP: ui_open_setup(); break;
     default: break;
   }
 }
@@ -904,7 +1002,7 @@ void touch_loop() {
       cal_cancel();
     } else if (setup_open) {
       setup_close();
-    } else if (game.phase == Phase::LOBBY || game.phase == Phase::READY || game.phase == Phase::OVER) {
+    } else if (home || home_reachable()) {
       cal_start();
     }
     was_down = down;
@@ -919,6 +1017,13 @@ void touch_loop() {
     last_tap = millis();
     tap_x = x;
     tap_y = y;
+    // The top bar's left end (hexagon and "< Home"): back to the home screen.
+    if (!home && !setup_open && !modal_id && home_reachable() && y < TOP + 6 && x < 140) {
+      home = true;
+      first = true;
+      was_down = down;
+      return;
+    }
     for (int i = nbtn - 1; i >= 0; i--) {
       const Btn &b = btns[i];
       if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
@@ -1032,13 +1137,11 @@ void ui_begin() {
   tft.setRotation(prefs.getUChar("rot", DEFAULT_ROTATION));
   fit_rotation();
   tft.fillScreen(BG);
-  // Splash.
-  hexagon(W / 2, H / 2 - 30, 60, HONEY);
-  tft.setFont(F_XL);
-  tft.setTextDatum(middle_center);
-  tft.setTextColor(TEXT);
-  tft.drawString("BuzzAir Party", W / 2, H / 2 + 72);
+  // Splash: the logo and the name.
+  logo((W - LOGO_W) / 2, H / 2 - LOGO_H / 2 - 40);
+  wordmark(W / 2, H / 2 + 70);
   tft.setFont(F_S);
+  tft.setTextDatum(middle_center);
   tft.setTextColor(DIM);
   tft.drawString("BuzzTouch " BUZZTOUCH_FW, W / 2, H / 2 + 110);
   delay(900);
@@ -1048,6 +1151,14 @@ void ui_loop() {
   read_battery();
   touch_loop();
   if (setup_open || cal_on) return;
+  if (home) {
+    if (first) {
+      first = false;
+      home_draw();
+    }
+    home_status(false);
+    return;
+  }
   if (modal_id) {
     if (game.phase != shown) modal_id = 0;  // the game moved on under it
     else return;
