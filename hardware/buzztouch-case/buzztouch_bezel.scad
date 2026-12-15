@@ -2,8 +2,11 @@
 // DFRobot DFR0669 3.5" 480x320 touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo.
 // This file is the FRONT BEZEL only. The back shell (board + battery) comes next.
 //
-// Units: mm. Landscape, viewed from the front. X = long side, Y = short side,
-// Z = 0 at the front face, positive going back into the case.
+// Units: mm. Landscape. X = long side, + toward the pin-header end, which is on the RIGHT
+// seen from the front; Y = short side, + up (the display ribbon exits at -Y, the bottom);
+// Z = 0 at the front face, positive going back into the case. Seen from the front (from -Z)
+// a right-handed model shows +X on the left, so bezel() and module_mock() are mirrored in X
+// at the end to put the header end on the right.
 //
 // Numbers marked [DATASHEET] come from the DFRobot wiki for DFR0669.
 // Numbers marked [MEASURE] are assumptions until checked with calipers on board #21.
@@ -78,7 +81,8 @@ module holes_xy() {
     for (sx = [-1, 1], sy = [-1, 1]) translate([sx*hole_dx/2, sy*hole_dy/2, 0]) children();
 }
 
-module bezel() {
+module bezel() mirror([1, 0, 0]) bezel_raw();
+module bezel_raw() {
     difference() {
         union() {
             difference() {
@@ -110,13 +114,15 @@ module bezel() {
 }
 
 // simple stand-ins for the parts, for the assembly render only
-module module_mock() {
+module module_mock() mirror([1, 0, 0]) module_mock_raw();
+module module_mock_raw() {
     translate([0, 0, pcb_z]) color("#1b5e20") rrect(pcb_l, pcb_w, pcb_t, 0.5);
     translate([glass_off_x, 0, face_t]) color("#111") rrect(glass_l, glass_w, stack_t, 0.5);
     translate([aa_off_x, aa_off_y, face_t - 0.02]) color("#2e7dd7") rrect(aa_l, aa_w, 0.05, 0.1);
 }
 
 if (part == "bezel") bezel();
+if (part == "mock") module_mock();
 if (part == "assembly") { color("#f2c230") bezel(); module_mock(); }
 if (part == "section") difference() {
     union() { color("#f2c230") bezel(); module_mock(); }
