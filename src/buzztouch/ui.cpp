@@ -23,7 +23,9 @@ const lgfx::IFont *F_XL = &fonts::FreeSansBold24pt7b;
 const lgfx::IFont *F_NUM = &fonts::Font8;  // 75 px digits
 
 constexpr int TOP = 30;        // top bar height
-constexpr int BTN_Y = 266, BTN_H = 48;
+constexpr int BTN_H = 48;
+int BTN_Y = 266;               // the bottom row of buttons: H - 54
+bool portrait() { return H > W; }
 
 uint32_t dim(uint32_t c, int pct) {
   uint32_t r = ((c >> 16) & 0xFF) * pct / 100, g = ((c >> 8) & 0xFF) * pct / 100,
@@ -112,11 +114,17 @@ void top_bar(bool force) {
   hexagon(14, 15, 9, HONEY);
   tft.setFont(F_S);
   tft.setTextDatum(middle_left);
-  tft.setTextColor(TEXT);
-  tft.drawString("BuzzAir Party", 30, 15);
-  tft.setTextDatum(middle_center);
   tft.setTextColor(game.time_up && game.phase == Phase::LOCKED ? STOP : HONEY);
-  tft.drawString(mid, W / 2, 15);
+  if (portrait()) {  // no room for the name: the game state goes beside the hexagon
+    tft.drawString(mid, 30, 15);
+  } else {
+    tft.setTextColor(TEXT);
+    tft.drawString("BuzzAir Party", 30, 15);
+    tft.setTextDatum(middle_center);
+    tft.setTextColor(game.time_up && game.phase == Phase::LOCKED ? STOP : HONEY);
+    tft.drawString(mid, W / 2, 15);
+  }
+  tft.setFont(F_S);
   char right[32];
   if (hive) snprintf(right, sizeof(right), "Hive ch %d", game.hive_channel);
   else strcpy(right, "No Hive");
@@ -143,26 +151,45 @@ const char *clock_label() {
   return b;
 }
 
+// Where the lobby's buttons start: one row in landscape, three in portrait.
+int lobby_bottom_top() { return portrait() ? BTN_Y - 108 : BTN_Y; }
+
 void lobby_bottom(bool force) {
   uint32_t s = mix(mix(mix(game.set.answer_secs, game.set.steals), game.set.wrong_points + 9),
                    game_players() * 2 + (game.question > 0));
   if (!force && s == sig_bottom) return;
   sig_bottom = s;
   nbtn = 0;  // the lobby's tiles are added back below
-  tft.fillRect(0, BTN_Y - 4, W, H - BTN_Y + 4, BG);
-  int w = 88, gap = 6, x = 6;
-  button(x, BTN_Y, w, BTN_H, "All in", CARD, A_JOIN_ALL, 0, F_S); x += w + gap;
-  button(x, BTN_Y, w, BTN_H, clock_label(), CARD, A_CLOCK, 0, F_S); x += w + gap;
-  button(x, BTN_Y, w, BTN_H, game.set.steals ? "Steals on" : "No steals", CARD, A_STEALS, 0, F_S); x += w + gap;
-  button(x, BTN_Y, w, BTN_H, game.set.wrong_points ? "Wrong -1" : "Wrong 0", CARD, A_WRONG_PTS, 0, F_S); x += w + gap;
   bool can = game_players() > 0;
-  button(x, BTN_Y, W - x - 6, BTN_H, game.question ? "Resume" : "Start", can ? HONEY : EDGE, A_START);
+  const char *steals = game.set.steals ? "Steals on" : "No steals";
+  const char *wrong = game.set.wrong_points ? "Wrong -1" : "Wrong 0";
+  if (portrait()) {  // settings two by two above a wide Start
+    int y0 = lobby_bottom_top(), w = (W - 18) / 2, x2 = 12 + w;
+    tft.fillRect(0, y0 - 4, W, H - y0 + 4, BG);
+    button(6, y0, w, BTN_H, "All in", CARD, A_JOIN_ALL, 0, F_S);
+    button(x2, y0, w, BTN_H, clock_label(), CARD, A_CLOCK, 0, F_S);
+    button(6, y0 + 54, w, BTN_H, steals, CARD, A_STEALS, 0, F_S);
+    button(x2, y0 + 54, w, BTN_H, wrong, CARD, A_WRONG_PTS, 0, F_S);
+    button(6, BTN_Y, W - 12, BTN_H, game.question ? "Resume" : "Start", can ? HONEY : EDGE, A_START);
+  } else {
+    tft.fillRect(0, BTN_Y - 4, W, H - BTN_Y + 4, BG);
+    int w = 88, gap = 6, x = 6;
+    button(x, BTN_Y, w, BTN_H, "All in", CARD, A_JOIN_ALL, 0, F_S); x += w + gap;
+    button(x, BTN_Y, w, BTN_H, clock_label(), CARD, A_CLOCK, 0, F_S); x += w + gap;
+    button(x, BTN_Y, w, BTN_H, steals, CARD, A_STEALS, 0, F_S); x += w + gap;
+    button(x, BTN_Y, w, BTN_H, wrong, CARD, A_WRONG_PTS, 0, F_S); x += w + gap;
+    button(x, BTN_Y, W - x - 6, BTN_H, game.question ? "Resume" : "Start", can ? HONEY : EDGE, A_START);
+  }
   tile_count = -1;  // buttons were reset: re-add the tiles too
 }
 
 void tile_rect(int i, int n, int &x, int &y, int &w, int &h) {
   int cols = 5, rows = n <= 10 ? 2 : 4;
-  int gx = 8, gy = 8, top = 62, bottom = BTN_Y - 10;
+  if (portrait()) {
+    cols = n <= 9 ? 3 : 4;
+    rows = max(3, (n + cols - 1) / cols);
+  }
+  int gx = 8, gy = 8, top = 62, bottom = lobby_bottom_top() - 10;
   w = (W - 12 - gx * (cols - 1)) / cols;
   h = (bottom - top - gy * (rows - 1)) / rows;
   x = 6 + (i % cols) * (w + gx);
@@ -201,7 +228,7 @@ void draw_tile(int i, int n) {
 
 void lobby_draw(bool force) {
   if (force) {
-    tft.fillRect(0, TOP, W, BTN_Y - 4 - TOP, BG);
+    tft.fillRect(0, TOP, W, lobby_bottom_top() - 4 - TOP, BG);
     tft.setFont(F_M);
     tft.setTextDatum(middle_center);
     tft.setTextColor(TEXT);
@@ -213,7 +240,7 @@ void lobby_draw(bool force) {
     if (game.p[i].known) tile_ids[n++] = i;
   if (n != tile_count) {
     tile_count = n;
-    tft.fillRect(0, 56, W, BTN_Y - 4 - 56, BG);
+    tft.fillRect(0, 56, W, lobby_bottom_top() - 4 - 56, BG);
     for (int i = 0; i <= MAX_ID; i++) sig_tile[i] = 0;
     nbtn = 5;  // keep the bottom row
     for (int i = 0; i < n; i++) {
@@ -225,9 +252,9 @@ void lobby_draw(bool force) {
       tft.setFont(F_S);
       tft.setTextColor(DIM);
       tft.setTextDatum(middle_center);
-      tft.drawString(hive_heard() ? "Waiting for the Hive's controller list..."
+      tft.drawString(hive_heard() ? "Waiting for the controller list..."
                                   : "Looking for the Hive's beacon...",
-                     W / 2, 150);
+                     W / 2, (56 + lobby_bottom_top()) / 2);
     }
   }
   for (int i = 0; i < n; i++) {
@@ -290,43 +317,53 @@ void ready_draw(bool force) {
   if (force) {
     tft.fillRect(0, TOP, W, H - TOP, BG);
     nbtn = 0;
-    tft.fillCircle(125, 148, 104, dim(GO, 35));
-    tft.fillCircle(125, 148, 94, GO);
+    // GO on the left (landscape) or on top (portrait), scores beside or below.
+    int cx = portrait() ? W / 2 : 125, cy = portrait() ? TOP + 112 : 148;
+    tft.fillCircle(cx, cy, 104, dim(GO, 35));
+    tft.fillCircle(cx, cy, 94, GO);
     tft.setTextColor(0xFFFFFF);
     tft.setTextDatum(middle_center);
     tft.setFont(F_XL);
-    tft.drawString("GO", 125, 132);
+    tft.drawString("GO", cx, cy - 16);
     tft.setFont(F_S);
-    tft.drawString("open the buzzers", 125, 176);
-    add_btn(20, 44, 210, 210, A_ARM);
+    tft.drawString("open the buzzers", cx, cy + 28);
+    add_btn(cx - 105, cy - 104, 210, 210, A_ARM);
     tft.setFont(F_S);
     tft.setTextColor(DIM);
     tft.setTextDatum(middle_left);
-    tft.drawString("Scores (tap to edit)", 252, TOP + 14);
-    button(252, BTN_Y, 108, BTN_H, "Players", CARD, A_LOBBY, 0, F_S);
-    button(366, BTN_Y, 108, BTN_H, "End game", CARD, A_END, 0, F_S);
+    int sx = portrait() ? 8 : 252, sy = portrait() ? TOP + 228 : TOP + 14;
+    tft.drawString("Scores (tap to edit)", sx, sy);
+    int bw = portrait() ? (W - 18) / 2 : 108, bx = portrait() ? 6 : 252;
+    button(bx, BTN_Y, bw, BTN_H, "Players", CARD, A_LOBBY, 0, F_S);
+    button(bx + bw + 6, BTN_Y, bw, BTN_H, "End game", CARD, A_END, 0, F_S);
   }
-  scoreboard(250, TOP + 30, 224, 6, force);
+  if (portrait()) scoreboard(6, TOP + 244, W - 12, (BTN_Y - 6 - (TOP + 244)) / 36, force);
+  else scoreboard(250, TOP + 30, 224, 6, force);
 }
 
 // --- Armed ----------------------------------------------------------------------
+// The ring's centre: middle of the space above the buttons.
+int ring_x() { return W / 2; }
+int ring_y() { return portrait() ? (TOP + BTN_Y) / 2 - 10 : 140; }
+
 void armed_draw(bool force) {
   if (force) {
     tft.fillRect(0, TOP, W, H - TOP, BG);
     nbtn = 0;
-    tft.fillArc(240, 140, 108, 96, 0, 360, dim(SKY, 25));
+    int cx = ring_x(), cy = ring_y();
+    tft.fillArc(cx, cy, 108, 96, 0, 360, dim(SKY, 25));
     tft.setTextDatum(middle_center);
     tft.setTextColor(SKY);
     tft.setFont(F_M);
-    tft.drawString(game.steal ? "STEAL!" : "BUZZERS", 240, 104);
-    tft.drawString(game.steal ? "buzz to steal" : "OPEN", 240, 132);
+    tft.drawString(game.steal ? "STEAL!" : "BUZZERS", cx, cy - 36);
+    tft.drawString(game.steal ? "buzz to steal" : "OPEN", cx, cy - 8);
     if (game.steal) {
       char out[64] = "out:";
       for (int i = 1; i <= MAX_ID; i++)
         if (game.locked_out[i]) snprintf(out + strlen(out), sizeof(out) - strlen(out), " #%d", i);
       tft.setFont(F_S);
       tft.setTextColor(STOP);
-      tft.drawString(out, 240, 214);
+      tft.drawString(out, cx, cy + 74);
     }
     button(6, BTN_Y, 150, BTN_H, "Cancel", CARD, A_CANCEL, 0, F_S);
     button(W - 156, BTN_Y, 150, BTN_H, "Skip question", CARD, A_SKIP, 0, F_S);
@@ -336,9 +373,10 @@ void armed_draw(bool force) {
 
 void armed_tick() {
   // A bright arc chasing round the ring.
-  tft.fillArc(240, 140, 108, 96, spin_angle, spin_angle + 40, dim(SKY, 25));
+  int cx = ring_x(), cy = ring_y();
+  tft.fillArc(cx, cy, 108, 96, spin_angle, spin_angle + 40, dim(SKY, 25));
   spin_angle = (spin_angle + 12) % 360;
-  tft.fillArc(240, 140, 108, 96, spin_angle, spin_angle + 40, SKY);
+  tft.fillArc(cx, cy, 108, 96, spin_angle, spin_angle + 40, SKY);
   int secs = (millis() - game.phase_ms) / 1000;
   if (secs != last_secs) {
     last_secs = secs;
@@ -348,20 +386,29 @@ void armed_tick() {
     tft.setTextDatum(middle_center);
     tft.setTextColor(TEXT, BG);
     tft.setTextPadding(120);
-    tft.drawString(b, 240, 178);
+    tft.drawString(b, cx, cy + 38);
     tft.setTextPadding(0);
   }
 }
 
 // --- Locked: someone is in ------------------------------------------------
-constexpr int HX = 120, HY = 142, HR = 84;
+// The winner's hexagon: left in landscape, on top in portrait, with the
+// order of presses beside or below it.
+constexpr int HR = 84;
+int HX = 120, HY = 142;
+void locked_layout() {
+  HX = portrait() ? W / 2 : 120;
+  HY = portrait() ? TOP + 112 : 142;
+}
+int order_rows() { return portrait() ? 4 : 5; }
 
 void locked_order(bool force) {
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < order_rows(); i++) {
     uint32_t s = i < game.order_n ? mix(game.order[i].id, game.order[i].gap_us) | 1 : 2;
     if (!force && s == sig_row[i]) continue;
     sig_row[i] = s;
     int x = 262, y = TOP + 10 + i * 44, w = 210, h = 38;
+    if (portrait()) x = 6, y = TOP + 226 + i * 42, w = W - 12;
     tft.fillRect(x, y, w, h, BG);
     if (i >= game.order_n) continue;
     const Buzz &b = game.order[i];
@@ -393,6 +440,7 @@ void locked_draw(bool force) {
   if (force) {
     tft.fillRect(0, TOP, W, H - TOP, BG);
     nbtn = 0;
+    locked_layout();
     uint32_t c = game.p[game.winner].color;
     // The reveal: the hexagon grows in.
     for (int r = 20; r < HR; r += 16) {
@@ -408,9 +456,15 @@ void locked_draw(bool force) {
     char n[4];
     snprintf(n, sizeof(n), "%d", game.winner);
     tft.drawString(n, HX, HY + 6);
-    button(6, BTN_Y, 168, BTN_H, "Correct", GO, A_CORRECT);
-    button(180, BTN_Y, 168, BTN_H, "Wrong", STOP, A_WRONG);
-    button(354, BTN_Y, 120, BTN_H, "Skip", CARD, A_SKIP, 0, F_S);
+    if (portrait()) {
+      button(6, BTN_Y, 120, BTN_H, "Correct", GO, A_CORRECT);
+      button(130, BTN_Y, 112, BTN_H, "Wrong", STOP, A_WRONG);
+      button(246, BTN_Y, W - 252, BTN_H, "Skip", CARD, A_SKIP, 0, F_S);
+    } else {
+      button(6, BTN_Y, 168, BTN_H, "Correct", GO, A_CORRECT);
+      button(180, BTN_Y, 168, BTN_H, "Wrong", STOP, A_WRONG);
+      button(354, BTN_Y, 120, BTN_H, "Skip", CARD, A_SKIP, 0, F_S);
+    }
     last_clock_deg = -1;
   }
   locked_order(force);
@@ -441,18 +495,19 @@ void result_draw() {
   char b[32];
   tft.setFont(F_NUM);
   snprintf(b, sizeof(b), "%d", game.winner);
-  hexagon(W / 2, 128, 70, game.p[game.winner].color);
+  int hy = TOP + (H - TOP) * 34 / 100;  // 128 in landscape
+  hexagon(W / 2, hy, 70, game.p[game.winner].color);
   tft.setTextColor(ink(game.p[game.winner].color));
-  tft.drawString(b, W / 2, 132);
+  tft.drawString(b, W / 2, hy + 4);
   tft.setTextColor(0xFFFFFF);
   tft.setFont(F_XL);
   if (game.result_right) strcpy(b, "Correct! +1");
   else if (game.result_points) snprintf(b, sizeof(b), "Wrong  %d", game.result_points);
   else strcpy(b, "Wrong");
-  tft.drawString(b, W / 2, 236);
+  tft.drawString(b, W / 2, hy + 108);
   if (!game.result_right && game.set.steals && game_eligible() > 0) {
     tft.setFont(F_S);
-    tft.drawString("steal coming up...", W / 2, 280);
+    tft.drawString("steal coming up...", W / 2, hy + 152);
   }
 }
 
@@ -464,37 +519,41 @@ void over_draw(bool force) {
   uint8_t ids[3];
   int n = game_ranking(ids, 3);
   // Podium: 2nd on the left, 1st in the middle, 3rd on the right.
-  const int px[3] = {165, 10, 320}, ph[3] = {130, 90, 60};
+  // Three columns across the screen, each (W - 30) / 3 wide.
+  int cw = (W - 30) / 3, base = BTN_Y - 14 - (portrait() ? 40 : 0);
+  const int px[3] = {15 + cw, 10, 20 + 2 * cw}, ph[3] = {130, 90, 60};
   for (int rank = 0; rank < n; rank++) {
     const Player &p = game.p[ids[rank]];
-    int x = px[rank], h = ph[rank], base = 252;
-    tft.fillRoundRect(x, base - h, 150, h, 8, dim(p.color, 55));
-    hexagon(x + 75, base - h - 34, 30, p.color);
+    int x = px[rank], h = portrait() ? ph[rank] * 3 / 2 : ph[rank];  // taller in portrait
+    int cx = x + cw / 2;
+    tft.fillRoundRect(x, base - h, cw, h, 8, dim(p.color, 55));
+    hexagon(cx, base - h - 34, 30, p.color);
     char b[16];
     tft.setTextDatum(middle_center);
     tft.setFont(F_L);
     tft.setTextColor(ink(p.color));
     snprintf(b, sizeof(b), "%d", ids[rank]);
-    tft.drawString(b, x + 75, base - h - 32);
+    tft.drawString(b, cx, base - h - 32);
     tft.setTextColor(0xFFFFFF);
     snprintf(b, sizeof(b), "%d pt%s", p.score, p.score == 1 || p.score == -1 ? "" : "s");
     tft.setFont(F_M);
-    tft.drawString(b, x + 75, base - h / 2);
+    tft.drawString(b, cx, base - h / 2);
   }
   if (n) {
     tft.setFont(F_S);
     tft.setTextColor(HONEY);
     tft.setTextDatum(middle_center);
-    tft.drawString("WINNER", 235, TOP + 14);
+    tft.drawString("WINNER", px[0] + cw / 2, base - ph[0] * (portrait() ? 3 : 2) / 2 - 80);
   }
-  button(6, BTN_Y, 230, BTN_H, "Keep playing", CARD, A_RESUME, 0, F_S);
-  button(244, BTN_Y, 230, BTN_H, "New game", HONEY, A_NEW);
+  int bw = (W - 18) / 2;
+  button(6, BTN_Y, bw, BTN_H, "Keep playing", CARD, A_RESUME, 0, F_S);
+  button(12 + bw, BTN_Y, bw, BTN_H, "New game", HONEY, A_NEW);
 }
 
 // --- Score editor (a card over the ready/over screen) -----------------------
 void modal_draw() {
   const Player &p = game.p[modal_id];
-  int x = 90, y = 60, w = 300, h = 200;
+  int w = 300, h = 200, x = (W - w) / 2, y = (H - h) / 2;
   tft.fillRoundRect(x, y, w, h, 14, CARD);
   tft.drawRoundRect(x, y, w, h, 14, p.color);
   hexagon(x + 50, y + 50, 32, p.color);
@@ -580,8 +639,8 @@ int cal_step = 0;
 bool cal_wait_up = true;
 int cal_raw[4][2];
 constexpr int CM = 40;  // targets this far from the edges
-const int CAL_X[4] = {CM, W - 1 - CM, W - 1 - CM, CM};
-const int CAL_Y[4] = {CM, CM, H - 1 - CM, H - 1 - CM};
+int cal_x(int i) { return i == 1 || i == 2 ? W - 1 - CM : CM; }  // W and H follow the rotation
+int cal_y(int i) { return i >= 2 ? H - 1 - CM : CM; }
 const char *const CAL_NAME[4] = {"top left", "top right", "bottom right", "bottom left"};
 
 void cal_draw(const char *note = nullptr) {
@@ -590,19 +649,22 @@ void cal_draw(const char *note = nullptr) {
   tft.setTextDatum(middle_center);
   tft.setFont(F_M);
   tft.setTextColor(TEXT);
-  tft.drawString("Touch calibration", W / 2, 112);
+  int my = H / 2;
+  tft.drawString("Touch calibration", W / 2, my - 48);
   char b[48];
-  snprintf(b, sizeof(b), "Press the target: %s (%d of 4)", CAL_NAME[cal_step], cal_step + 1);
+  snprintf(b, sizeof(b), "Press the target: %s", CAL_NAME[cal_step]);
   tft.setFont(F_S);
   tft.setTextColor(HONEY);
-  tft.drawString(b, W / 2, 148);
+  tft.drawString(b, W / 2, my - 12);
+  snprintf(b, sizeof(b), "%d of 4", cal_step + 1);
+  tft.drawString(b, W / 2, my + 10);
   if (note) {
     tft.setTextColor(STOP);
-    tft.drawString(note, W / 2, 178);
+    tft.drawString(note, W / 2, my + 36);
   }
   tft.setTextColor(FAINT);
-  tft.drawString("hold 3 s anywhere: cancel", W / 2, 208);
-  int x = CAL_X[cal_step], y = CAL_Y[cal_step];
+  tft.drawString("hold 3 s anywhere: cancel", W / 2, my + 62);
+  int x = cal_x(cal_step), y = cal_y(cal_step);
   tft.drawCircle(x, y, 18, HONEY);
   tft.drawCircle(x, y, 17, HONEY);
   tft.drawFastHLine(x - 30, y, 61, HONEY);
@@ -638,14 +700,14 @@ void cal_finish() {
   if (fabsf(right - left) < 80 || fabsf(bottom - top) < 50) {
     cal_step = 0;
     cal_wait_up = true;
-    cal_draw("Those presses didn't spread out: once more");
+    cal_draw("Too close together: once more");
     return;
   }
   t_swap = swap;
-  t_kx = (CAL_X[1] - CAL_X[0]) / (right - left);
-  t_bx = CAL_X[0] - t_kx * left;
-  t_ky = (CAL_Y[3] - CAL_Y[0]) / (bottom - top);
-  t_by = CAL_Y[0] - t_ky * top;
+  t_kx = (cal_x(1) - cal_x(0)) / (right - left);
+  t_bx = cal_x(0) - t_kx * left;
+  t_ky = (cal_y(3) - cal_y(0)) / (bottom - top);
+  t_by = cal_y(0) - t_ky * top;
   save_touch();
   Serial.printf("[touch] calibrated: swap=%d x=%.3f*raw%+.1f y=%.3f*raw%+.1f\n", t_swap, t_kx, t_bx,
                 t_ky, t_by);
@@ -668,16 +730,23 @@ void cal_loop(bool down, int rx, int ry) {
 }
 
 // --- Setup: screen and touch -----------------------------------------------
-// `setup` over USB, or after a calibration. Screen: turn 180 and mirror
-// (after either, the touch is calibrated again to fit). Touch: calibrate,
-// and a pad that shows where taps land. Every change is kept at once.
-constexpr int PAD_X = 10, PAD_Y = 188, PAD_W = 310, PAD_H = 124;
+// `setup` over USB, or after a calibration. Screen: rotate 90 (all four
+// ways, portrait included) and mirror; after either the touch is
+// calibrated again to fit. Touch: calibrate, and a pad that shows where
+// taps land. Every change is kept at once.
+int PAD_X = 10, PAD_Y = 172, PAD_W = 310, PAD_H = 140;
+
+// LovyanGFX rotations: 0-3 turn by 90, 4-7 are the same mirrored.
+uint8_t rotate_90(uint8_t r) { return (r & 4) | ((r + 1) & 3); }
+
+// Degrees from the default way up (rotation 3 = 0).
+int screen_degrees(uint8_t r) { return ((r - DEFAULT_ROTATION) & 3) * 90; }
 
 void setup_state_line() {
   uint8_t r = tft.getRotation();
   char b[96];
-  snprintf(b, sizeof(b), "Screen: rot %u%s    Touch: x %s, y %s%s", r & 7, r & 4 ? ", mirrored" : "",
-           t_kx < 0 ? "flipped" : "normal", t_ky < 0 ? "flipped" : "normal", t_swap ? ", swapped" : "");
+  snprintf(b, sizeof(b), "Screen %d%s  Touch: x %s, y %s%s", screen_degrees(r), r & 4 ? " mirrored" : "",
+           t_kx < 0 ? "flip" : "ok", t_ky < 0 ? "flip" : "ok", t_swap ? ", swap" : "");
   tft.fillRect(0, TOP + 2, W, 18, BG);
   tft.setFont(&fonts::Font2);
   tft.setTextDatum(middle_left);
@@ -704,23 +773,28 @@ void setup_draw() {
   tft.setTextDatum(middle_left);
   tft.setTextColor(TEXT);
   tft.drawString("Screen and touch", 30, 15);
-  tft.setTextDatum(middle_right);
-  tft.setTextColor(DIM);
-  tft.drawString("hold 3 s anywhere: done", W - 10, 15);
+  if (!portrait()) {
+    tft.setTextDatum(middle_right);
+    tft.setTextColor(DIM);
+    tft.drawString("hold 3 s anywhere: done", W - 10, 15);
+  }
   setup_state_line();
-  tft.setFont(F_S);
-  tft.setTextColor(DIM);
-  tft.setTextDatum(middle_left);
-  tft.drawString("SCREEN", 10, 72);
-  tft.drawString("TOUCH", 10, 134);
   uint8_t r = tft.getRotation();
-  button(90, 50, 150, 44, "Turn 180", CARD, A_SCR_TURN, 0, F_S);
-  button(246, 50, 150, 44, r & 4 ? "Mirror: on" : "Mirror: off", r & 4 ? SKY : CARD, A_SCR_MIRROR, 0, F_S);
-  button(90, 112, 306, 44, "Calibrate touch", CARD, A_T_CAL, 0, F_S);
+  int bw = (W - 18) / 2;
+  button(6, 56, bw, 48, "Rotate 90", CARD, A_SCR_TURN, 0, F_S);
+  button(12 + bw, 56, bw, 48, r & 4 ? "Mirror: on" : "Mirror: off", r & 4 ? SKY : CARD, A_SCR_MIRROR, 0, F_S);
+  button(6, 112, W - 12, 48, "Calibrate touch", CARD, A_T_CAL, 0, F_S);
+  if (portrait()) {  // pad, then Defaults and Done side by side
+    PAD_X = 6, PAD_Y = 172, PAD_W = W - 12, PAD_H = BTN_Y - 8 - PAD_Y;
+    button(6, BTN_Y, bw, BTN_H, "Defaults", CARD, A_SET_RESET, 0, F_S);
+    button(12 + bw, BTN_Y, bw, BTN_H, "Done", HONEY, A_SET_DONE);
+  } else {  // pad on the left, Defaults and Done on the right
+    PAD_X = 6, PAD_Y = 172, PAD_W = W - 168, PAD_H = H - 6 - PAD_Y;
+    button(W - 156, PAD_Y, 150, 64, "Defaults", CARD, A_SET_RESET, 0, F_S);
+    button(W - 156, PAD_Y + 72, 150, 64, "Done", HONEY, A_SET_DONE);
+  }
   setup_pad();
   add_btn(PAD_X, PAD_Y, PAD_W, PAD_H, A_T_PAD);
-  button(330, PAD_Y, 144, 56, "Defaults", CARD, A_SET_RESET, 0, F_S);
-  button(330, PAD_Y + 68, 144, 56, "Done", HONEY, A_SET_DONE);
 }
 
 void setup_tap() {
@@ -794,7 +868,7 @@ void act(const Btn &b) {
     case A_SCR_TURN:
     case A_SCR_MIRROR:
       setup_open = false;
-      ui_set_rotation(tft.getRotation() ^ (b.act == A_SCR_TURN ? 2 : 4));
+      ui_set_rotation(b.act == A_SCR_TURN ? rotate_90(tft.getRotation()) : tft.getRotation() ^ 4);
       cal_start();
       break;
     case A_T_CAL:
@@ -866,8 +940,18 @@ void read_battery() {
 }
 }  // namespace
 
+namespace {
+// After a rotation: the picture's size and everything placed from it.
+void fit_rotation() {
+  W = tft.width();
+  H = tft.height();
+  BTN_Y = H - 54;
+}
+}  // namespace
+
 void ui_set_rotation(uint8_t r) {
   tft.setRotation(r & 7);
+  fit_rotation();
   prefs.putUChar("rot", r & 7);
   ui_redraw();
 }
@@ -880,6 +964,8 @@ void ui_set_touch(bool swap, bool mx, bool my) {
 bool ui_orient_command(const char *cmd) {
   uint8_t r = tft.getRotation();
   if (!strcmp(cmd, "orient")) {
+  } else if (!strcmp(cmd, "screen rotate")) {
+    ui_set_rotation(rotate_90(r));
   } else if (!strcmp(cmd, "screen turn")) {
     ui_set_rotation(r ^ 2);
   } else if (!strcmp(cmd, "screen mirror")) {
@@ -906,9 +992,8 @@ bool ui_orient_command(const char *cmd) {
 
 void ui_print_orientation() {
   uint8_t r = tft.getRotation();
-  Serial.printf("screen: rot %u, %s, %s | touch: swap=%d x %s, y %s (x=%.3f*raw%+.1f y=%.3f*raw%+.1f)\n",
-                r & 7,
-                (r & 3) == (DEFAULT_ROTATION & 3) ? "default way up" : (r & 1) ? "turned 180" : "portrait (wrong)",
+  Serial.printf("screen: rot %u, %d deg from default (%s), %s | touch: swap=%d x %s, y %s (x=%.3f*raw%+.1f y=%.3f*raw%+.1f)\n",
+                r & 7, screen_degrees(r), portrait() ? "portrait" : "landscape",
                 r & 4 ? "mirrored" : "not mirrored", t_swap, t_kx < 0 ? "flipped" : "normal",
                 t_ky < 0 ? "flipped" : "normal", t_kx, t_bx, t_ky, t_by);
 }
@@ -945,16 +1030,17 @@ void ui_begin() {
   }
   tft.init();
   tft.setRotation(prefs.getUChar("rot", DEFAULT_ROTATION));
+  fit_rotation();
   tft.fillScreen(BG);
   // Splash.
-  hexagon(W / 2, 130, 60, HONEY);
+  hexagon(W / 2, H / 2 - 30, 60, HONEY);
   tft.setFont(F_XL);
   tft.setTextDatum(middle_center);
   tft.setTextColor(TEXT);
-  tft.drawString("BuzzAir Party", W / 2, 232);
+  tft.drawString("BuzzAir Party", W / 2, H / 2 + 72);
   tft.setFont(F_S);
   tft.setTextColor(DIM);
-  tft.drawString("BuzzTouch " BUZZTOUCH_FW, W / 2, 270);
+  tft.drawString("BuzzTouch " BUZZTOUCH_FW, W / 2, H / 2 + 110);
   delay(900);
 }
 

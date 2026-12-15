@@ -5,6 +5,7 @@
 //
 // USB serial (115200), for bring-up from a laptop:
 //   orient           show the screen and touch settings
+//   screen rotate    turn the picture 90 degrees (portrait and back; kept)
 //   screen turn      turn the picture 180 degrees (kept)
 //   screen mirror    mirror the picture left-right, on/off (kept)
 //   touch turn       turn the touch 180 degrees (kept)
@@ -50,7 +51,7 @@ void usb_command(String &line) {
     hive_set_echo(line.substring(5).toInt());
   } else if (line.length()) {
     Serial.println(
-        "commands: orient | screen turn|mirror | touch cal | touch turn|mirror|swap | orient defaults |"
+        "commands: orient | screen rotate|turn|mirror | touch cal | touch turn|mirror|swap | orient defaults |"
         " rot N | touch S X Y | setup | echo 0|1 | {json for the Hive}");
   }
 }

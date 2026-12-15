@@ -7,7 +7,9 @@
 > from the Hive by radio (needs Hive 1.1.0 and one USB flash of 0.2.0
 > first); not tried on the board yet. 0.2.1 adds the screen and touch
 > setup (turn and mirror each on its own, on the screen or over USB);
-> 0.2.2 calibrates the touch from four presses, one per corner.
+> 0.2.2 calibrates the touch from four presses, one per corner; 0.3.0
+> turns the screen by 90 (portrait layouts for every screen) and mirrors
+> it, from the setup page or USB.
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
@@ -116,17 +118,25 @@ saves them and opens the check page. Holding 3 s during it cancels and
 keeps the old setting. It fits the touch to the picture as it is, so
 set the picture first.
 
-**Setup page** (after a calibration, or `setup`): screen **Turn 180**
-and **Mirror** (either goes straight into the four targets, so the
-touch follows the new picture), **Calibrate touch**, a pad where the
-dot should land under your finger, **Defaults** and **Done** (or hold
-3 s).
+**Setup page** (after a calibration, or `setup`): screen **Rotate 90**
+(0, 90, 180, 270: portrait too) and **Mirror** (either goes straight
+into the four targets, so the touch follows the new picture),
+**Calibrate touch**, a pad where the dot should land under your finger,
+**Defaults** and **Done** (or hold 3 s).
+
+**Portrait (0.3.0):** every screen has a 320×480 layout, picked from the
+picture's size (`W`, `H` in `board.h` follow the rotation): lobby tiles
+in 3 or 4 columns with the settings two by two above a wide Start; GO,
+the winner's hexagon and the armed ring on top, scores or press order
+below; the podium, result, score editor, calibration and splash placed
+from the size. Not yet looked at on the board.
 
 **Over USB** (each prints the settings after):
 
 - `orient`: show the screen and touch settings.
 - `touch cal`: the four targets.
-- `screen turn`, `screen mirror`: the picture only; the touch stays.
+- `screen rotate` (90), `screen turn` (180), `screen mirror`: the
+  picture only; the touch stays.
 - `touch turn`, `touch mirror`, `touch swap`: flip the touch by hand.
 - `orient defaults`: back to the built-in settings.
 - `setup`: open the setup page.

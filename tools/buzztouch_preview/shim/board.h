@@ -10,4 +10,4 @@ class Screen : public lgfx::LGFX_Sprite {
 };
 constexpr uint8_t DEFAULT_ROTATION = 3;
 constexpr bool DEFAULT_TOUCH_SWAP=false, DEFAULT_TOUCH_MX=true, DEFAULT_TOUCH_MY=false;
-constexpr int W=480,H=320;
+inline int W=480,H=320;

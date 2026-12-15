@@ -80,4 +80,6 @@ constexpr uint8_t DEFAULT_ROTATION = 3;
 // screen y = raw y. Also settable over USB (`touch SWAP MX MY`).
 constexpr bool DEFAULT_TOUCH_SWAP = false, DEFAULT_TOUCH_MX = true, DEFAULT_TOUCH_MY = false;
 
-constexpr int W = 480, H = 320;
+// The picture's size: 480x320 landscape (rotation 1, 3, 5, 7), 320x480 in
+// portrait (0, 2, 4, 6). ui.cpp sets them when the rotation changes.
+inline int W = 480, H = 320;
