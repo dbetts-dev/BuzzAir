@@ -32,6 +32,8 @@ IMAGES = {
                       r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
     "buzzlight/esp32": ("buzzlight", "lib/common/config.h",
                         r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    "buzztouch/firebeetle-c5": ("buzztouch_c5", "platformio.ini",
+                                r'BUZZTOUCH_FW=\\"([^"\\]+)\\"'),
 }
 
 

@@ -1818,23 +1818,34 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     send_line(doc);
   } else if (strcmp(cmd, "ota_ctl") == 0) {
     JsonDocument doc;
-    // "target":"buzzlight" sends the staged image to the strip only.
-    const bool bl = !strcmp(in["target"] | "", "buzzlight");
+    // "target":"buzzlight" sends the staged image to the strip only,
+    // "buzztouch" to the touch screen (the host) only.
+    const char *target = in["target"] | "";
+    const bool bl = !strcmp(target, "buzzlight");
+    const bool bt = !strcmp(target, "buzztouch");
     bool ok = true;
     if (!strcmp(in["action"] | "", "start")) {
-      const bool staged_bl = !strcmp(hive_ota_staged_kind(), "buzzlight");
+      const char *staged = hive_ota_staged_kind();
+      const char *want = bl ? "buzzlight" : bt ? "buzztouch" : "controller";
+      const bool host_here = host_seen && millis() - host_seen_ms < HOST_SEEN_MS;
+      doc["buzzair"] = "ota_ctl";
       if (bl && !strip_present()) {
-        doc["buzzair"] = "ota_ctl"; doc["ok"] = false; doc["error"] = "no BuzzLight on the air";
+        doc["ok"] = false; doc["error"] = "no BuzzLight on the air";
         ok = false;
-      } else if (bl != staged_bl) {
-        doc["buzzair"] = "ota_ctl"; doc["ok"] = false;
-        doc["error"] = bl ? "the staged image is not for BuzzLight" : "the staged image is for BuzzLight: start it with target buzzlight";
+      } else if (bt && !host_here) {
+        doc["ok"] = false; doc["error"] = "no BuzzTouch on the air";
         ok = false;
-      } else if (bl) {
+      } else if (strcmp(staged, want)) {
+        doc["ok"] = false;
+        doc["error"] = String("the staged image is for ") + staged + ", not " + want +
+                       ": start it with target " + (strcmp(staged, "controller") ? staged : "(none)");
+        ok = false;
+      } else if (bl || bt) {
         char m[18];
-        mac_to_str(strip_mac, m, sizeof(m));
+        mac_to_str(bl ? strip_mac : host_mac, m, sizeof(m));
         in["only"] = m;
       }
+      if (ok) doc.clear();
     }
     if (ok) ota_ctl_command(in, doc, round_on || win_open || test_mode != TEST_STOP);
     send_line(doc);

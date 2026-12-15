@@ -101,6 +101,7 @@ void top_bar(bool force) {
       if (game.phase == Phase::LOCKED && game.time_up) strcpy(mid, "TIME!");
       else snprintf(mid, sizeof(mid), "Question %d", game.question);
   }
+  if (hive_updating()) strcpy(mid, "Updating firmware...");
   uint32_t s = mix(mix(hive, game.hive_channel), (uint32_t)(battery_v * 20));
   for (const char *p = mid; *p; p++) s = mix(s, *p);
   if (!force && s == sig_top) return;

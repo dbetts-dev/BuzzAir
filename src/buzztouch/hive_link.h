@@ -10,7 +10,9 @@
 using HiveLineFn = void (*)(JsonDocument &line, const char *raw);
 
 void hive_begin(HiveLineFn on_line);
-void hive_loop();
+// idle: no round open, so a firmware update from the Hive may run.
+void hive_loop(bool idle);
+bool hive_updating();  // a firmware update is coming in
 void hive_send(const char *line);  // one JSON object, no newline
 bool hive_heard(uint32_t within_ms = 3000);  // the Hive's beacon, lately
 void hive_set_echo(bool on);  // copy the lines both ways to USB serial

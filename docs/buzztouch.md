@@ -3,10 +3,13 @@
 > **Status (Dec 15, 2026):** party mode written (fw 0.1.0, env
 > `buzztouch_c5`; needs Hive fw 1.1.0), compiles, screens checked on the
 > desktop preview. First boot on #21 Dec 14: links to the Hive, colors right, picture was
-> mirrored (fixed in 0.1.1: rotation 3). Named BuzzTouch by Dave.
+> mirrored (fixed in 0.1.1: rotation 3). 0.2.0 takes firmware updates
+> from the Hive by radio (needs Hive 1.1.0 and one USB flash of 0.2.0
+> first); not tried on the board yet. Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
-> and remote mode (driving the Bridge's console) come next.
+> and remote mode (LED shows, identify, tests and status from the
+> screen, over the same radio link) come next.
 
 BuzzTouch is board #21, repurposed from Dave's Home Assistant fleet: a
 DFRobot FireBeetle 2 ESP32-C5 (DFR1222: 4 MB flash, no PSRAM, LiPo
@@ -123,12 +126,34 @@ sprite, plays a scripted game and saves each screen as a PNG. Use it to
 change a screen without the board. It needs g++ and the libraries
 (`pio pkg install -e buzztouch_c5`).
 
+## Updates by radio (fw 0.2.0)
+
+BuzzTouch takes new firmware the way the controllers and BuzzLight do
+(`docs/controller-ota.md`): the Hive keeps an image, sends it in numbered
+chunks over ESP-NOW, and BuzzTouch writes it to its spare app slot,
+checks it (SHA-256, chip ESP32-C5, marker `BuzzAirImage:buzztouch/esp32c5`)
+and installs it only when told to. A new image is on trial for its first
+minute; three crashes in that minute and it goes back to the old one.
+Updates run only between rounds (not while a round is armed or locked),
+and the top bar says "Updating firmware..." meanwhile.
+
+From the Bridge console: **Updates → Check for updates → BuzzTouch →
+Update** (two taps; Bridge 1.2.0). The page downloads the
+`buzztouch/firebeetle-c5` image, stages it on the Hive (`for=buzztouch`),
+starts the carousel at BuzzTouch only (`{"buzzair":"ota_ctl",
+"action":"start","target":"buzztouch"}`), and installs when it is ready.
+0.1.x has no receiver: flash 0.2.0 over USB once.
+
+The Hive's update cap is 1.25 MB, so BuzzTouch starts the radio with
+`esp_wifi` directly instead of Arduino's WiFi library (1.30 MB to 1.11 MB).
+
 ## Code
 
 `src/buzztouch/`: `board.h` (pins, panel, touch), `hive_link` (the
 ESP-NOW link), `game` (the party judge and scores), `ui` (screens and
-touch), `main.cpp` (USB commands). RAM 60 KB static of 320 KB; flash
-1.26 MB of 1.9 MB (`min_spiffs.csv`, room for OTA later).
+touch), `main.cpp` (USB commands). The update receiver is the
+controllers' (`src/controller/ota.cpp`). Flash 1.07 MB of 1.9 MB
+(`min_spiffs.csv`, two app slots).
 
 ## Next
 

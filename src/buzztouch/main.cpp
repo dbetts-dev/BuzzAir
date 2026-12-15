@@ -10,6 +10,7 @@
 //   {...}            any JSON line (236 bytes at most) goes to the Hive
 #include <Arduino.h>
 
+#include "../controller/ota.h"
 #include "game.h"
 #include "hive_link.h"
 #include "ui.h"
@@ -52,6 +53,7 @@ void usb_loop() {
 }  // namespace
 
 void setup() {
+  ota_boot_check();  // first: counts crashes of a new image, rolls back
   Serial.begin(115200);
   ui_begin();
   hive_begin(on_hive);
@@ -61,7 +63,7 @@ void setup() {
 
 void loop() {
   usb_loop();
-  hive_loop();
+  hive_loop(game.phase != Phase::ARMED && game.phase != Phase::LOCKED);
   game_loop();
   ui_loop();
   delay(2);

@@ -43,8 +43,10 @@ pilot on the current Pi-based design.
 Board #21 (FireBeetle 2 ESP32-C5 + 3.5" touch) as a BuzzAir screen,
 `buzztouch.md`. Dave wants three modes, no hardware changes to the
 board, and ESP-NOW for every link. Party mode (a quiz with scores, no
-server or wire; Hive fw 1.1.0 adds the host link) is built (0.1.0) and
-needs its first run: orientation, touch, then a full round. Podium mode
+server or wire; Hive fw 1.1.0 adds the host link) runs on #21 (links to
+the Hive; orientation fixed in 0.1.1) and still needs touch checked and a
+full round. 0.2.0 takes updates by radio from the Hive (Bridge 1.2.0
+Updates card); needs one USB flash first, then a first radio update. Podium mode
 (live view at a show) and remote mode (shows, identify, tests from the
 screen) are next.
 

@@ -1,10 +1,12 @@
 #include "hive_link.h"
 
-#include <WiFi.h>
+#include <esp_event.h>
+#include <esp_mac.h>
 #include <esp_now.h>
 #include <esp_random.h>
 #include <esp_wifi.h>
 
+#include "../controller/ota.h"
 #include "config.h"
 #include "packet.h"
 
@@ -34,6 +36,10 @@ volatile uint32_t rx_drops = 0;
 
 void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
   if (len < 1) return;
+  if (data[0] >= PKT_OTA_BEGIN && data[0] <= PKT_OTA_ABORT && data[0] != PKT_OTA_STATUS) {
+    ota_on_recv(data, len);  // an update from the Hive (only when addressed to this board)
+    return;
+  }
   if (data[0] == PKT_BEACON && len >= BEACON_V3_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
     if (b->channel < 1 || b->channel > 13) return;
@@ -61,6 +67,7 @@ void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
 
 // --- Loop side ------------------------------------------------------------
 uint8_t channel = ESPNOW_CHANNEL;
+uint8_t my_mac[6] = {0};
 uint8_t hive_mac[6] = {0};
 bool have_peer = false;
 uint16_t my_boot = 0, my_seq = 0;
@@ -229,9 +236,16 @@ void repeat_tick() {
 void hive_begin(HiveLineFn on_line) {
   handler = on_line;
   my_boot = (uint16_t)esp_random();
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect();  // not disconnect(true): that turns Wi-Fi off
-  WiFi.setSleep(false);
+  // The radio straight from ESP-IDF, not Arduino's WiFi class: that pulls
+  // in the IP stack, ~100 KB this board never uses, and the image has to
+  // fit the Hive's spare slot to update over the air.
+  esp_event_loop_create_default();
+  wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+  esp_wifi_init(&cfg);
+  esp_wifi_set_storage(WIFI_STORAGE_RAM);
+  esp_wifi_set_mode(WIFI_MODE_STA);
+  esp_wifi_start();
+  esp_wifi_set_ps(WIFI_PS_NONE);  // no modem sleep: it misses frames
 #if SOC_WIFI_SUPPORT_5G
   // The C5 is dual band; the Hive is 2.4 GHz only.
   esp_wifi_set_band_mode(WIFI_BAND_MODE_2G_ONLY);
@@ -242,14 +256,24 @@ void hive_begin(HiveLineFn on_line) {
     return;
   }
   esp_now_register_recv_cb(on_recv);
+  esp_read_mac(my_mac, ESP_MAC_WIFI_STA);
+  // Broadcast, for the update receiver's status packets.
+  esp_now_peer_info_t peer{};
+  memset(peer.peer_addr, 0xFF, 6);
+  peer.channel = 0;
+  peer.encrypt = false;
+  esp_now_add_peer(&peer);
 }
 
-void hive_loop() {
+void hive_loop(bool idle) {
   scan_tick();
   hello_tick();
   rx_tick();
   repeat_tick();
+  ota_tick(idle, -1, my_mac);  // a Hive-driven update, in the background
 }
+
+bool hive_updating() { return ota_busy(); }
 
 void hive_send(const char *line) {
   size_t n = strlen(line);
