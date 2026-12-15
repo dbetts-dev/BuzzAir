@@ -68,11 +68,11 @@ class Screen : public lgfx::LGFX_Device {
   }
 };
 
-// Landscape. ESPHome drove this glass as ILI9488_A (MADCTL mirror X)
-// with LVGL rotating 270: in LovyanGFX terms that is rotation 7 (row
-// and column swapped, both mirrored). Settable over USB (`rot N`) and
-// kept in NVS, so a wrong guess needs no reflash.
-constexpr uint8_t DEFAULT_ROTATION = 7;
+// Landscape. Rotation 7 (the guess from ESPHome's mirror X + LVGL 270)
+// came out mirrored left to right on the board (Dec 14), so 3: row and
+// column swapped, rows mirrored. Settable over USB (`rot N`, kept in
+// NVS), so a wrong value needs no reflash.
+constexpr uint8_t DEFAULT_ROTATION = 3;
 
 // GT911 raw -> screen. From two corner taps on this board (ha_config,
 // Dec 4): top-left raw (461,21), bottom-right raw (33,295), so x runs

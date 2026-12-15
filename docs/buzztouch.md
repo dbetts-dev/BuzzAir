@@ -2,7 +2,8 @@
 
 > **Status (Dec 15, 2026):** party mode written (fw 0.1.0, env
 > `buzztouch_c5`; needs Hive fw 1.1.0), compiles, screens checked on the
-> desktop preview. **Not on hardware yet.** Named BuzzTouch by Dave.
+> desktop preview. First boot on #21 Dec 14: links to the Hive, colors right, picture was
+> mirrored (fixed in 0.1.1: rotation 3). Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
 > and remote mode (driving the Bridge's console) come next.
@@ -98,9 +99,10 @@ the screen runs.
 Orientation and touch are educated guesses from the ESPHome setup and
 can be changed over USB serial without reflashing (kept in NVS):
 
-- `rot N` (0–7): screen rotation. Default 7, the LovyanGFX equivalent of
-  ESPHome's `ILI9488_A` (mirror X) plus LVGL's `rotation: 270`. If the
-  text is mirrored or upside down, try 5, then 1 and 3.
+- `rot N` (0–7): screen rotation. Default 3. (0.1.0 shipped 7, the
+  guess from ESPHome's `ILI9488_A` mirror X plus LVGL's 270, and it came
+  out mirrored left to right on the board.) If it is upside down, try 1.
+- Colors are right with LovyanGFX's stock ILI9488 init (checked Dec 14).
 - `touch S X Y`: swap axes, mirror X, mirror Y (0/1 each). Default
   `touch 0 1 0`, from ha_config's two corner taps: raw (461,21) at the
   top-left and (33,295) at the bottom-right.
