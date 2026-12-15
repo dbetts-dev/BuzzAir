@@ -190,6 +190,14 @@ where the Pi stood.
 4. On the bridge's USB serial (relay stopped):
    `uplink wss://<vps name>:8443/ws/hive <token>`. `uplink off` clears it.
 
+### Tried on Brian's VPS (Dec 14, 2026)
+
+Worked end to end with plain `ws://` on public port 3003 (no Funnel):
+relay in tmux on the VPS, game server switched with `JUDGE_URL` under pm2,
+Bridge #49 on the venue's guest Wi-Fi, presses landed in the game. Exact
+commands, snags and what is not permanent yet:
+`docs/test-reports/2026-12-14-integration-brian.md`. TLS is next.
+
 ### When things fail
 
 | Failure | What happens |

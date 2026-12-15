@@ -10,11 +10,15 @@ Pi's role. Built and bench-tested (firmware 0.7.2): Wi-Fi setup, the
 console, the judge and the link to the server. Design, results and why it
 is a separate board: `docs/hive-bridge.md`. Open:
 
-- Brian runs the relay, and agrees how the bridge reaches the VPS (a
-  public address, or a travel router with Tailscale).
+- ~~Brian runs the relay~~: done Dec 14, 2026. The relay is in Brian's
+  repo (`buzzair/relay`, game-show PR 7) and a Bridge drove his game over
+  plain `ws://` on a public port
+  (`test-reports/2026-12-14-integration-brian.md`). Left: TLS (PR 82) with
+  a cert and a new token, and making the relay and `JUDGE_URL` survive a
+  VPS reboot.
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
-- Real VPS and certificate, a Wi-Fi drop, a long run.
+- Real certificate, a Wi-Fi drop, a long run (the real VPS works, Dec 14).
 - Over-the-air updates (Dec 12): stage 1, the Bridge updating itself from
   the console, is built (0.10.0) and needs a bench run. Stage 2, the Hive
   through the Bridge over the UART, and stage 3, controllers joining the
@@ -28,7 +32,10 @@ pilot on the current Pi-based design.
 1. **Real Pi with Brian's server** (`HARDWARE_INPUT=1`,
    `PICO_PORT=/dev/ttyACM0`): boot, server restart, `kill -9` of the
    server, USB unplug and replug. Main risk: the USB stall seen on
-   Windows after force-killing the port's owner.
+   Windows after force-killing the port's owner. Dec 14, 2026: run on
+   site as Phase 2 of the integration test and reported as passing;
+   per-test results were not recorded
+   (`test-reports/2026-12-14-integration-brian.md`).
 2. **Agree with Brian** the controller numbering. (The LED strip is
    on hold (Dec 8, 2026): see Open questions.)
 3. **Range at show distance**, in the housings and in a crowded room,
