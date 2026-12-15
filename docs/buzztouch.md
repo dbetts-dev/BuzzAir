@@ -10,7 +10,7 @@
 > 0.2.2 calibrates the touch from four presses, one per corner; 0.3.0
 > turns the screen by 90 (portrait layouts for every screen) and mirrors
 > it, from the setup page or USB. 0.4.0 opens on a home screen (the
-> BuzzAir bee and name, and the modes).
+> BuzzAir bee and name, and the modes). 0.5.0 adds remote mode.
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
@@ -28,8 +28,8 @@ its GDI connector. Its pins, orientation and touch calibration come from
 
 BuzzTouch starts on the home screen: the BuzzAir bee (rendered from
 `design/buzzair-mark.svg` at the size it is shown, on a cream card),
-"Buzz*Air*" with *Air* in italic, and the modes: **Party**, **Podium**
-and **Remote** (both marked "soon"), and **Screen and touch**. The
+"Buzz*Air*" with *Air* in italic, and the modes: **Party**, **Remote**, **Podium** (marked "soon"), and
+**Screen and touch**. The
 bottom line shows the firmware, the Hive's channel (or "Looking for the
 Hive") and the battery. From a party game, tap **< Home** at the left
 end of the top bar (in the lobby, between questions or on the final
@@ -40,6 +40,28 @@ scores); the game and its scores stay, and **Party** goes back to it.
 The logo is `src/buzztouch/logo_png.h`, a 3.6 KB PNG drawn with
 LovyanGFX's `drawPng`; `tools/buzztouch_logo/make_logo.py` makes it
 again from the SVG (`pip install cairosvg pillow`).
+
+## Remote mode (fw 0.5.0)
+
+The Bridge console's everyday controls on the screen, over the same
+radio link (no Wi-Fi, no phone). Three tabs:
+
+- **Controllers:** every number the Hive knows, with signal, battery
+  (once controllers report it) and health. Tap one and it blinks its
+  number (`count` show); **Blink all numbers** does every one; **Stop**.
+- **Shows:** the LED effects (rainbow, wave, chase, bounce, breathe,
+  sparkle, fire, police, fill, strobe, sync, demo) on every controller,
+  and on BuzzLight while **Strip: on**; length 30 s to 5 min; **Stop**.
+  The effect playing is lit.
+- **Hive:** the Hive's firmware and channel, how many controllers are
+  alive, BuzzTouch's version, and the Hive's last replies (show started
+  or done and why, health changes, errors).
+
+They are the `{"buzzair":"show",...}` lines in `buzzair-hive.md`. The
+Hive refuses a show while a round is open, Brian's game included, and
+says so in the Hive tab. **< Home** (top left) goes back.
+
+![Remote mode, landscape and portrait](images/buzztouch/remote-screens.png)
 
 ## Party mode
 
@@ -217,6 +239,6 @@ Image 1.15 MB (0.4.0; the Hive's radio update cap is 1.25 MB), in
 - **Podium mode:** the same screens as a live view at a real show,
   listening without judging. Over ESP-NOW the Hive would send it the
   same lines it sends a host, with the host's game lines refused.
-- **Remote mode:** LED shows, identify, tests and Hive status from the
-  screen, as `{"buzzair":...}` lines over the same link (the Bridge's
-  console without a phone).
+- **Remote mode, more:** tests (soak, tie) and the full Hive status
+  need the Hive to send BuzzTouch lines longer than 236 bytes (or a
+  short form of them); channel and labels could follow.

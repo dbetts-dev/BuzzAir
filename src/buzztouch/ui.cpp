@@ -51,6 +51,8 @@ enum Act : uint8_t {
   A_SCR_TURN, A_SCR_MIRROR, A_T_CAL, A_T_PAD, A_SET_RESET, A_SET_DONE,
   // Home screen.
   A_PARTY, A_SETUP, A_SOON,
+  // Remote mode.
+  A_REMOTE, A_R_TAB, A_R_BLINK, A_R_BLINK_ALL, A_R_SHOW, A_R_STOP, A_R_STRIP, A_R_SECS,
 };
 struct Btn {
   int16_t x, y, w, h;
@@ -85,7 +87,8 @@ void hexagon(int cx, int cy, int r, uint32_t c) {
 // --- State the screen remembers ------------------------------------------
 Phase shown = Phase::OVER;
 bool first = true;
-bool home = true;  // the home screen (logo and modes) instead of a game
+bool home = true;     // the home screen (logo and modes) instead of a game
+bool remote = false;  // remote mode: controllers, LED shows, the Hive
 uint32_t seen_version = 0;
 uint8_t modal_id = 0;  // score editor open for this player
 float battery_v = 0;
@@ -174,13 +177,13 @@ void home_draw() {
   by += hp + gap;
   if (portrait()) {  // Podium and Remote side by side
     int hw = (bw - gap) / 2;
-    button(bx, by, hw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
-    button(bx + hw + gap, by, hw, hs, "Remote: soon", CARD, A_SOON, 0, F_S);
+    button(bx, by, hw, hs, "Remote", SKY, A_REMOTE, 0, F_S);
+    button(bx + hw + gap, by, hw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
     by += hs + gap;
   } else {
-    button(bx, by, bw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
+    button(bx, by, bw, hs, "Remote", SKY, A_REMOTE, 0, F_S);
     by += hs + gap;
-    button(bx, by, bw, hs, "Remote: soon", CARD, A_SOON, 0, F_S);
+    button(bx, by, bw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
     by += hs + gap;
   }
   button(bx, by, bw, hs, "Screen and touch", EDGE, A_SETUP, 0, F_S);
@@ -905,6 +908,215 @@ void setup_close() {
   first = true;  // redraw the game screen
 }
 
+
+// --- Remote mode: the Bridge console's controls, on the screen ----------------
+// Three tabs. Controllers: every number the Hive knows, with signal and
+// battery; tap one to make it blink its number. Shows: the LED effects
+// on every controller (and BuzzLight), stop, strip on/off, length.
+// Hive: versions, channel, the link, and the Hive's last replies. All of
+// it is {"buzzair":...} lines over the same radio link as party mode;
+// the Hive refuses a show while a round is open.
+enum RTab : uint8_t { R_CTL, R_SHOWS, R_HIVE };
+RTab r_tab = R_CTL;
+bool r_strip = true;
+uint16_t r_secs = 60;
+constexpr uint16_t R_SECS[] = {30, 60, 120, 300};
+const char *const R_EFFECTS[] = {"rainbow", "wave", "chase", "bounce", "breathe", "sparkle",
+                                 "fire", "police", "fill", "strobe", "sync", "demo"};
+constexpr int R_NEFF = sizeof(R_EFFECTS) / sizeof(R_EFFECTS[0]);
+char r_log[6][48];  // the Hive's last replies, newest first
+int r_nlog = 0;
+uint32_t r_log_ver = 0, sig_remote = 0;
+char r_running[12] = "";  // the show playing, from show_started / show_done
+
+void r_note(const char *fmt, ...) {
+  for (int i = 5; i > 0; i--) memcpy(r_log[i], r_log[i - 1], sizeof(r_log[0]));
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(r_log[0], sizeof(r_log[0]), fmt, ap);
+  va_end(ap);
+  if (r_nlog < 6) r_nlog++;
+  r_log_ver++;
+}
+
+void r_send(JsonDocument &d) {
+  char b[236];
+  serializeJson(d, b, sizeof(b));
+  hive_send(b);
+}
+
+void r_show(const char *effect, uint8_t id = 0) {
+  JsonDocument d;
+  d["buzzair"] = "show";
+  d["effect"] = effect;
+  if (strcmp(effect, "stop")) {
+    d["secs"] = strcmp(effect, "count") ? r_secs : 8;
+    if (id) d["ids"].to<JsonArray>().add(String(id));
+    else d["strip"] = r_strip;
+  }
+  r_send(d);
+}
+
+int r_content_y() { return TOP + 52; }
+
+void r_top_bar() {
+  tft.fillRect(0, 0, W, TOP, BAR);
+  hexagon(14, 15, 9, SKY);
+  tft.setFont(F_S);
+  tft.setTextDatum(middle_left);
+  tft.setTextColor(TEXT);
+  tft.drawString("< Home", 30, 15);
+  if (!portrait()) {
+    tft.setTextDatum(middle_center);
+    tft.setTextColor(SKY);
+    tft.drawString("Remote", W / 2, 15);
+  }
+  bool hive = hive_heard();
+  char right[24];
+  if (hive) snprintf(right, sizeof(right), "Hive ch %d", game.hive_channel);
+  else strcpy(right, "No Hive");
+  tft.setTextDatum(middle_right);
+  tft.setTextColor(hive ? TEXT : STOP);
+  tft.drawString(right, W - 10, 15);
+  tft.fillCircle(W - 10 - tft.textWidth(right) - 9, 15, 4, hive ? GO : STOP);
+}
+
+void r_tabs() {
+  static const char *const names[] = {"Controllers", "Shows", "Hive"};
+  int w = (W - 24) / 3;
+  for (int i = 0; i < 3; i++)
+    button(6 + i * (w + 6), TOP + 6, w, 40, names[i], i == r_tab ? SKY : CARD, A_R_TAB, i, F_S);
+}
+
+int r_known(uint8_t *ids) {
+  int n = 0;
+  for (int i = 1; i <= MAX_ID; i++)
+    if (game.p[i].known) ids[n++] = i;
+  return n;
+}
+
+void r_controllers() {
+  uint8_t ids[MAX_ID];
+  int n = r_known(ids);
+  int top = r_content_y(), bottom = BTN_Y - 8;
+  int cols = portrait() ? 3 : 5, rows = max(2, (n + cols - 1) / cols);
+  int gx = 6, gy = 6;
+  int w = (W - 12 - gx * (cols - 1)) / cols, h = min(70, (bottom - top - gy * (rows - 1)) / rows);
+  if (!n) {
+    tft.setFont(F_S);
+    tft.setTextDatum(middle_center);
+    tft.setTextColor(DIM);
+    tft.drawString(hive_heard() ? "The Hive knows no controllers yet" : "Looking for the Hive...", W / 2, (top + bottom) / 2);
+  }
+  for (int i = 0; i < n; i++) {
+    const Player &p = game.p[ids[i]];
+    int x = 6 + (i % cols) * (w + gx), y = top + (i / cols) * (h + gy);
+    bool alive = !strcmp(p.health, "alive");
+    uint32_t dot = alive ? GO : !strcmp(p.health, "stale") ? AMBER : STOP;
+    tft.fillRoundRect(x, y, w, h, 10, CARD);
+    tft.drawRoundRect(x, y, w, h, 10, alive ? EDGE : dim(STOP, 60));
+    char b[24];
+    snprintf(b, sizeof(b), "%d", ids[i]);
+    tft.setFont(F_L);
+    tft.setTextDatum(top_left);
+    tft.setTextColor(alive ? TEXT : FAINT);
+    tft.drawString(b, x + 8, y + 6);
+    tft.fillCircle(x + w - 12, y + 12, 5, dot);
+    tft.setFont(&fonts::Font2);
+    tft.setTextDatum(bottom_left);
+    tft.setTextColor(DIM);
+    if (alive) {
+      if (p.battery_mv > 0) snprintf(b, sizeof(b), "%d dBm %.1fV", p.rssi, p.battery_mv / 1000.0f);
+      else snprintf(b, sizeof(b), "%d dBm", p.rssi);
+    } else {
+      snprintf(b, sizeof(b), "%s", p.health[0] ? p.health : "unknown");
+    }
+    tft.drawString(b, x + 8, y + h - 5);
+    add_btn(x, y, w, h, A_R_BLINK, ids[i]);
+  }
+  int bw = (W - 18) / 2;
+  button(6, BTN_Y, bw, BTN_H, "Blink all numbers", CARD, A_R_BLINK_ALL, 0, F_S);
+  button(12 + bw, BTN_Y, bw, BTN_H, "Stop", STOP, A_R_STOP, 0, F_S);
+}
+
+void r_shows() {
+  int top = r_content_y(), bottom = BTN_Y - 8;
+  int cols = portrait() ? 3 : 4, rows = (R_NEFF + cols - 1) / cols;
+  int gx = 6, gy = 6;
+  int w = (W - 12 - gx * (cols - 1)) / cols, h = min(56, (bottom - top - gy * (rows - 1)) / rows);
+  for (int i = 0; i < R_NEFF; i++) {
+    int x = 6 + (i % cols) * (w + gx), y = top + (i / cols) * (h + gy);
+    bool on = !strcmp(r_running, R_EFFECTS[i]);
+    char label[16];
+    snprintf(label, sizeof(label), "%c%s", toupper(R_EFFECTS[i][0]), R_EFFECTS[i] + 1);
+    button(x, y, w, h, label, on ? HONEY : CARD, A_R_SHOW, i, F_S);
+  }
+  int w3 = (W - 24) / 3;
+  char secs[16];
+  snprintf(secs, sizeof(secs), r_secs >= 60 ? "%d min" : "%d s", r_secs >= 60 ? r_secs / 60 : r_secs);
+  button(6, BTN_Y, w3, BTN_H, secs, CARD, A_R_SECS, 0, F_S);
+  button(12 + w3, BTN_Y, w3, BTN_H, r_strip ? "Strip: on" : "Strip: off", r_strip ? SKY : CARD, A_R_STRIP, 0, F_S);
+  button(18 + 2 * w3, BTN_Y, w3, BTN_H, "Stop", STOP, A_R_STOP, 0, F_S);
+}
+
+void r_hive() {
+  int y = r_content_y() + 4;
+  uint8_t ids[MAX_ID];
+  int n = r_known(ids), alive = 0;
+  for (int i = 0; i < n; i++) alive += !strcmp(game.p[ids[i]].health, "alive");
+  char b[64];
+  auto row = [&](const char *k, const char *v, uint32_t c) {
+    tft.setFont(F_S);
+    tft.setTextDatum(middle_left);
+    tft.setTextColor(DIM);
+    tft.drawString(k, 12, y + 10);
+    tft.setTextColor(c);
+    tft.drawString(v, portrait() ? 120 : 150, y + 10);
+    y += 26;
+  };
+  bool hive = hive_heard();
+  row("Hive", hive ? (game.hive_fw[0] ? game.hive_fw : "heard") : "not heard", hive ? TEXT : STOP);
+  snprintf(b, sizeof(b), "%d", game.hive_channel);
+  row("Channel", hive ? b : "-", TEXT);
+  snprintf(b, sizeof(b), "%d alive of %d", alive, n);
+  row("Controllers", b, alive == n && n ? GO : AMBER);
+  snprintf(b, sizeof(b), "%s%s", BUZZTOUCH_FW, hive_updating() ? ", updating" : "");
+  row("BuzzTouch", b, TEXT);
+  y += 4;
+  tft.drawFastHLine(12, y, W - 24, EDGE);
+  y += 8;
+  tft.setFont(&fonts::Font2);
+  tft.setTextDatum(top_left);
+  tft.setTextColor(FAINT);
+  tft.drawString(r_nlog ? "The Hive said, newest first:" : "Replies from the Hive show here.", 12, y);
+  y += 20;
+  for (int i = 0; i < r_nlog && y < H - 18; i++, y += 18) {
+    tft.setTextColor(i ? DIM : TEXT);
+    tft.drawString(r_log[i], 12, y);
+  }
+}
+
+void remote_draw() {
+  nbtn = 0;
+  tft.fillScreen(BG);
+  r_top_bar();
+  r_tabs();
+  if (r_tab == R_CTL) r_controllers();
+  else if (r_tab == R_SHOWS) r_shows();
+  else r_hive();
+}
+
+// Redraw when the roster, the replies or the link change (at most 5 a second).
+void remote_loop(bool force) {
+  static uint32_t last = 0;
+  if (!force && millis() - last < 200) return;
+  last = millis();
+  uint32_t s = mix(mix(mix(game.version, r_log_ver), hive_heard()), game.hive_channel + hive_updating() * 100);
+  if (!force && s == sig_remote) return;
+  sig_remote = s;
+  remote_draw();
+}
+
 void act(const Btn &b) {
   switch (b.act) {
     case A_JOIN_ALL: game_join_all(); break;
@@ -979,6 +1191,42 @@ void act(const Btn &b) {
       first = true;
       break;
     case A_SETUP: ui_open_setup(); break;
+    case A_REMOTE:
+      home = false;
+      remote = true;
+      first = true;
+      break;
+    case A_R_TAB:
+      r_tab = static_cast<RTab>(b.arg);
+      remote_draw();
+      break;
+    case A_R_BLINK:
+      r_show("count", b.arg);
+      r_note("> blink #%d", b.arg);
+      break;
+    case A_R_BLINK_ALL:
+      r_show("count");
+      r_note("> blink every number");
+      break;
+    case A_R_SHOW:
+      r_show(R_EFFECTS[b.arg]);
+      r_note("> show %s, %d s%s", R_EFFECTS[b.arg], r_secs, r_strip ? "" : ", no strip");
+      break;
+    case A_R_STOP:
+      r_show("stop");
+      r_note("> stop");
+      break;
+    case A_R_STRIP:
+      r_strip = !r_strip;
+      remote_draw();
+      break;
+    case A_R_SECS: {
+      int i = 0;
+      while (i < 4 && R_SECS[i] != r_secs) i++;
+      r_secs = R_SECS[(i + 1) % 4];
+      remote_draw();
+      break;
+    }
     default: break;
   }
 }
@@ -1002,7 +1250,7 @@ void touch_loop() {
       cal_cancel();
     } else if (setup_open) {
       setup_close();
-    } else if (home || home_reachable()) {
+    } else if (home || remote || home_reachable()) {
       cal_start();
     }
     was_down = down;
@@ -1018,8 +1266,9 @@ void touch_loop() {
     tap_x = x;
     tap_y = y;
     // The top bar's left end (hexagon and "< Home"): back to the home screen.
-    if (!home && !setup_open && !modal_id && home_reachable() && y < TOP + 6 && x < 140) {
+    if (!home && !setup_open && !modal_id && (remote || home_reachable()) && y < TOP + 6 && x < 140) {
       home = true;
+      remote = false;
       first = true;
       was_down = down;
       return;
@@ -1103,6 +1352,27 @@ void ui_print_orientation() {
                 t_ky < 0 ? "flipped" : "normal", t_kx, t_bx, t_ky, t_by);
 }
 
+// Every line from the Hive: remote mode keeps the replies to its commands.
+void ui_on_hive(JsonDocument &d) {
+  const char *what = d["buzzair"] | "";
+  if (!*what || !strcmp(what, "status") || !strcmp(what, "window") || !strcmp(what, "ready")) return;
+  if (!strcmp(what, "show_started")) {
+    strlcpy(r_running, d["effect"] | "", sizeof(r_running));
+    r_note("show %s: %d controllers, %d s", r_running, d["controllers"] | 0, d["secs"] | 0);
+  } else if (!strcmp(what, "show_done")) {
+    r_running[0] = 0;
+    r_note("show done (%s)", d["reason"] | "?");
+  } else if (!strcmp(what, "show_step")) {
+    r_note("demo: %s", d["effect"] | "?");
+  } else if (d["error"].is<const char *>()) {
+    r_note("%s: %s", what, d["error"].as<const char *>());
+  } else if (!strcmp(what, "health")) {
+    r_note("#%s is %s", d["id"] | "?", d["state"] | "?");
+  } else {
+    r_note("%s", what);
+  }
+}
+
 void ui_open_setup() {
   modal_id = 0;
   setup_open = true;
@@ -1157,6 +1427,11 @@ void ui_loop() {
       home_draw();
     }
     home_status(false);
+    return;
+  }
+  if (remote) {
+    remote_loop(first);
+    first = false;
     return;
   }
   if (modal_id) {

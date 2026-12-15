@@ -35,5 +35,12 @@ int main(){
   run(1700); game_end(); run(100); dump("8_over.ppm");
   game_resume(); run(100); modal_id=0; { Btn b{0,0,0,0,A_ROW,0}; act(b);} dump("9_modal.ppm");
   ui_open_setup(); tap_x=120; tap_y=240; { Btn b{0,0,0,0,A_T_PAD,0}; act(b);} dump("10_setup.ppm");
+  setup_open=false; game_new(); run(100);
+  { Btn b{0,0,0,0,A_REMOTE,0}; act(b);} run(300); dump("11_remote_controllers.ppm");
+  { Btn b{0,0,0,0,A_R_SHOW,0}; act(b);}
+  { JsonDocument d; deserializeJson(d,"{\"buzzair\":\"show_started\",\"effect\":\"rainbow\",\"show_id\":3,\"controllers\":9,\"secs\":60}"); ui_on_hive(d); }
+  { Btn b{0,0,0,0,A_R_TAB,1}; act(b);} run(300); dump("12_remote_shows.ppm");
+  { JsonDocument d; deserializeJson(d,"{\"buzzair\":\"health\",\"id\":\"8\",\"state\":\"offline\"}"); ui_on_hive(d); }
+  { Btn b{0,0,0,0,A_R_TAB,2}; act(b);} run(300); dump("13_remote_hive.ppm");
   for(auto&s:sent) printf("%s\n",s.c_str());
 }
