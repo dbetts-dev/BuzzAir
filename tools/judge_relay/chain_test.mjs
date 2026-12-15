@@ -3,10 +3,11 @@
 //   REF 127.0.0.1:3001  no JUDGE_URL
 //   NEW 127.0.0.1:3011  JUDGE_URL = the relay; the bridge dials the relay
 //   node chain_test.mjs [commands] [seed]
+//   REF=host:port NEW=host:port to aim it elsewhere (e.g. NEW = the VPS game)
 import WebSocket from 'ws';
 
-const REF = '127.0.0.1:3001';
-const NEW = '127.0.0.1:3011';
+const REF = process.env.REF ?? '127.0.0.1:3001';
+const NEW = process.env.NEW ?? '127.0.0.1:3011';
 const ROUNDS = Number(process.argv[2] ?? 300);
 let seed = Number(process.argv[3] ?? 1);
 const rand = (n) => (seed = (seed * 48271) % 2147483647) % n;
