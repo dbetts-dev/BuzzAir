@@ -230,8 +230,20 @@ WebSockets accepts anything if not given one).
   (1 000) reached the game's buzzer socket; a light effect reached the
   Hive. With the relay stopped the console went on; it reconnected when
   the relay came back.
-- **Not tried:** the real VPS, TLS with a genuine certificate, a Wi-Fi
-  drop, the router-late restart, a long run.
+- **Not tried:** TLS with a genuine certificate, a Wi-Fi drop, the
+  router-late restart, a long run.
+
+### Real VPS (Dec 14, Hive #48 / Bridge #49, fw 1.0.0): passed
+
+At Brian's house, real presses reached his game on his VPS through the
+Bridge and `buzzair/relay` (merged into `brianncunningham/game-show` as
+PR 7), with no Pi. The setup used plain `ws://` on public port 3003,
+the relay in tmux, and the game under pm2 with
+`JUDGE_URL=http://127.0.0.1:3002`. The Bridge was on the venue's guest
+Wi-Fi, which is fine for the uplink because it only needs outbound
+internet. The commands that worked, what was seen, and what is still
+temporary (no TLS, no service, `pm2 save` not run):
+[test-reports/2026-12-14-vps-relay.md](test-reports/2026-12-14-vps-relay.md).
 
 Brian's server never answers a buzzer POST with an empty `{}` body when
 `JUDGE_URL` is set (it forwards nothing and waits). This is his existing
@@ -419,7 +431,9 @@ loader (hold BOOT, tap RESET). Hosting the Hive over USB is untried.
 ## Not yet
 
 - USB hosting has never run on hardware; the Pico has not been tried.
-- Not connected to the real VPS.
+- The real VPS works over plain `ws://` (Dec 14). It does not yet run
+  over `wss://` with a real certificate, or as a service that survives a
+  reboot.
 - No password on the setup AP itself. Fine on the bench; revisit before
   this is something left running at a venue unattended.
 - Exact Feather S3 PID (5323 vs. 5477) not physically confirmed against

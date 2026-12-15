@@ -10,11 +10,18 @@ Pi's role. Built and bench-tested (firmware 0.7.2): Wi-Fi setup, the
 console, the judge and the link to the server. Design, results and why it
 is a separate board: `docs/hive-bridge.md`. Open:
 
-- Brian runs the relay, and agrees how the bridge reaches the VPS (a
-  public address, or a travel router with Tailscale).
+- ~~Brian runs the relay~~ **Done Dec 14:** the relay is in
+  `brianncunningham/game-show` (`buzzair/relay`), and real presses reached
+  his game on the VPS over a public port with plain `ws://`
+  (`test-reports/2026-12-14-vps-relay.md`). Left to do:
+  - Move to `wss://` with a certbot certificate (BuzzAir PR 82), copy that
+    relay into game-show, and replace the token used tonight.
+  - Run the relay as a service, and `pm2 save` the new `JUDGE_URL`. Both
+    are temporary now, so a reboot reverts to the Pi.
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
-- Real VPS and certificate, a Wi-Fi drop, a long run.
+- A real certificate, a Wi-Fi drop, a long run. (The real VPS itself
+  works: Dec 14.)
 - Over-the-air updates (Dec 12): stage 1, the Bridge updating itself from
   the console, is built (0.10.0) and needs a bench run. Stage 2, the Hive
   through the Bridge over the UART, and stage 3, controllers joining the
