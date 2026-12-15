@@ -1,16 +1,23 @@
 // Stands where the Pi stood, for a judge that lives on Hive Bridge.
 //
-//   game server --HTTP + WS--> [Pi face]  relay  [hub face] <--WS-- bridge
+//   game server --HTTP + WS--> [Pi face]  relay  [hub face] <--WSS-- bridge
 //
 // The game server needs no change: point JUDGE_URL at the Pi face. The
-// bridge dials the hub face, the only part that should be reachable from
-// outside. Settings (environment):
-//   HIVE_TOKEN  required; the bridge sends it as a bearer token
+// bridge dials the hub face over the open internet (Dec 14, 2026: a public
+// port on the VPS, no VPN/Funnel/travel router), so the hub face is TLS
+// (wss://) whenever a cert is configured — the bearer token must not cross
+// a public network in the clear. Settings (environment):
+//   HIVE_TOKEN   required; the bridge sends it as a bearer token
 //   HUB_HOST/HUB_PORT  bridge side   (127.0.0.1:3003)
-//   PI_HOST/PI_PORT    game side     (127.0.0.1:3002)
+//   PI_HOST/PI_PORT    game side     (127.0.0.1:3002, keep this on localhost)
 //   GAME_URL           for clock expiry (http://127.0.0.1:3001)
+//   HUB_TLS_CERT/HUB_TLS_KEY  PEM paths for the hub face, e.g. a certbot
+//     fullchain.pem/privkey.pem. Unset == plain ws:// — only ever safe on
+//     127.0.0.1 for a bench test, never over the open internet.
 import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const env = process.env;
@@ -22,6 +29,12 @@ if (!TOKEN) {
 const HUB = [Number(env.HUB_PORT ?? 3003), env.HUB_HOST ?? '127.0.0.1'];
 const PI = [Number(env.PI_PORT ?? 3002), env.PI_HOST ?? '127.0.0.1'];
 const GAME = env.GAME_URL ?? 'http://127.0.0.1:3001';
+const HUB_TLS_CERT = env.HUB_TLS_CERT;
+const HUB_TLS_KEY = env.HUB_TLS_KEY;
+if ((HUB_TLS_CERT && !HUB_TLS_KEY) || (HUB_TLS_KEY && !HUB_TLS_CERT)) {
+  console.error('Set both HUB_TLS_CERT and HUB_TLS_KEY, or neither.');
+  process.exit(1);
+}
 const REPLY_MS = 2000;
 const PING_MS = 5000;
 
@@ -69,7 +82,20 @@ function fromBridge(msg) {
 }
 
 // --- bridge side ----------------------------------------------------------
-const hubHttp = createServer((req, res) => res.writeHead(404).end());
+const hubTls = !!(HUB_TLS_CERT && HUB_TLS_KEY);
+if (!hubTls) {
+  console.warn(
+    'HUB_TLS_CERT/HUB_TLS_KEY not set: the hub face is plain ws://. ' +
+      'Fine for a bench test on 127.0.0.1; never point a bridge at this ' +
+      'over the open internet without TLS — the bearer token would cross in the clear.',
+  );
+}
+const hubHttp = hubTls
+  ? createSecureServer(
+      { cert: readFileSync(HUB_TLS_CERT), key: readFileSync(HUB_TLS_KEY) },
+      (req, res) => res.writeHead(404).end(),
+    )
+  : createServer((req, res) => res.writeHead(404).end());
 const hub = new WebSocketServer({
   server: hubHttp,
   path: '/ws/hive',
@@ -180,5 +206,6 @@ piHttp.on('upgrade', (req, socket, head) => {
   });
 });
 
-hubHttp.listen(...HUB, () => console.log(`bridge side ${HUB[1]}:${HUB[0]}/ws/hive`));
+hubHttp.listen(...HUB, () =>
+  console.log(`bridge side ${hubTls ? 'wss' : 'ws'}://${HUB[1]}:${HUB[0]}/ws/hive`));
 piHttp.listen(...PI, () => console.log(`game side   JUDGE_URL=http://${PI[1]}:${PI[0]}`));
