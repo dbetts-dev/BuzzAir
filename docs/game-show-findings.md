@@ -27,11 +27,11 @@ therefore needs the same change in BuzzAir, and a parity rerun
 
 | # | Finding | Where | Severity | PR to Brian? |
 | --- | --- | --- | --- | --- |
-| 1 | Proxy hangs on a buzzer POST with an empty `{}` body, and has no timeout | `server/src/index.ts` | Medium | **Yes**: small, safe |
-| 2 | Early-buzz penalty never fires when everyone is eligible | `judgeController.ts` | Medium | **Yes**, with a matching BuzzAir change |
-| 3 | If every listed player buzzes early, the list empties, which means "everyone" | `judgeController.ts` | Low–medium | **Yes**, same PR as 2 |
-| 4 | Buzzer socket never reconnects; failed calls are ignored, so a round can silently not arm | `src/features/buzzer/useBuzzerJudge.ts`, `buzzerApi.ts` | High (show day) | **Yes**: worth it, bigger |
-| 5 | A winning buzz can be lost if the game's `/buzz/controller` call fails | `useBuzzerJudge.ts` | High (show day) | **Yes**, with 4 |
+| 1 | Proxy hangs on a buzzer POST with an empty `{}` body, and has no timeout | `server/src/index.ts` | Medium | **Opened** ([game-show #8](https://github.com/brianncunningham/game-show/pull/8), draft) |
+| 2 | Early-buzz penalty never fires when everyone is eligible | `judgeController.ts` | Medium | **Opened** ([game-show #10](https://github.com/brianncunningham/game-show/pull/10), draft) + Bridge fw 1.1.1 |
+| 3 | If every listed player buzzes early, the list empties, which means "everyone" | `judgeController.ts` | Low–medium | **Opened**, same PR as 2 |
+| 4 | Buzzer socket never reconnects; failed calls are ignored, so a round can silently not arm | `src/features/buzzer/useBuzzerJudge.ts`, `buzzerApi.ts` | High (show day) | **Opened** ([game-show #9](https://github.com/brianncunningham/game-show/pull/9), draft) |
+| 5 | A winning buzz can be lost if the game's `/buzz/controller` call fails | `useBuzzerJudge.ts` | High (show day) | **Opened**, same PR as 4 |
 | 6 | No auth, CORS `*`, and port 3001 is now on the public internet | `server/src/index.ts`, all routes | High (exposure) | Discuss first |
 | 7 | `game-state.json` with real player names (including children) is committed in a public repo | repo root | Privacy | Suggest; Brian's call |
 | 8 | Failed-controller list hardcoded to 15 | `server/src/shared/buzzer/inputs/hardwareInput.ts:150` | Low | Optional, tiny |
@@ -201,6 +201,13 @@ BuzzAir. A judge unit test (items 2 and 3) would be a natural first one.
   Dec 15.
 
 ## Suggested PRs to Brian, in order
+
+**Status (Dec 15):** 1–3 are open as drafts from Dave's fork:
+[#8](https://github.com/brianncunningham/game-show/pull/8) (proxy), [#9](https://github.com/brianncunningham/game-show/pull/9) (host tablet),
+[#10](https://github.com/brianncunningham/game-show/pull/10) (early-buzz penalty). #10 changes how the judge decides, so
+the Bridge judge got the same change (fw 1.1.1). Merge that BuzzAir PR and
+flash it only once Brian merges #10, then rerun the parity test. Until then
+the Bridge must keep matching his `master`.
 
 1. **Proxy body fix + timeout (item 1).** About 15 lines in
    `server/src/index.ts`, no behaviour change for his pages. Easy to
