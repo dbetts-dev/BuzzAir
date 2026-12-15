@@ -995,51 +995,93 @@ int r_known(uint8_t *ids) {
   return n;
 }
 
-void r_controllers() {
-  uint8_t ids[MAX_ID];
-  int n = r_known(ids);
+// Tile layout for n controllers.
+void r_tile_rect(int i, int n, int &x, int &y, int &w, int &h) {
   int top = r_content_y(), bottom = BTN_Y - 8;
   int cols = portrait() ? 3 : 5, rows = max(2, (n + cols - 1) / cols);
   int gx = 6, gy = 6;
-  int w = (W - 12 - gx * (cols - 1)) / cols, h = min(70, (bottom - top - gy * (rows - 1)) / rows);
-  if (!n) {
-    tft.setFont(F_S);
-    tft.setTextDatum(middle_center);
-    tft.setTextColor(DIM);
-    tft.drawString(hive_heard() ? "The Hive knows no controllers yet" : "Looking for the Hive...", W / 2, (top + bottom) / 2);
-  }
-  for (int i = 0; i < n; i++) {
-    const Player &p = game.p[ids[i]];
-    int x = 6 + (i % cols) * (w + gx), y = top + (i / cols) * (h + gy);
-    bool alive = !strcmp(p.health, "alive");
-    uint32_t dot = alive ? GO : !strcmp(p.health, "stale") ? AMBER : STOP;
-    tft.fillRoundRect(x, y, w, h, 10, CARD);
-    tft.drawRoundRect(x, y, w, h, 10, alive ? EDGE : dim(STOP, 60));
-    char b[24];
-    snprintf(b, sizeof(b), "%d", ids[i]);
-    tft.setFont(F_L);
-    tft.setTextDatum(top_left);
-    tft.setTextColor(alive ? TEXT : FAINT);
-    tft.drawString(b, x + 8, y + 6);
-    tft.fillCircle(x + w - 12, y + 12, 5, dot);
-    tft.setFont(&fonts::Font2);
-    tft.setTextDatum(bottom_left);
-    tft.setTextColor(DIM);
-    if (alive) {
-      if (p.battery_mv > 0) snprintf(b, sizeof(b), "%d dBm %.1fV", p.rssi, p.battery_mv / 1000.0f);
-      else snprintf(b, sizeof(b), "%d dBm", p.rssi);
-    } else {
-      snprintf(b, sizeof(b), "%s", p.health[0] ? p.health : "unknown");
-    }
-    tft.drawString(b, x + 8, y + h - 5);
-    add_btn(x, y, w, h, A_R_BLINK, ids[i]);
-  }
-  int bw = (W - 18) / 2;
-  button(6, BTN_Y, bw, BTN_H, "Blink all numbers", CARD, A_R_BLINK_ALL, 0, F_S);
-  button(12 + bw, BTN_Y, bw, BTN_H, "Stop", STOP, A_R_STOP, 0, F_S);
+  w = (W - 12 - gx * (cols - 1)) / cols;
+  h = min(70, (bottom - top - gy * (rows - 1)) / rows);
+  x = 6 + (i % cols) * (w + gx);
+  y = top + (i / cols) * (h + gy);
 }
 
-void r_shows() {
+uint32_t r_sig_tile[MAX_ID];
+int r_tiles = -1;  // ids shown; -1 = draw the tab from scratch
+
+void r_tile(int i, int n, uint8_t id, bool force) {
+  const Player &p = game.p[id];
+  bool alive = !strcmp(p.health, "alive");
+  uint32_t sig = mix(mix(mix(id, p.rssi + 200), p.battery_mv / 50), p.health[0] * 256 + p.health[1]);
+  if (!force && sig == r_sig_tile[i]) return;
+  r_sig_tile[i] = sig;
+  int x, y, w, h;
+  r_tile_rect(i, n, x, y, w, h);
+  uint32_t dot = alive ? GO : !strcmp(p.health, "stale") ? AMBER : STOP;
+  tft.startWrite();
+  tft.fillRoundRect(x, y, w, h, 10, CARD);
+  tft.drawRoundRect(x, y, w, h, 10, alive ? EDGE : dim(STOP, 60));
+  char b[24];
+  snprintf(b, sizeof(b), "%d", id);
+  tft.setFont(F_L);
+  tft.setTextDatum(top_left);
+  tft.setTextColor(alive ? TEXT : FAINT);
+  tft.drawString(b, x + 8, y + 6);
+  tft.fillCircle(x + w - 12, y + 12, 5, dot);
+  tft.setFont(&fonts::Font2);
+  tft.setTextDatum(bottom_left);
+  tft.setTextColor(DIM);
+  if (alive) {
+    if (p.battery_mv > 0) snprintf(b, sizeof(b), "%d dBm %.1fV", p.rssi, p.battery_mv / 1000.0f);
+    else snprintf(b, sizeof(b), "%d dBm", p.rssi);
+  } else {
+    snprintf(b, sizeof(b), "%s", p.health[0] ? p.health : "unknown");
+  }
+  tft.drawString(b, x + 8, y + h - 5);
+  tft.endWrite();
+}
+
+// Only the tiles whose numbers changed are drawn again: no flicker when
+// the Hive's roster comes in every 2 s.
+void r_controllers(bool force) {
+  uint8_t ids[MAX_ID];
+  int n = r_known(ids);
+  bool all = force || n != r_tiles;
+  if (all) {
+    r_tiles = n;
+    nbtn = 0;
+    r_tabs();
+    tft.fillRect(0, r_content_y() - 2, W, H - r_content_y() + 2, BG);
+    if (!n) {
+      tft.setFont(F_S);
+      tft.setTextDatum(middle_center);
+      tft.setTextColor(DIM);
+      tft.drawString(hive_heard() ? "The Hive knows no controllers yet" : "Looking for the Hive...", W / 2,
+                     (r_content_y() + BTN_Y) / 2);
+    }
+    int bw = (W - 18) / 2;
+    button(6, BTN_Y, bw, BTN_H, "Blink all numbers", CARD, A_R_BLINK_ALL, 0, F_S);
+    button(12 + bw, BTN_Y, bw, BTN_H, "Stop", STOP, A_R_STOP, 0, F_S);
+  }
+  for (int i = 0; i < n; i++) {
+    r_tile(i, n, ids[i], all);
+    if (all) {
+      int x, y, w, h;
+      r_tile_rect(i, n, x, y, w, h);
+      add_btn(x, y, w, h, A_R_BLINK, ids[i]);
+    }
+  }
+}
+
+uint32_t r_sig_shows = 0;
+
+void r_shows(bool force) {
+  uint32_t sig = mix(mix(r_strip, r_secs), 7);
+  for (const char *c = r_running; *c; c++) sig = mix(sig, *c);
+  if (!force && sig == r_sig_shows) return;
+  r_sig_shows = sig;
+  nbtn = 0;
+  r_tabs();
   int top = r_content_y(), bottom = BTN_Y - 8;
   int cols = portrait() ? 3 : 4, rows = (R_NEFF + cols - 1) / cols;
   int gx = 6, gy = 6;
@@ -1059,11 +1101,23 @@ void r_shows() {
   button(18 + 2 * w3, BTN_Y, w3, BTN_H, "Stop", STOP, A_R_STOP, 0, F_S);
 }
 
-void r_hive() {
-  int y = r_content_y() + 4;
+uint32_t r_sig_hive = 0;
+
+void r_hive(bool force) {
   uint8_t ids[MAX_ID];
   int n = r_known(ids), alive = 0;
   for (int i = 0; i < n; i++) alive += !strcmp(game.p[ids[i]].health, "alive");
+  bool heard = hive_heard();
+  uint32_t sig = mix(mix(mix(mix(n, alive), r_log_ver), heard + hive_updating() * 2), game.hive_channel);
+  for (const char *c = game.hive_fw; *c; c++) sig = mix(sig, *c);
+  if (!force && sig == r_sig_hive) return;
+  r_sig_hive = sig;
+  if (force) {
+    nbtn = 0;
+    r_tabs();
+  }
+  tft.fillRect(0, r_content_y() - 2, W, H - r_content_y() + 2, BG);
+  int y = r_content_y() + 4;
   char b[64];
   auto row = [&](const char *k, const char *v, uint32_t c) {
     tft.setFont(F_S);
@@ -1096,25 +1150,37 @@ void r_hive() {
   }
 }
 
-void remote_draw() {
-  nbtn = 0;
-  tft.fillScreen(BG);
-  r_top_bar();
-  r_tabs();
-  if (r_tab == R_CTL) r_controllers();
-  else if (r_tab == R_SHOWS) r_shows();
-  else r_hive();
+// The tab's content; force = from scratch (new tab or screen).
+void r_content(bool force) {
+  if (r_tab == R_CTL) r_controllers(force);
+  else if (r_tab == R_SHOWS) r_shows(force);
+  else r_hive(force);
 }
 
-// Redraw when the roster, the replies or the link change (at most 5 a second).
+void remote_draw() {
+  tft.fillScreen(BG);
+  sig_remote = 0;
+  r_top_bar();
+  r_content(true);
+}
+
+// Each part is drawn again only when what it shows has changed (checked
+// at most 5 times a second), so nothing flickers.
 void remote_loop(bool force) {
   static uint32_t last = 0;
-  if (!force && millis() - last < 200) return;
+  if (force) {
+    remote_draw();
+    sig_remote = mix(hive_heard(), game.hive_channel);
+    return;
+  }
+  if (millis() - last < 200) return;
   last = millis();
-  uint32_t s = mix(mix(mix(game.version, r_log_ver), hive_heard()), game.hive_channel + hive_updating() * 100);
-  if (!force && s == sig_remote) return;
-  sig_remote = s;
-  remote_draw();
+  uint32_t top = mix(hive_heard(), game.hive_channel);
+  if (top != sig_remote) {
+    sig_remote = top;
+    r_top_bar();
+  }
+  r_content(false);
 }
 
 void act(const Btn &b) {
@@ -1198,7 +1264,8 @@ void act(const Btn &b) {
       break;
     case A_R_TAB:
       r_tab = static_cast<RTab>(b.arg);
-      remote_draw();
+      tft.fillRect(0, TOP, W, H - TOP, BG);
+      r_content(true);
       break;
     case A_R_BLINK:
       r_show("count", b.arg);
@@ -1217,14 +1284,12 @@ void act(const Btn &b) {
       r_note("> stop");
       break;
     case A_R_STRIP:
-      r_strip = !r_strip;
-      remote_draw();
+      r_strip = !r_strip;  // the Shows tab redraws itself
       break;
     case A_R_SECS: {
       int i = 0;
       while (i < 4 && R_SECS[i] != r_secs) i++;
       r_secs = R_SECS[(i + 1) % 4];
-      remote_draw();
       break;
     }
     default: break;
