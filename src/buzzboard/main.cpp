@@ -1,0 +1,68 @@
+// BuzzBoard: a touch screen for BuzzAir on board #21 (FireBeetle 2
+// ESP32-C5 + DFR0669 3.5" touch). Party mode: wired to the Hive's UART
+// in place of a Bridge, it runs a buzz-in game with scores, no server.
+// See docs/buzzboard.md.
+//
+// USB serial (115200), for bring-up from a laptop:
+//   rot N            screen rotation 0-7 (kept)
+//   touch S X Y      touch: swap axes, mirror x, mirror y, each 0/1 (kept)
+//   echo 0|1         copy Hive lines to USB (status lines are left out)
+//   {...}            any JSON line goes to the Hive as it is
+#include <Arduino.h>
+
+#include "game.h"
+#include "hive_link.h"
+#include "ui.h"
+
+namespace {
+void on_hive(JsonDocument &d, const char *) { game_on_hive(d); }
+
+void usb_command(String &line) {
+  line.trim();
+  if (line.startsWith("{")) {
+    hive_send(line.c_str());
+  } else if (line.startsWith("rot ")) {
+    ui_set_rotation(line.substring(4).toInt());
+    Serial.printf("rotation %ld\n", line.substring(4).toInt() & 7);
+  } else if (line.startsWith("touch ")) {
+    int s = 0, x = 0, y = 0;
+    if (sscanf(line.c_str() + 6, "%d %d %d", &s, &x, &y) == 3) {
+      ui_set_touch(s, x, y);
+      Serial.printf("touch swap=%d mx=%d my=%d\n", s, x, y);
+    }
+  } else if (line.startsWith("echo ")) {
+    hive_set_echo(line.substring(5).toInt());
+  } else if (line.length()) {
+    Serial.println("commands: rot N | touch S X Y | echo 0|1 | {json for the Hive}");
+  }
+}
+
+void usb_loop() {
+  static String line;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n') {
+      usb_command(line);
+      line = "";
+    } else if (c != '\r' && line.length() < 600) {
+      line += c;
+    }
+  }
+}
+}  // namespace
+
+void setup() {
+  Serial.begin(115200);
+  ui_begin();
+  hive_begin(on_hive);
+  game_begin();
+  Serial.println("BuzzBoard " BUZZBOARD_FW " (party mode)");
+}
+
+void loop() {
+  usb_loop();
+  hive_loop();
+  game_loop();
+  ui_loop();
+  delay(2);
+}
