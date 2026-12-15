@@ -217,9 +217,8 @@ charger output goes?). B-1 depends on this.
 
 **B0 — Prerequisites (the S3s are here; useful even without R1)**
 
-- Make GPIO4 the game button in firmware. Today `CUSTOMER_BUTTON_PIN`
-  is defined in `lib/common/config.h` but `src/controller/main.cpp`
-  only reads BOOT, so a button on GPIO4 does nothing.
+- ~~Make GPIO4 the game button in firmware.~~ Done in controller fw
+  1.2.0 (Dec 15): GPIO4 and BOOT are both read, OR-ed.
 - Trace the S3 board's power path (B+, `BAT` pad, VBUS, LDO, power
   LED) and record it in `hardware/esp32-s3-supermini-hw747/`.
 - Measure the board's deep-sleep current from the battery (small test
