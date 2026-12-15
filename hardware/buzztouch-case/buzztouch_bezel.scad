@@ -26,7 +26,7 @@ aa_off_y   = 0.0;        // [MEASURE]
 glass_l    = 86.0;       // [PHOTO] top glass outline, ~4.5 mm PCB strip left at each end
 glass_w    = 56.0;       // [PHOTO] glass looks flush with / a hair past the PCB long edges
 glass_off_x = -0.3;      // [PHOTO] glass centre minus PCB centre
-stack_t    = 4.6;        // [MEASURE] PCB front surface to top of touch glass
+stack_t    = 3.61;       // [MEASURED] PCB front surface to top of touch glass (Dave, #21)
 
 // ---------- bezel ----------
 fit        = 0.35;       // clearance around the PCB/glass, per side

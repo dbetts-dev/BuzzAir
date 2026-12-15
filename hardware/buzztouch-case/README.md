@@ -9,7 +9,7 @@ touch display, FireBeetle 2 ESP32-C5 (DFR1222, 25.4 x 60 mm) and a
 
 ![drawing](BuzzTouch_Bezel_v2_drawing.png)
 
-- Outside 100.5 x 61.5 mm, 13.0 mm deep, R5 corners, 2.4 mm walls.
+- Outside 100.5 x 61.5 mm, 12.0 mm deep, R5 corners, 2.4 mm walls.
 - Window 75.4 x 51.0 mm (active area 73.44 x 48.96 + 1.0 per side), shifted
   2.2 mm toward the pin-header end where the picture sits, with a 1.5 mm 45°
   chamfer on the front so the edges of the picture are not shaded.
@@ -40,7 +40,7 @@ a photo of #21; `[MEASURE]` values are guesses:
 
 | Parameter | Assumed | What to measure |
 | --- | --- | --- |
-| `stack_t` | 4.6 | PCB front surface to top of the touch glass |
+| `stack_t` | 3.61 (measured) | PCB front surface to top of the touch glass |
 | `glass_l` x `glass_w` | 86 x 56 (photo) | top glass outline (must clear the posts at x = ±42.8) |
 | `glass_off_x` | -0.3 (photo) | glass centre vs PCB centre, along the long side |
 | `aa_off_x`, `aa_off_y` | 2.2, 0 (photo) | where the lit picture sits in the glass (FPC side usually has a wider border) |
@@ -48,3 +48,5 @@ a photo of #21; `[MEASURE]` values are guesses:
 
 Also wanted for the back shell: the tallest part on the module's back, and
 the battery's exact size.
+
+Battery (measured): 38 x 59.75 x 7.62 mm, PKCELL 2000 mAh.

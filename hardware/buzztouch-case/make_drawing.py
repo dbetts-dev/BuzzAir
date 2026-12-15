@@ -65,7 +65,7 @@ d.text((bx+8,sy0+ow*S2/2-30),"back\nshell",font=F(24),fill='#4a7fd0')
 by=sy0+ow*S2+40
 hdim(sx0,sx0+dp*S2,by,f"depth {dp:.1f}")
 notes=[f"front face {ft} mm, window chamfer {g('chamfer')} mm at 45°",
- f"glass + LCD stack {g('stack_t')} mm (MEASURE), PCB {g('pcb_t')}",
+ f"glass + LCD stack {g('stack_t')} mm (measured), PCB {g('pcb_t')}",
  f"4 posts Ø{g('post_d')} clamp PCB to the glass; M2×6 self-tappers from the back",
  f"back {ld} mm thinned to {lt} mm: back shell nests in (lap joint), 4 snap windows",
  f"fit {g('fit')} mm per side, wall {g('wall')} mm, corners R{g('corner_r')}"]
