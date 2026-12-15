@@ -160,6 +160,10 @@ routing out of the hardware adapter and someone takes over the strip.
 
 ## Bugs / fragile spots in Brian's code (seen in the review)
 
+> The current, checked list (with fixes and suggested PRs) is
+> [game-show-findings.md](game-show-findings.md). This section is the
+> Dec 3 review as written.
+
 1. **Silent loss of buzzes.** `useBuzzerJudge.ts`: `socket.onerror`
    only logs "will not reconnect automatically". `buzzerApi.ts`:
    `openWindow` / `armWindow` never check `response.ok` — if open

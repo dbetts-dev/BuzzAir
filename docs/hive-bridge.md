@@ -265,7 +265,7 @@ internet. The commands that worked, what was seen, and what is still
 temporary (no TLS, no service, `pm2 save` not run):
 [test-reports/2026-12-14-vps-relay.md](test-reports/2026-12-14-vps-relay.md).
 
-### End-to-end suite on the VPS (Dec 15, Hive #13 / Bridge #15): 4 of 4 passed
+### End-to-end suite on the VPS (Dec 15, Hive #13 / Bridge #15): 5 of 5 passed
 
 The test ran from Dave's house against Brian's game on the VPS, through
 the relay, over plain `ws://`:
@@ -276,18 +276,17 @@ the relay, over plain `ws://`:
 - **Link drop:** the game showed "no bridge" within 0.7 s and came back
   within 0.4 s, three times out of three.
 
-Real presses (T5), a hard reboot of the Bridge and a long soak were not
-run: [test-reports/2026-12-15-vps-e2e-suite.md](test-reports/2026-12-15-vps-e2e-suite.md).
+Real presses passed too: every press arrived exactly once, the first
+press won, and later ones were rejected `LOCKED` (T5). A hard reboot of the
+Bridge and a long soak were not run: [test-reports/2026-12-15-vps-e2e-suite.md](test-reports/2026-12-15-vps-e2e-suite.md).
 Only one Bridge can be linked to the relay at a time, so keep #49 off
 while #15 is linked.
 
-Brian's server never answers a buzzer POST with an empty `{}` body when
-`JUDGE_URL` is set (it forwards nothing and waits). This is his existing
-behavior with the Pi too; his pages send no body for those.
-
-Brian's judge has a quirk, copied here: if every listed player presses
-early, the list empties, which means "everyone", so arming then accepts
-anyone.
+The Bridge copies Brian's judge exactly, quirks included: no
+`BUZZ_EARLY` for an everyone-eligible window, and everyone-early making
+the window "everyone" again. His proxy also hangs on an empty `{}` body.
+Everything found in his code, with fixes and suggested PRs, is in
+[game-show-findings.md](game-show-findings.md).
 
 ## Console protections (0.7.1)
 
