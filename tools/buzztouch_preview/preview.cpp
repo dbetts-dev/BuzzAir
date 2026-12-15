@@ -1,6 +1,6 @@
-// Scripted party game for tools/buzzboard_preview/build.sh: drives the
+// Scripted party game for tools/buzztouch_preview/build.sh: drives the
 // real game and screen code and saves each screen.
-#define BUZZBOARD_FW "preview"
+#define BUZZTOUCH_FW "preview"
 #include "ui.cpp"
 #include <vector>
 uint32_t fake_ms = 100000;

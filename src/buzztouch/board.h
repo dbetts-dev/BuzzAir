@@ -15,8 +15,6 @@ constexpr int LCD_CS = 27;   // also the BOOT button: don't hold BOOT while runn
 constexpr int BACKLIGHT = 15;  // same net as the onboard LED; on/off only
 constexpr int SDA = 9, SCL = 10;  // GT911; INT (GPIO7) is a strapping pin, polled instead
 constexpr int BATTERY = 1;     // 1M/1M divider off VBAT, always on
-constexpr int HIVE_RX = 12;    // J2 "RX": wire to the Hive's TX
-constexpr int HIVE_TX = 11;    // J2 "TX": wire to the Hive's RX
 }  // namespace pin
 
 class Screen : public lgfx::LGFX_Device {

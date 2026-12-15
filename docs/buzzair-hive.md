@@ -205,6 +205,19 @@ nothing for 2 s. Strobe and sync flashes are started on the
 microsecond, not at the next pass of the main loop. Details:
 `lib/common/packet.h` (`ShowPacket`).
 
+### A wireless game host (fw 1.1.0+)
+
+BuzzTouch (`buzztouch.md`) plays the Pi's part over ESP-NOW: it says
+hello (`PKT_HOST_HELLO`) to the Hive's MAC every second, and the two
+swap the same JSON lines as USB (`PKT_HOST_LINE`, 236 bytes at most).
+While a host is heard (5 s), the Hive copies it every short USB line
+except `status` and `window`, sends `{"w":[[id,delta_us],...]}` after
+each fairness window, and a roster (`PKT_HOST_ROSTER`: id, health,
+RSSI, battery) every 2 s. A line from the host is handled exactly like
+one from USB. `status.host` = `mac`, `fw`, `last_seen_ms`, `sent`,
+`rx`, `too_big`, `dropped` (`null` if none seen since boot); a
+`{"buzzair":"host","mac":…,"fw":…}` line when one appears.
+
 ## Real serial capture (bench, Dec 4, 2026)
 
 Taken with the first build (`host_pico`, fw 0.4.0). Hive = board 24;

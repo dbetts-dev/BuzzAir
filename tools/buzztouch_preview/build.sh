@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Draws BuzzBoard's party screens on the desktop, no board needed: the
+# Draws BuzzTouch's party screens on the desktop, no board needed: the
 # real ui.cpp and game.cpp, LovyanGFX drawing into a 480x320 sprite, a
 # scripted game (preview.cpp), one PNG per screen in ./out.
-# Needs g++, and the libraries once: pio pkg install -e buzzboard_c5
+# Needs g++, and the libraries once: pio pkg install -e buzztouch_c5
 # PNGs need Python with Pillow; without it you get .ppm files.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-libs=$root/.pio/libdeps/buzzboard_c5
+libs=$root/.pio/libdeps/buzztouch_c5
 L=$libs/LovyanGFX/src
 J=$libs/ArduinoJson/src
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The shims stand in for board.h and hive_link.h, so they sit beside the
 # copied sources (a quoted include looks there first).
-cp "$root"/src/buzzboard/{ui.cpp,ui.h,game.cpp,game.h} "$here"/shim/* "$here"/preview.cpp "$work"/
+cp "$root"/src/buzztouch/{ui.cpp,ui.h,game.cpp,game.h} "$here"/shim/* "$here"/preview.cpp "$work"/
 mkdir -p "$work/obj" "$here/out"
 for f in "$L"/lgfx/v1/*.cpp; do
   g++ -std=c++17 -O1 -DLGFX_LINUX_FB -I"$L" -c "$f" -o "$work/obj/$(basename "$f").o"

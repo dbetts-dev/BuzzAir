@@ -1,0 +1,138 @@
+# BuzzAir 🐝 — BuzzTouch, the touch screen (board #21)
+
+> **Status (Dec 15, 2026):** party mode written (fw 0.1.0, env
+> `buzztouch_c5`; needs Hive fw 1.1.0), compiles, screens checked on the
+> desktop preview. **Not on hardware yet.** Named BuzzTouch by Dave.
+> Dave's rules for it: **no hardware changes** to the board, and every
+> link is **ESP-NOW**. Podium mode (a big live view at a real show)
+> and remote mode (driving the Bridge's console) come next.
+
+BuzzTouch is board #21, repurposed from Dave's Home Assistant fleet: a
+DFRobot FireBeetle 2 ESP32-C5 (DFR1222: 4 MB flash, no PSRAM, LiPo
+charger) with the DFR0669 3.5" 480×320 ILI9488 touch screen (GT911) on
+its GDI connector. Its pins, orientation and touch calibration come from
+`dbettinger/ha_config` (`esphome/firebeetle-esp32c5-21.yaml` and
+`hardware-docs/firebeetle-2-esp32-c5/`), where it ran ESPHome and LVGL.
+
+## Party mode
+
+A buzz-in quiz with scores and no server: the screen is the judge. It
+finds the Hive over ESP-NOW (no wire) and sends it the same judge lines
+Brian's server does (`WINDOW_STATE`, `BUZZ_ACCEPTED`, `RESET`,
+`CLOCK_START`/`CLOCK_STOP`), so the controllers and BuzzLight light up
+exactly as at a real show. The Hive still ranks every press; the
+`{"controllerId"}` lines it sends back are already in fair order.
+
+![Party mode screens](images/buzztouch/party-screens.png)
+
+1. **Players.** Every controller the Hive knows gets a tile with its
+   signal (and battery, once controllers report it). Press a buzzer to
+   join, tap a tile to add or drop one, or **All in** for every live
+   controller. Settings, kept across restarts: the answer clock (off,
+   5–30 s), steals on/off, and a wrong answer scoring 0 or −1.
+2. **GO** opens the buzzers. A press before that only flashes the
+   player's row.
+3. **Buzzers open** until someone buzzes; **Cancel** keeps the question,
+   **Skip** moves on.
+4. **First in:** the winner's number in their color, then the next
+   presses with their gap. Gaps inside the Hive's 15 ms fairness window
+   come from the Hive's own `window` line (to 0.1 ms); later ones from
+   when the line arrived. The answer clock drains round the hexagon and
+   the controllers count down with it. **Correct** scores +1 and plays
+   a short breathe on the winner's controller; **Wrong** locks that
+   player out and, with steals on, reopens the buzzers for everyone
+   else (`isSteal`, `failedControllers`).
+5. **Scores:** tap a row for −1 / +1 or to blink that controller
+   (the Hive's `count` show). **End game** shows the podium and plays a
+   rainbow on every controller.
+
+What it sends the Hive, line by line, for a scripted game:
+`tools/buzztouch_preview/out/lines-sent.txt` after running the preview.
+
+## The radio link (Hive fw 1.1.0)
+
+No wire: BuzzTouch is a host on the air, like BuzzLight is a strip
+(`packet.h`, "A wireless game host"):
+
+- It scans for the Hive's beacon, follows its channel (the C5 is kept
+  on 2.4 GHz), and says hello to the Hive's MAC every second.
+- While a host has said hello in the last 5 s, the Hive sends it the
+  short lines it writes on USB (presses, `CLOCK_EXPIRED`, labels...),
+  a compact window line `{"w":[[id,delta_us],...]}` after each
+  fairness window, and every 2 s a roster of numbered controllers with
+  health, signal and battery (in place of the big status line). Without
+  a host, nothing extra goes on the air.
+- BuzzTouch sends its game lines unicast (the radio acknowledges and
+  retries), each twice 25 ms apart; the Hive applies each once. Lines
+  are 236 bytes at most.
+- The Hive's `status` gains `host` (MAC, fw, last seen, lines sent and
+  taken); it logs `{"buzzair":"host",...}` when one appears.
+
+The Bridge can stay wired and on: both talk to the same Hive. Don't run
+a party game while the Bridge's server is running a real one.
+
+**Hive update needed:** the host link is new in Hive fw 1.1.0
+(controllers, BuzzLight and the Bridge are unchanged). Update the Hive
+from the Bridge console's Updates card, or over USB.
+
+Worth a rerun once it works: the integrity suite's `soak` and `tie`
+with BuzzTouch in a game. It adds a hello a second and a line per press
+to the air; the fairness numbers should not move.
+
+## Building and flashing
+
+```bash
+pio run -e buzztouch_c5                                     # build
+pio run -t upload -e buzztouch_c5 --upload-port COMx        # flash
+pio device monitor -p COMx -b 115200                        # USB commands
+```
+
+The env pins `platform = espressif32@9.0.0` (Arduino core 4), the first
+release that knows the C5; the other envs keep the platform they had.
+Native USB: if the upload leaves it in the bootloader, press RESET. The
+BOOT button is the screen's chip select (GPIO27), so don't hold it while
+the screen runs.
+
+## Bring-up on the hardware
+
+Orientation and touch are educated guesses from the ESPHome setup and
+can be changed over USB serial without reflashing (kept in NVS):
+
+- `rot N` (0–7): screen rotation. Default 7, the LovyanGFX equivalent of
+  ESPHome's `ILI9488_A` (mirror X) plus LVGL's `rotation: 270`. If the
+  text is mirrored or upside down, try 5, then 1 and 3.
+- `touch S X Y`: swap axes, mirror X, mirror Y (0/1 each). Default
+  `touch 0 1 0`, from ha_config's two corner taps: raw (461,21) at the
+  top-left and (33,295) at the bottom-right.
+- `echo 1`: copy the radio lines both ways to USB (`<` from the Hive,
+  `>` to it).
+- Any `{...}` line (236 bytes at most) goes to the Hive as it is.
+
+Checklist: splash and lobby the right way up; tapping **All in** lands
+on that button; the top bar says `Hive ch N` (not "No Hive") and the
+controllers' tiles appear; presses flash tiles; a full round (GO, buzz,
+Correct) lights the controllers.
+
+## Desktop preview
+
+`tools/buzztouch_preview/build.sh` builds the real `ui.cpp` and
+`game.cpp` for the desktop, with LovyanGFX drawing into a 480×320
+sprite, plays a scripted game and saves each screen as a PNG. Use it to
+change a screen without the board. It needs g++ and the libraries
+(`pio pkg install -e buzztouch_c5`).
+
+## Code
+
+`src/buzztouch/`: `board.h` (pins, panel, touch), `hive_link` (the
+ESP-NOW link), `game` (the party judge and scores), `ui` (screens and
+touch), `main.cpp` (USB commands). RAM 60 KB static of 320 KB; flash
+1.26 MB of 1.9 MB (`min_spiffs.csv`, room for OTA later).
+
+## Next
+
+- **Podium mode:** the same screens as a live view at a real show,
+  listening without judging. Over ESP-NOW the Hive would send it the
+  same lines it sends a host, with the host's game lines refused.
+- **Remote mode:** LED shows, identify, tests and Hive status from the
+  screen, as `{"buzzair":...}` lines over the same link (the Bridge's
+  console without a phone).

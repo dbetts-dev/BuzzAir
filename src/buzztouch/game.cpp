@@ -4,8 +4,9 @@
 
 Game game;
 
+void resync();  // below
+
 namespace {
-constexpr uint32_t STATUS_EVERY_MS = 4000;
 constexpr uint32_t RESULT_MS = 1600;
 
 const uint32_t PALETTE[] = {0xFFD23F, 0x3FA9FF, 0xFF5F5F, 0x3DDC84, 0xBE78FF,
@@ -40,13 +41,12 @@ void team_color(JsonDocument &d, uint8_t id) {
 
 void send_window(const char *state) {
   JsonDocument d;
+  // Kept short: a radio line holds 236 bytes, room for 20 locked out.
   d["type"] = "WINDOW_STATE";
-  d["timestamp"] = millis();
   JsonObject p = d["payload"].to<JsonObject>();
   p["windowId"] = window_id;
   p["windowState"] = state;
   p["isSteal"] = game.steal;
-  p["earlyBuzzPenalty"] = false;
   JsonArray failed = p["failedControllers"].to<JsonArray>();
   for (int i = 1; i <= MAX_ID; i++)
     if (game.locked_out[i]) failed.add(String(i));
@@ -56,7 +56,6 @@ void send_window(const char *state) {
 void send_event(const char *type, uint8_t id) {
   JsonDocument d;
   d["type"] = type;
-  d["timestamp"] = millis();
   JsonObject p = d["payload"].to<JsonObject>();
   p["windowId"] = window_id;
   p["controllerId"] = String(id);
@@ -68,7 +67,6 @@ void send_event(const char *type, uint8_t id) {
 void send_reset() {
   JsonDocument d;
   d["type"] = "RESET";
-  d["timestamp"] = millis();
   d["payload"].to<JsonObject>();
   send_doc(d);
 }
@@ -172,7 +170,9 @@ void on_window(JsonArray presses) {
 }
 
 void on_status(JsonDocument &d) {
+  bool first = !game.status_ms;
   game.status_ms = millis();
+  if (first) resync();  // just found the Hive: put it in step
   strlcpy(game.hive_fw, d["fw"] | "", sizeof(game.hive_fw));
   game.hive_channel = d["channel"] | 0;
   for (JsonObject c : d["controllers"].as<JsonArray>()) {
@@ -209,21 +209,21 @@ void next_question() {
 }
 }  // namespace
 
+// The Hive's game state to match ours: after finding it, or after it
+// restarted.
+void resync() {
+  if (game.phase == Phase::ARMED) send_window("ARMED");
+  else if (game.phase == Phase::LOCKED) send_event("BUZZ_ACCEPTED", game.winner);
+  else send_reset();
+}
+
 void game_begin() {
   for (int i = 1; i <= MAX_ID; i++) game.p[i].color = PALETTE[(i - 1) % 10];
-  send_reset();
-  hive_send("{\"buzzair\":\"status\"}");
   set_phase(Phase::LOBBY);
 }
 
 void game_loop() {
   uint32_t now = millis();
-  bool busy = game.phase == Phase::ARMED || game.phase == Phase::LOCKED;
-  static uint32_t last_ask = 0;
-  if (!busy && now - last_ask > STATUS_EVERY_MS) {
-    last_ask = now;
-    hive_send("{\"buzzair\":\"status\"}");
-  }
   if (game.phase == Phase::LOCKED && game.clock_end_ms && !game.time_up &&
       static_cast<int32_t>(now - game.clock_end_ms) >= 0) {
     game.time_up = true;
@@ -260,10 +260,7 @@ void game_on_hive(JsonDocument &d) {
   const char *what = d["buzzair"] | "";
   if (!strcmp(what, "status")) on_status(d);
   else if (!strcmp(what, "window")) on_window(d["presses"].as<JsonArray>());
-  else if (!strcmp(what, "ready")) {  // the Hive restarted: put it back in step
-    if (game.phase == Phase::ARMED) send_window("ARMED");
-    if (game.phase == Phase::LOCKED) send_event("BUZZ_ACCEPTED", game.winner);
-  }
+  else if (!strcmp(what, "ready")) resync();  // the Hive restarted
 }
 
 void game_join_all() {

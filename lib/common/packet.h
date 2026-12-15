@@ -25,6 +25,10 @@ inline constexpr uint8_t PKT_OTA_DATA = 11;
 inline constexpr uint8_t PKT_OTA_STATUS = 12;
 inline constexpr uint8_t PKT_OTA_ACTIVATE = 13;
 inline constexpr uint8_t PKT_OTA_ABORT = 14;
+// A wireless game host, e.g. BuzzTouch (fw 1.1.0): see HostLinePacket.
+inline constexpr uint8_t PKT_HOST_HELLO = 15;
+inline constexpr uint8_t PKT_HOST_LINE = 16;
+inline constexpr uint8_t PKT_HOST_ROSTER = 17;
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -307,6 +311,57 @@ inline void mac_to_str(const uint8_t mac[6], char *out, size_t out_len) {
 inline bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
   return memcmp(a, b, 6) == 0;
 }
+
+// --- A wireless game host (fw 1.1.0) -------------------------------------
+// BuzzTouch (src/buzztouch) runs a game with no Pi, server or wire: it
+// finds the Hive by its beacon, like a strip, and the two swap the same
+// JSON lines the Pi and the Hive swap over USB. The Hive still ranks
+// every press; the host only judges, like Brian's server.
+// Host -> Hive: HostHello every HOST_HELLO_MS, unicast to the MAC the
+// beacon came from. The Hive talks to a host only while it has said
+// hello in the last HOST_SEEN_MS, so a show without one has no extra
+// traffic.
+// Both ways: HostLine, unicast (the radio acknowledges and retries).
+// Hive -> host: its USB lines that fit (presses, CLOCK_EXPIRED, ...;
+// never the big status line), plus {"w":[[id,delta_us],...]} after each
+// fairness window, a compact copy of the window diagnostic. Host ->
+// Hive: any line the Pi could send. The host sends each line twice,
+// HOST_REPEAT_MS apart; the receiver applies a (boot, seq) once.
+// Hive -> host: HostRoster every HOST_ROSTER_MS: numbered controllers
+// and their health, in place of the status line.
+inline constexpr uint8_t HOST_JSON_MAX = 236;
+inline constexpr uint32_t HOST_HELLO_MS = 1000;
+inline constexpr uint32_t HOST_SEEN_MS = 5000;
+inline constexpr uint32_t HOST_ROSTER_MS = 2000;
+inline constexpr uint32_t HOST_REPEAT_MS = 25;
+struct HostHelloPacket {
+  uint8_t type;  // PKT_HOST_HELLO
+  char fw[12];
+} __attribute__((packed));
+struct HostLinePacket {
+  uint8_t type;   // PKT_HOST_LINE
+  uint16_t boot;  // random per boot of the sender
+  uint16_t seq;   // per line
+  uint8_t len;    // bytes of json, not NUL-terminated
+  char json[HOST_JSON_MAX];
+} __attribute__((packed));
+inline constexpr int HOST_LINE_HEADER_LEN = (int)offsetof(HostLinePacket, json);
+// health: 0 unknown, 1 alive, 2 stale, 3 offline (the status line's
+// names). battery_mv 0: not reported.
+struct HostRosterEntry {
+  uint8_t id;
+  uint8_t health;
+  int8_t rssi;
+  uint16_t battery_mv;
+} __attribute__((packed));
+struct HostRosterPacket {
+  uint8_t type;  // PKT_HOST_ROSTER
+  uint8_t channel;
+  char fw[12];
+  uint8_t count;
+  HostRosterEntry c[20];
+} __attribute__((packed));
+inline constexpr int HOST_ROSTER_HEADER_LEN = (int)offsetof(HostRosterPacket, c);
 
 // --- Controller firmware updates over ESP-NOW (fw 0.18.0) --------------
 // The Hive holds the new image (staged in its spare app slot) and

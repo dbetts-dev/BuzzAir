@@ -1,13 +1,13 @@
-// BuzzBoard: a touch screen for BuzzAir on board #21 (FireBeetle 2
-// ESP32-C5 + DFR0669 3.5" touch). Party mode: wired to the Hive's UART
-// in place of a Bridge, it runs a buzz-in game with scores, no server.
-// See docs/buzzboard.md.
+// BuzzTouch: a touch screen for BuzzAir on board #21 (FireBeetle 2
+// ESP32-C5 + DFR0669 3.5" touch). Party mode: it finds the Hive over
+// ESP-NOW (no wire) and runs a buzz-in game with scores, no server.
+// See docs/buzztouch.md.
 //
 // USB serial (115200), for bring-up from a laptop:
 //   rot N            screen rotation 0-7 (kept)
 //   touch S X Y      touch: swap axes, mirror x, mirror y, each 0/1 (kept)
-//   echo 0|1         copy Hive lines to USB (status lines are left out)
-//   {...}            any JSON line goes to the Hive as it is
+//   echo 0|1         copy the radio lines both ways to USB
+//   {...}            any JSON line (236 bytes at most) goes to the Hive
 #include <Arduino.h>
 
 #include "game.h"
@@ -56,7 +56,7 @@ void setup() {
   ui_begin();
   hive_begin(on_hive);
   game_begin();
-  Serial.println("BuzzBoard " BUZZBOARD_FW " (party mode)");
+  Serial.println("BuzzTouch " BUZZTOUCH_FW " (party mode)");
 }
 
 void loop() {

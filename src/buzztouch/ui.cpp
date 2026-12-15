@@ -223,7 +223,7 @@ void lobby_draw(bool force) {
       tft.setTextColor(DIM);
       tft.setTextDatum(middle_center);
       tft.drawString(hive_heard() ? "Waiting for the Hive's controller list..."
-                                  : "No Hive on the wire: check TX/RX/GND",
+                                  : "Looking for the Hive's beacon...",
                      W / 2, 150);
     }
   }
@@ -635,7 +635,7 @@ void ui_redraw() {
 void ui_begin() {
   pinMode(pin::BACKLIGHT, OUTPUT);
   digitalWrite(pin::BACKLIGHT, HIGH);
-  prefs.begin("buzzboard", false);
+  prefs.begin("buzztouch", false);
   game.set.answer_secs = prefs.getUChar("clock", game.set.answer_secs);
   game.set.steals = prefs.getBool("steals", game.set.steals);
   game.set.wrong_points = prefs.getChar("wrongpts", game.set.wrong_points);
@@ -653,7 +653,7 @@ void ui_begin() {
   tft.drawString("BuzzAir Party", W / 2, 232);
   tft.setFont(F_S);
   tft.setTextColor(DIM);
-  tft.drawString("BuzzBoard " BUZZBOARD_FW, W / 2, 270);
+  tft.drawString("BuzzTouch " BUZZTOUCH_FW, W / 2, 270);
   delay(900);
 }
 

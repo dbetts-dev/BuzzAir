@@ -38,14 +38,15 @@ is a separate board: `docs/hive-bridge.md`. Open:
 It runs alongside the priority list below, which is still the path to a
 pilot on the current Pi-based design.
 
-## BuzzBoard — the touch screen (Dec 15, 2026)
+## BuzzTouch — the touch screen (Dec 15, 2026)
 
 Board #21 (FireBeetle 2 ESP32-C5 + 3.5" touch) as a BuzzAir screen,
-`buzzboard.md`. Dave wants three modes. Party mode (a quiz with scores
-on the Hive's UART, no server) is built (0.1.0) and needs its first run
-on the board: orientation, touch, then a full round with Hive #13.
-Podium mode (live view at a show) and remote mode (driving the Bridge's
-console) are next.
+`buzztouch.md`. Dave wants three modes, no hardware changes to the
+board, and ESP-NOW for every link. Party mode (a quiz with scores, no
+server or wire; Hive fw 1.1.0 adds the host link) is built (0.1.0) and
+needs its first run: orientation, touch, then a full round. Podium mode
+(live view at a show) and remote mode (shows, identify, tests from the
+screen) are next.
 
 ## Next steps, in priority order
 

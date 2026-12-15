@@ -157,8 +157,12 @@ static void uart_put(const char *p, size_t n) {
     xStreamBufferSend(uart_queue, p, n, 0);
 }
 
+static void host_put(const char *p, size_t n);  // a wireless game host, below
+static void host_window();
+
 static void serial_put(const char *p, size_t n) {
   uart_put(p, n);
+  host_put(p, n);
   if (Serial.write(reinterpret_cast<const uint8_t *>(p), n) != n) serial_short++;
 }
 
@@ -171,6 +175,7 @@ static void send_line(JsonDocument &doc, bool diag = false) {
   if (diag && (size_t)Serial.availableForWrite() < out.length() + SERIAL_DIAG_RESERVE) {
     diag_skipped++;  // no room (or nobody) on USB: the Bridge still gets it
     uart_put(out.c_str(), out.length());
+    host_put(out.c_str(), out.length());
     return;
   }
   serial_put(out.c_str(), out.length());
@@ -326,6 +331,28 @@ static uint16_t strip_leds = 0;
 static char strip_fw[12] = "";
 static uint32_t strip_sent = 0, strip_too_big = 0;
 
+// A wireless game host (BuzzTouch, fw 1.1.0; packet.h HostLinePacket).
+// Callback side.
+static volatile bool host_hello_pending = false;
+static HostHelloPacket host_hello_rx;
+static uint8_t host_mac_rx[6];
+struct QueuedHostLine {
+  uint16_t boot, seq;
+  uint8_t len;
+  char json[HOST_JSON_MAX + 1];
+};
+static constexpr uint8_t HOSTQ_LEN = 6;
+static QueuedHostLine host_q[HOSTQ_LEN];
+static volatile uint8_t hlq_head = 0, hlq_tail = 0;
+static volatile uint32_t host_q_drops = 0;
+// Loop side.
+static uint8_t host_mac[6] = {0};
+static bool host_seen = false;
+static uint32_t host_seen_ms = 0;
+static char host_fw[12] = "";
+static uint16_t host_boot = 0, host_seq = 0;  // our lines to it
+static uint32_t host_sent = 0, host_rx = 0, host_too_big = 0;
+
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the Hive clock — first thing, before any work.
@@ -377,6 +404,35 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     strip_hello_rx.fw[sizeof(strip_hello_rx.fw) - 1] = 0;
     strip_hello_pending = true;
     portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_HOST_HELLO && len >= (int)sizeof(HostHelloPacket)) {
+    portENTER_CRITICAL(&q_mux);
+    memcpy(&host_hello_rx, data, sizeof(HostHelloPacket));
+    memcpy(host_mac_rx, info->src_addr, 6);
+    host_hello_rx.fw[sizeof(host_hello_rx.fw) - 1] = 0;
+    host_hello_pending = true;
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_HOST_LINE && len >= HOST_LINE_HEADER_LEN) {
+    const auto *h = reinterpret_cast<const HostLinePacket *>(data);
+    if (h->len > HOST_JSON_MAX || HOST_LINE_HEADER_LEN + h->len > len) return;
+    portENTER_CRITICAL(&q_mux);
+    uint8_t next = (hlq_head + 1) % HOSTQ_LEN;
+    if (next != hlq_tail) {
+      QueuedHostLine &q = host_q[hlq_head];
+      q.boot = h->boot;
+      q.seq = h->seq;
+      q.len = h->len;
+      memcpy(q.json, h->json, h->len);
+      q.json[h->len] = 0;
+      hlq_head = next;
+    } else {
+      host_q_drops++;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    if (loop_task) xTaskNotifyGive(loop_task);
     return;
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
@@ -529,6 +585,7 @@ static void close_window() {
     int n = snprintf(line, sizeof(line), "{\"controllerId\":\"%u\"}\n", win[i].label + 1);
     serial_put(line, (size_t)n);
   }
+  host_window();
   // Then the diagnostic (ignored by the Pi).
   JsonDocument doc;
   doc["buzzair"] = "window";
@@ -1342,6 +1399,20 @@ static void send_status() {
   } else {
     doc["strip"] = nullptr;
   }
+  if (host_seen) {
+    JsonObject ho = doc["host"].to<JsonObject>();
+    char m[18];
+    mac_to_str(host_mac, m, sizeof(m));
+    ho["mac"] = m;
+    ho["fw"] = host_fw;
+    ho["last_seen_ms"] = millis() - host_seen_ms;
+    ho["sent"] = host_sent;
+    ho["rx"] = host_rx;
+    ho["too_big"] = host_too_big;
+    ho["dropped"] = host_q_drops;
+  } else {
+    doc["host"] = nullptr;
+  }
   bool ready = true;
   uint8_t n = 0;
   JsonArray arr = doc["controllers"].to<JsonArray>();
@@ -2021,6 +2092,131 @@ static void strip_tick() {
   }
 }
 
+// --- A wireless game host (BuzzTouch) ------------------------------------
+// Same lines as the Pi, over the radio (packet.h HostLinePacket). Only
+// while a host has said hello lately; it never touches press ranking.
+static void handle_pi_line(const String &line);
+
+static bool host_present() {
+  return host_seen && millis() - host_seen_ms < HOST_SEEN_MS;
+}
+
+static void host_send_json(const char *p, size_t n) {
+  if (n > HOST_JSON_MAX) {
+    host_too_big++;
+    return;
+  }
+  HostLinePacket pkt;
+  pkt.type = PKT_HOST_LINE;
+  pkt.boot = host_boot;
+  pkt.seq = ++host_seq;
+  pkt.len = (uint8_t)n;
+  memcpy(pkt.json, p, n);
+  if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt), HOST_LINE_HEADER_LEN + n) == ESP_OK)
+    host_sent++;
+}
+
+// Every line for USB passes here: the host gets the short ones. Status
+// is too big (the host gets HostRoster instead) and the window
+// diagnostic goes as the compact "w" line.
+static void host_put(const char *p, size_t n) {
+  if (!host_present()) return;
+  while (n && (p[n - 1] == '\n' || p[n - 1] == '\r')) n--;
+  if (!n) return;
+  if (!strncmp(p, "{\"buzzair\":\"status\"", 19) || !strncmp(p, "{\"buzzair\":\"window\"", 19)) return;
+  host_send_json(p, n);
+}
+
+static void host_window() {
+  if (!host_present() || !win_count) return;
+  char line[HOST_JSON_MAX + 1];
+  int n = snprintf(line, sizeof(line), "{\"w\":[");
+  for (uint8_t i = 0; i < win_count && n < (int)sizeof(line) - 24; i++)
+    n += snprintf(line + n, sizeof(line) - n, "%s[%u,%ld]", i ? "," : "", win[i].label + 1,
+                  (long)(int32_t)(win[i].press_us - win[0].press_us));
+  n += snprintf(line + n, sizeof(line) - n, "]}");
+  if (n < (int)sizeof(line)) host_send_json(line, n);
+}
+
+static void host_roster() {
+  HostRosterPacket r{};
+  r.type = PKT_HOST_ROSTER;
+  r.channel = channel;
+  strncpy(r.fw, BUZZAIR_FW_VERSION, sizeof(r.fw) - 1);
+  for (uint8_t i = 0; i < MAX_LABELS && r.count < 20; i++) {
+    if (mac_is_zero(labels[i])) continue;
+    const CtrlStats &s = stats[i];
+    HostRosterEntry &e = r.c[r.count++];
+    e.id = i + 1;
+    e.health = s.health;
+    e.rssi = s.seen ? s.rssi : 0;
+    e.battery_mv = s.seen && s.battery_mv != BATTERY_MV_NOT_PRESENT ? (uint16_t)s.battery_mv : 0;
+  }
+  esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&r),
+               HOST_ROSTER_HEADER_LEN + r.count * sizeof(HostRosterEntry));
+}
+
+static void host_tick() {
+  if (host_hello_pending) {
+    HostHelloPacket h;
+    uint8_t mac[6];
+    portENTER_CRITICAL(&q_mux);
+    h = host_hello_rx;
+    memcpy(mac, host_mac_rx, 6);
+    host_hello_pending = false;
+    portEXIT_CRITICAL(&q_mux);
+    bool was = host_present();
+    if (!mac_equal(mac, host_mac)) {
+      if (!mac_is_zero(host_mac)) esp_now_del_peer(host_mac);
+      memcpy(host_mac, mac, 6);
+      esp_now_peer_info_t peer{};
+      memcpy(peer.peer_addr, host_mac, 6);
+      peer.channel = 0;  // follow the radio's current channel
+      peer.encrypt = false;
+      esp_now_add_peer(&peer);
+    }
+    host_seen = true;
+    host_seen_ms = millis();
+    strncpy(host_fw, h.fw, sizeof(host_fw) - 1);
+    if (!was) {
+      JsonDocument doc;
+      char m[18];
+      mac_to_str(host_mac, m, sizeof(m));
+      doc["buzzair"] = "host";
+      doc["mac"] = m;
+      doc["fw"] = host_fw;
+      send_line(doc, true);
+      host_roster();
+    }
+  }
+  // Lines from the host, each applied once (it sends each twice).
+  static bool any = false;
+  static uint16_t last_boot = 0, last_seq = 0;
+  for (;;) {
+    QueuedHostLine q;
+    bool got = false;
+    portENTER_CRITICAL(&q_mux);
+    if (hlq_tail != hlq_head) {
+      q = host_q[hlq_tail];
+      hlq_tail = (hlq_tail + 1) % HOSTQ_LEN;
+      got = true;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    if (!got) break;
+    if (any && q.boot == last_boot && (int16_t)(q.seq - last_seq) <= 0) continue;
+    any = true;
+    last_boot = q.boot;
+    last_seq = q.seq;
+    host_rx++;
+    handle_pi_line(String(q.json));
+  }
+  static uint32_t last_roster = 0;
+  if (host_present() && millis() - last_roster >= HOST_ROSTER_MS) {
+    last_roster = millis();
+    host_roster();
+  }
+}
+
 static void handle_pi_line(const String &line) {
   JsonDocument in;
   if (deserializeJson(in, line)) return;  // not JSON: ignore
@@ -2139,6 +2335,7 @@ void setup() {
   // Random start, so controllers see a Hive reboot as a state change.
   beacon.state_seq = (uint16_t)esp_random();
   strip_pkt.hive_boot = (uint16_t)esp_random();
+  host_boot = (uint16_t)esp_random();
   beacon.cmd = CMD_RESET;
 
   WiFi.mode(WIFI_STA);
@@ -2208,6 +2405,7 @@ void loop() {
   test_tick();
   show_tick();
   strip_tick();
+  host_tick();
 
   beacon_tick();
   // Up to 1 ms idle (lets lower-priority tasks run), but a press from
