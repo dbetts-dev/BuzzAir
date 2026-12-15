@@ -18,3 +18,5 @@ inline uint32_t analogReadMilliVolts(int){return 1960;}
 #define HIGH 1
 template<class T> T constrain(T v,T a,T b){return v<a?a:(v>b?b:v);}
 struct String : std::string { String(){} String(const char*s):std::string(s){} String(int v):std::string(std::to_string(v)){} String(const std::string&s):std::string(s){} };
+struct SerialShim { template<class... A> void printf(const char*f, A... a){ ::printf(f, a...); } void println(const char*s){ ::puts(s); } };
+inline SerialShim Serial;

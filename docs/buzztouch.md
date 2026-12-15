@@ -5,7 +5,9 @@
 > desktop preview. First boot on #21 Dec 14: links to the Hive, colors right, picture was
 > mirrored (fixed in 0.1.1: rotation 3). 0.2.0 takes firmware updates
 > from the Hive by radio (needs Hive 1.1.0 and one USB flash of 0.2.0
-> first); not tried on the board yet. Named BuzzTouch by Dave.
+> first); not tried on the board yet. 0.2.1 adds the screen and touch
+> setup (turn and mirror each on its own, on the screen or over USB).
+> Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
 > and remote mode (LED shows, identify, tests and status from the
@@ -100,8 +102,25 @@ the screen runs.
 ## Bring-up on the hardware
 
 Orientation and touch are educated guesses from the ESPHome setup and
-can be changed over USB serial without reflashing (kept in NVS):
+can be changed without reflashing, on the screen or over USB serial
+(kept in NVS). The screen and the touch are set **separately**: turning
+or mirroring the picture doesn't move the touch, so fix the picture
+first, then the touch (0.2.1).
 
+**On the screen:** hold a finger anywhere for 3 s (in the lobby, between
+questions or on the final scores) to open **Screen and touch**. Screen:
+**Turn 180**, **Mirror**. Touch: **Turn 180**, **Mirror** (left-right),
+**Swap** (x and y). Tap the pad: the dot should land under your finger.
+**Defaults** goes back to the built-in settings. Close it with **Done**,
+or by holding 3 s again (which works even when taps land in the wrong
+place).
+
+**Over USB** (the same buttons; each prints the settings after):
+
+- `orient`: show the screen and touch settings.
+- `screen turn`, `screen mirror`, `touch turn`, `touch mirror`,
+  `touch swap`, `orient defaults`.
+- `setup`: open the setup screen.
 - `rot N` (0–7): screen rotation. Default 3. (0.1.0 shipped 7, the
   guess from ESPHome's `ILI9488_A` mirror X plus LVGL's 270, and it came
   out mirrored left to right on the board.) If it is upside down, try 1.

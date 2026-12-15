@@ -8,6 +8,6 @@ class Screen : public lgfx::LGFX_Sprite {
   void setRotation(int){}
   int getTouchRaw(lgfx::touch_point_t*,int){return 0;}
 };
-constexpr uint8_t DEFAULT_ROTATION = 7;
+constexpr uint8_t DEFAULT_ROTATION = 3;
 constexpr bool DEFAULT_TOUCH_SWAP=false, DEFAULT_TOUCH_MX=true, DEFAULT_TOUCH_MY=false;
 constexpr int W=480,H=320;

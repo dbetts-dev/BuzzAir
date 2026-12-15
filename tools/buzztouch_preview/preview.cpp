@@ -34,5 +34,6 @@ int main(){
   hive("{\"controllerId\":\"9\"}"); run(100); game_correct(); run(100); dump("7_correct.ppm");
   run(1700); game_end(); run(100); dump("8_over.ppm");
   game_resume(); run(100); modal_id=0; { Btn b{0,0,0,0,A_ROW,0}; act(b);} dump("9_modal.ppm");
+  ui_open_setup(); tap_x=120; tap_y=240; { Btn b{0,0,0,0,A_T_PAD,0}; act(b);} dump("10_setup.ppm");
   for(auto&s:sent) printf("%s\n",s.c_str());
 }

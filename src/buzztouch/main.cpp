@@ -4,10 +4,20 @@
 // See docs/buzztouch.md.
 //
 // USB serial (115200), for bring-up from a laptop:
+//   orient           show the screen and touch settings
+//   screen turn      turn the picture 180 degrees (kept)
+//   screen mirror    mirror the picture left-right, on/off (kept)
+//   touch turn       turn the touch 180 degrees (kept)
+//   touch mirror     mirror the touch left-right, on/off (kept)
+//   touch swap       swap the touch's x and y, on/off (kept)
+//   orient defaults  back to the built-in screen and touch settings
 //   rot N            screen rotation 0-7 (kept)
 //   touch S X Y      touch: swap axes, mirror x, mirror y, each 0/1 (kept)
+//   setup            open the setup screen (also: hold 3 s anywhere)
 //   echo 0|1         copy the radio lines both ways to USB
 //   {...}            any JSON line (236 bytes at most) goes to the Hive
+// The screen and the touch are set separately: changing one doesn't move
+// the other. The same buttons are on the setup screen.
 #include <Arduino.h>
 
 #include "../controller/ota.h"
@@ -22,6 +32,8 @@ void usb_command(String &line) {
   line.trim();
   if (line.startsWith("{")) {
     hive_send(line.c_str());
+  } else if (ui_orient_command(line.c_str())) {
+    ui_print_orientation();
   } else if (line.startsWith("rot ")) {
     ui_set_rotation(line.substring(4).toInt());
     Serial.printf("rotation %ld\n", line.substring(4).toInt() & 7);
@@ -31,10 +43,14 @@ void usb_command(String &line) {
       ui_set_touch(s, x, y);
       Serial.printf("touch swap=%d mx=%d my=%d\n", s, x, y);
     }
+  } else if (line == "setup") {
+    ui_open_setup();
   } else if (line.startsWith("echo ")) {
     hive_set_echo(line.substring(5).toInt());
   } else if (line.length()) {
-    Serial.println("commands: rot N | touch S X Y | echo 0|1 | {json for the Hive}");
+    Serial.println(
+        "commands: orient | screen turn|mirror | touch turn|mirror|swap | orient defaults |"
+        " rot N | touch S X Y | setup | echo 0|1 | {json for the Hive}");
   }
 }
 

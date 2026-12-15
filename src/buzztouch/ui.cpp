@@ -42,6 +42,8 @@ enum Act : uint8_t {
   A_NONE, A_JOIN_ALL, A_CLOCK, A_STEALS, A_WRONG_PTS, A_START, A_TILE, A_ARM, A_CANCEL,
   A_SKIP, A_CORRECT, A_WRONG, A_END, A_LOBBY, A_NEW, A_RESUME, A_ROW, A_PLUS, A_MINUS,
   A_BLINK, A_CLOSE,
+  // Setup screen: screen and touch orientation, each on its own.
+  A_SCR_TURN, A_SCR_MIRROR, A_T_TURN, A_T_MIRROR, A_T_SWAP, A_T_PAD, A_SET_RESET, A_SET_DONE,
 };
 struct Btn {
   int16_t x, y, w, h;
@@ -519,6 +521,85 @@ void modal_draw() {
 bool t_swap = DEFAULT_TOUCH_SWAP, t_mx = DEFAULT_TOUCH_MX, t_my = DEFAULT_TOUCH_MY;
 bool was_down = false;
 uint32_t last_tap = 0;
+int tap_x = 0, tap_y = 0;  // where the last tap landed, after mapping
+
+// --- Setup: screen and touch orientation -------------------------------------
+// Opened by holding a finger anywhere for 3 s (between questions), or
+// `setup` over USB. The screen and the touch are set separately: turning
+// or mirroring the picture does not move the touch, so a wrong guess for
+// either can be put right on its own. Every change is kept at once (NVS).
+// Holding 3 s again closes it, so it works even when taps land wrong.
+bool setup_open = false;
+constexpr int PAD_X = 10, PAD_Y = 188, PAD_W = 310, PAD_H = 124;
+
+void setup_state_line() {
+  uint8_t r = tft.getRotation();
+  char b[96];
+  snprintf(b, sizeof(b), "Screen: rot %u%s    Touch: x %s, y %s%s", r & 7, r & 4 ? ", mirrored" : "",
+           t_mx ? "flipped" : "normal", t_my ? "flipped" : "normal", t_swap ? ", swapped" : "");
+  tft.fillRect(0, TOP + 2, W, 18, BG);
+  tft.setFont(&fonts::Font2);
+  tft.setTextDatum(middle_left);
+  tft.setTextColor(DIM);
+  tft.drawString(b, 10, TOP + 11);
+}
+
+void setup_pad() {
+  tft.fillRoundRect(PAD_X, PAD_Y, PAD_W, PAD_H, 10, CARD);
+  tft.drawRoundRect(PAD_X, PAD_Y, PAD_W, PAD_H, 10, EDGE);
+  tft.setFont(F_S);
+  tft.setTextDatum(middle_center);
+  tft.setTextColor(FAINT);
+  tft.drawString("Tap here: the dot should land", PAD_X + PAD_W / 2, PAD_Y + PAD_H / 2 - 10);
+  tft.drawString("under your finger", PAD_X + PAD_W / 2, PAD_Y + PAD_H / 2 + 12);
+}
+
+void setup_draw() {
+  nbtn = 0;
+  tft.fillScreen(BG);
+  tft.fillRect(0, 0, W, TOP, BAR);
+  hexagon(14, 15, 9, HONEY);
+  tft.setFont(F_S);
+  tft.setTextDatum(middle_left);
+  tft.setTextColor(TEXT);
+  tft.drawString("Screen and touch", 30, 15);
+  tft.setTextDatum(middle_right);
+  tft.setTextColor(DIM);
+  tft.drawString("hold 3 s anywhere: done", W - 10, 15);
+  setup_state_line();
+  tft.setFont(F_S);
+  tft.setTextColor(DIM);
+  tft.setTextDatum(middle_left);
+  tft.drawString("SCREEN", 10, 64);
+  tft.drawString("TOUCH", 10, 126);
+  uint8_t r = tft.getRotation();
+  button(90, 50, 150, 44, "Turn 180", CARD, A_SCR_TURN, 0, F_S);
+  button(246, 50, 150, 44, r & 4 ? "Mirror: on" : "Mirror: off", r & 4 ? SKY : CARD, A_SCR_MIRROR, 0, F_S);
+  button(90, 112, 124, 44, "Turn 180", CARD, A_T_TURN, 0, F_S);
+  button(220, 112, 124, 44, t_mx ? "Mirror: on" : "Mirror: off", t_mx ? SKY : CARD, A_T_MIRROR, 0, F_S);
+  button(350, 112, 124, 44, t_swap ? "Swap: on" : "Swap: off", t_swap ? SKY : CARD, A_T_SWAP, 0, F_S);
+  setup_pad();
+  add_btn(PAD_X, PAD_Y, PAD_W, PAD_H, A_T_PAD);
+  button(330, PAD_Y, 144, 56, "Defaults", CARD, A_SET_RESET, 0, F_S);
+  button(330, PAD_Y + 68, 144, 56, "Done", HONEY, A_SET_DONE);
+}
+
+void setup_tap() {
+  static bool marked = false;
+  if (marked) setup_pad();
+  marked = true;
+  int x = constrain(tap_x, PAD_X + 8, PAD_X + PAD_W - 9), y = constrain(tap_y, PAD_Y + 8, PAD_Y + PAD_H - 9);
+  tft.drawFastHLine(PAD_X + 4, y, PAD_W - 8, EDGE);
+  tft.drawFastVLine(x, PAD_Y + 4, PAD_H - 8, EDGE);
+  tft.fillCircle(x, y, 7, HONEY);
+}
+
+void setup_close() {
+  setup_open = false;
+  first = true;  // redraw the game screen
+}
+
+void set_touch(bool swap, bool mx, bool my);
 
 bool read_touch(int &x, int &y) {
   lgfx::touch_point_t tp;
@@ -583,15 +664,46 @@ void act(const Btn &b) {
       modal_id = 0;
       first = true;  // redraw the screen under it
       break;
+    // Screen: landscape is rotation 1 or 3; +4 mirrors it.
+    case A_SCR_TURN: ui_set_rotation(tft.getRotation() ^ 2); break;  // redraws setup
+    case A_SCR_MIRROR: ui_set_rotation(tft.getRotation() ^ 4); break;
+    // Touch: turning flips both axes, mirroring flips x (left-right).
+    case A_T_TURN: set_touch(t_swap, !t_mx, !t_my); setup_draw(); break;
+    case A_T_MIRROR: set_touch(t_swap, !t_mx, t_my); setup_draw(); break;
+    case A_T_SWAP: set_touch(!t_swap, t_mx, t_my); setup_draw(); break;
+    case A_T_PAD: setup_tap(); break;
+    case A_SET_RESET:
+      set_touch(DEFAULT_TOUCH_SWAP, DEFAULT_TOUCH_MX, DEFAULT_TOUCH_MY);
+      ui_set_rotation(DEFAULT_ROTATION);  // redraws setup
+      break;
+    case A_SET_DONE: setup_close(); break;
     default: break;
   }
 }
 
 void touch_loop() {
+  static uint32_t down_ms = 0;
+  static bool held = false;
   int x, y;
   bool down = read_touch(x, y);
+  if (down && !was_down) {
+    down_ms = millis();
+    held = false;
+  }
+  // Hold 3 s anywhere: open or close the setup screen. Anywhere, so it
+  // works with the touch mapped wrong. Not while a question is running.
+  if (down && !held && millis() - down_ms >= 3000) {
+    held = true;
+    if (setup_open) {
+      setup_close();
+    } else if (game.phase == Phase::LOBBY || game.phase == Phase::READY || game.phase == Phase::OVER) {
+      ui_open_setup();
+    }
+  }
   if (down && !was_down && millis() - last_tap > 200) {
     last_tap = millis();
+    tap_x = x;
+    tap_y = y;
     for (int i = nbtn - 1; i >= 0; i--) {
       const Btn &b = btns[i];
       if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
@@ -619,7 +731,8 @@ void ui_set_rotation(uint8_t r) {
   ui_redraw();
 }
 
-void ui_set_touch(bool swap, bool mx, bool my) {
+namespace {
+void set_touch(bool swap, bool mx, bool my) {
   t_swap = swap;
   t_mx = mx;
   t_my = my;
@@ -627,10 +740,52 @@ void ui_set_touch(bool swap, bool mx, bool my) {
   prefs.putBool("tmx", mx);
   prefs.putBool("tmy", my);
 }
+}  // namespace
+
+void ui_set_touch(bool swap, bool mx, bool my) {
+  set_touch(swap, mx, my);
+  if (setup_open) setup_draw();
+}
+
+bool ui_orient_command(const char *cmd) {
+  uint8_t r = tft.getRotation();
+  if (!strcmp(cmd, "orient")) {
+  } else if (!strcmp(cmd, "screen turn")) {
+    ui_set_rotation(r ^ 2);
+  } else if (!strcmp(cmd, "screen mirror")) {
+    ui_set_rotation(r ^ 4);
+  } else if (!strcmp(cmd, "touch turn")) {
+    ui_set_touch(t_swap, !t_mx, !t_my);
+  } else if (!strcmp(cmd, "touch mirror")) {
+    ui_set_touch(t_swap, !t_mx, t_my);
+  } else if (!strcmp(cmd, "touch swap")) {
+    ui_set_touch(!t_swap, t_mx, t_my);
+  } else if (!strcmp(cmd, "orient defaults")) {
+    set_touch(DEFAULT_TOUCH_SWAP, DEFAULT_TOUCH_MX, DEFAULT_TOUCH_MY);
+    ui_set_rotation(DEFAULT_ROTATION);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+void ui_print_orientation() {
+  uint8_t r = tft.getRotation();
+  Serial.printf("screen: rot %u, %s, %s | touch: swap=%d mx=%d my=%d (touch %d %d %d)\n", r & 7,
+                (r & 3) == (DEFAULT_ROTATION & 3) ? "default way up" : (r & 1) ? "turned 180" : "portrait (wrong)", r & 4 ? "mirrored" : "not mirrored",
+                t_swap, t_mx, t_my, t_swap, t_mx, t_my);
+}
+
+void ui_open_setup() {
+  modal_id = 0;
+  setup_open = true;
+  setup_draw();
+}
 
 void ui_redraw() {
   first = true;
   modal_id = 0;
+  if (setup_open) setup_draw();
 }
 
 void ui_begin() {
@@ -661,6 +816,7 @@ void ui_begin() {
 void ui_loop() {
   read_battery();
   touch_loop();
+  if (setup_open) return;
   if (modal_id) {
     if (game.phase != shown) modal_id = 0;  // the game moved on under it
     else return;
