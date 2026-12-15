@@ -265,6 +265,22 @@ internet. The commands that worked, what was seen, and what is still
 temporary (no TLS, no service, `pm2 save` not run):
 [test-reports/2026-12-14-vps-relay.md](test-reports/2026-12-14-vps-relay.md).
 
+### End-to-end suite on the VPS (Dec 15, Hive #13 / Bridge #15): 4 of 4 passed
+
+The test ran from Dave's house against Brian's game on the VPS, through
+the relay, over plain `ws://`:
+
+- **Judge parity:** 1 000 random commands against his current `master` as
+  the reference gave identical events (1 011 and 667) and replies.
+- **Command round trip:** median 51–59 ms.
+- **Link drop:** the game showed "no bridge" within 0.7 s and came back
+  within 0.4 s, three times out of three.
+
+Real presses (T5), a hard reboot of the Bridge and a long soak were not
+run: [test-reports/2026-12-15-vps-e2e-suite.md](test-reports/2026-12-15-vps-e2e-suite.md).
+Only one Bridge can be linked to the relay at a time, so keep #49 off
+while #15 is linked.
+
 Brian's server never answers a buzzer POST with an empty `{}` body when
 `JUDGE_URL` is set (it forwards nothing and waits). This is his existing
 behavior with the Pi too; his pages send no body for those.
