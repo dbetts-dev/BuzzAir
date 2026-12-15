@@ -25,8 +25,10 @@ done
 g++ -std=c++17 -O1 -DLGFX_LINUX_FB -I"$work" -I"$L" -I"$J" \
   "$work/preview.cpp" "$work/game.cpp" "$work"/obj/*.o -o "$work/preview" -lpthread
 (cd "$here/out" && "$work/preview" > lines-sent.txt)
+mkdir -p "$here/out/portrait"
+(cd "$here/out/portrait" && PORTRAIT=1 "$work/preview" > /dev/null)
 if python3 -c "import PIL" 2>/dev/null; then
-  for f in "$here"/out/*.ppm; do
+  for f in "$here"/out/*.ppm "$here"/out/portrait/*.ppm; do
     python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[1][:-4] + '.png')" "$f"
     rm "$f"
   done

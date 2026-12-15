@@ -1,10 +1,11 @@
 #pragma once
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
+#include <cstdlib>
 namespace pin { constexpr int BACKLIGHT=15, BATTERY=1; }
 class Screen : public lgfx::LGFX_Sprite {
  public:
-  void init(){ setColorDepth(24); createSprite(480,320); }
+  void init(){ setColorDepth(24); bool p=getenv("PORTRAIT"); createSprite(p?320:480,p?480:320); }
   void setRotation(int){}
   int getTouchRaw(lgfx::touch_point_t*,int){return 0;}
 };

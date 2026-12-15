@@ -9,8 +9,8 @@ void hive_send(const char*l){ sent.push_back(l); }
 bool hive_heard(uint32_t){ return true; }
 bool hive_updating(){ return false; }
 static void dump(const char*name){
-  FILE*f=fopen(name,"wb"); fprintf(f,"P6 480 320 255\n");
-  for(int y=0;y<320;y++)for(int x=0;x<480;x++){ auto c=tft.readPixelValue(x,y); uint8_t r=(c)&0xff,g=(c>>8)&0xff,b=(c>>16)&0xff; fputc(r,f);fputc(g,f);fputc(b,f);} fclose(f);
+  int w=tft.width(),h=tft.height(); FILE*f=fopen(name,"wb"); fprintf(f,"P6 %d %d 255\n",w,h);
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++){ auto c=tft.readPixelValue(x,y); uint8_t r=(c)&0xff,g=(c>>8)&0xff,b=(c>>16)&0xff; fputc(r,f);fputc(g,f);fputc(b,f);} fclose(f);
 }
 static void run(int ms){ for(int i=0;i<ms/20;i++){ fake_ms+=20; game_loop(); ui_loop(); } }
 static void hive(const char*j){ JsonDocument d; deserializeJson(d,j); game_on_hive(d); }
