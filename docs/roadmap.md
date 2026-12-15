@@ -18,6 +18,9 @@ is a separate board: `docs/hive-bridge.md`. Open:
     relay into game-show, and replace the token used tonight.
   - Run the relay as a service, and `pm2 save` the new `JUDGE_URL`. Both
     are temporary now, so a reboot reverts to the Pi.
+  - Phase 1 (log the wired Pico and Pi system as a baseline with
+    `tools/pi/pi_monitor.mjs`) was skipped. Run it at Brian's if a
+    comparison with the Pico is still wanted.
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
 - A real certificate, a Wi-Fi drop, a long run. (The real VPS itself
