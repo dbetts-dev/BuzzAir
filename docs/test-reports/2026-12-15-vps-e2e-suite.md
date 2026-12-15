@@ -8,6 +8,12 @@ run, because it needs someone at the controllers.**
 Run from Dave's laptop, 04:05–04:12 UTC, with Brian's OK to drive his
 game's buzzer API.
 
+Firmware during the run: **Hive #13 on 1.1.0** (updated through the Bridge's
+`/hive-ota` at about 04:05 UTC, just before the suite; 1.1.0 only adds the
+ESP-NOW host link for BuzzTouch, press ranking and the UART protocol are
+unchanged), **Bridge #15 on 1.0.0**. BuzzTouch (#21) was linked to the Hive
+but idle in its lobby, so it sent no game lines.
+
 ## Setup
 
 - **Bridge #15:** the XIAO C3, MAC `…B8:D4`, on USB COM29. It joins the
