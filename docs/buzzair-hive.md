@@ -205,7 +205,7 @@ nothing for 2 s. Strobe and sync flashes are started on the
 microsecond, not at the next pass of the main loop. Details:
 `lib/common/packet.h` (`ShowPacket`).
 
-### A wireless game host (fw 1.1.0+)
+### A wireless game host (fw 1.2.0+)
 
 BuzzTouch (`buzztouch.md`) plays the Pi's part over ESP-NOW: it says
 hello (`PKT_HOST_HELLO`) to the Hive's MAC every second, and the two

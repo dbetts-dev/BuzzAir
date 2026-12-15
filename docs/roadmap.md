@@ -43,7 +43,7 @@ pilot on the current Pi-based design.
 Board #21 (FireBeetle 2 ESP32-C5 + 3.5" touch) as a BuzzAir screen,
 `buzztouch.md`. Dave wants three modes, no hardware changes to the
 board, and ESP-NOW for every link. Party mode (a quiz with scores, no
-server or wire; Hive fw 1.1.0 adds the host link) runs on #21 (links to
+server or wire; Hive fw 1.2.0 adds the host link; #13 ran it as a 1.1.0 pre-release) runs on #21 (links to
 the Hive; orientation fixed in 0.1.1) and still needs touch checked and a
 full round. 0.2.0 takes updates by radio from the Hive (Bridge 1.2.0
 Updates card); needs one USB flash first, then a first radio update. Podium mode
@@ -229,9 +229,8 @@ charger output goes?). B-1 depends on this.
 
 **B0 — Prerequisites (the S3s are here; useful even without R1)**
 
-- Make GPIO4 the game button in firmware. Today `CUSTOMER_BUTTON_PIN`
-  is defined in `lib/common/config.h` but `src/controller/main.cpp`
-  only reads BOOT, so a button on GPIO4 does nothing.
+- ~~Make GPIO4 the game button in firmware.~~ Done in controller fw
+  1.2.0 (Dec 15): GPIO4 and BOOT are both read, OR-ed.
 - Trace the S3 board's power path (B+, `BAT` pad, VBUS, LDO, power
   LED) and record it in `hardware/esp32-s3-supermini-hw747/`.
 - Measure the board's deep-sleep current from the battery (small test

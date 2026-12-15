@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.1.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.2.0";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -97,8 +97,9 @@ inline constexpr uint32_t TIE_FIX_GRACE_MS = 5;
 // Without it the build is for the C3 prototype board. Pins below are
 // per-board; everything else (packets, fairness, beacon, telemetry)
 // is identical on both boards.
-// Production customer button is GPIO4 on BOTH boards (see README) —
-// the onboard BOOT button below is bench-test only, on both boards.
+// Production customer button is GPIO4 on BOTH boards (see README).
+// The controller reads it OR-ed with the onboard BOOT button below,
+// so BOOT still works for bench tests (fw 1.2.0).
 #ifdef BUZZAIR_S3
 // ESP32-S3 SuperMini HW-747 (ESP32-S3FH4R2).
 // BOOT button = GPIO0, active-low. Press AFTER boot only — GPIO0 is

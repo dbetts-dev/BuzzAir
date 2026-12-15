@@ -331,7 +331,7 @@ static uint16_t strip_leds = 0;
 static char strip_fw[12] = "";
 static uint32_t strip_sent = 0, strip_too_big = 0;
 
-// A wireless game host (BuzzTouch, fw 1.1.0; packet.h HostLinePacket).
+// A wireless game host (BuzzTouch, fw 1.2.0; packet.h HostLinePacket).
 // Callback side.
 static volatile bool host_hello_pending = false;
 static HostHelloPacket host_hello_rx;

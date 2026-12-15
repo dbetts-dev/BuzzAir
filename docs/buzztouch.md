@@ -1,10 +1,10 @@
 # BuzzAir 🐝 — BuzzTouch, the touch screen (board #21)
 
 > **Status (Dec 15, 2026):** party mode written (fw 0.1.0, env
-> `buzztouch_c5`; needs Hive fw 1.1.0), compiles, screens checked on the
+> `buzztouch_c5`; needs Hive fw 1.2.0), compiles, screens checked on the
 > desktop preview. First boot on #21 Dec 14: links to the Hive, colors right, picture was
 > mirrored (fixed in 0.1.1: rotation 3). 0.2.0 takes firmware updates
-> from the Hive by radio (needs Hive 1.1.0 and one USB flash of 0.2.0
+> from the Hive by radio (needs Hive 1.2.0 and one USB flash of 0.2.0
 > first); not tried on the board yet. 0.2.1 adds the screen and touch
 > setup (turn and mirror each on its own, on the screen or over USB);
 > 0.2.2 calibrates the touch from four presses, one per corner; 0.3.0
@@ -76,7 +76,7 @@ exactly as at a real show. The Hive still ranks every press; the
 What it sends the Hive, line by line, for a scripted game:
 `tools/buzztouch_preview/out/lines-sent.txt` after running the preview.
 
-## The radio link (Hive fw 1.1.0)
+## The radio link (Hive fw 1.2.0)
 
 No wire: BuzzTouch is a host on the air, like BuzzLight is a strip
 (`packet.h`, "A wireless game host"):
@@ -98,7 +98,7 @@ No wire: BuzzTouch is a host on the air, like BuzzLight is a strip
 The Bridge can stay wired and on: both talk to the same Hive. Don't run
 a party game while the Bridge's server is running a real one.
 
-**Hive update needed:** the host link is new in Hive fw 1.1.0
+**Hive update needed:** the host link is new in Hive fw 1.2.0
 (controllers, BuzzLight and the Bridge are unchanged). Update the Hive
 from the Bridge console's Updates card, or over USB.
 

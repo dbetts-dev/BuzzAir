@@ -66,10 +66,12 @@ them.
 - **Channel picked at every boot** (0.12.0): BuzzAirHive scans and
   moves only for a clear gain; or fix one by hand. **Blinks in step**
   on every controller, from the Hive's clock.
+- **GPIO4 game button** (controllers 1.2.0): an external button on
+  GPIO4 + GND, OR-ed with BOOT ([wiring](docs/images/controller-gpio4-button.png)).
 - **S3s only for production controllers** (Dec 9); 10 more on order.
   The 4 C3s stay as bench boards.
 - **Not yet done:** a test on a real Pi with Brian's server, range at
-  show distance, the battery and the GPIO4 game button, and the
+  show distance, the battery, and the
   320-LED perimeter strip. See the [roadmap](docs/roadmap.md).
 
 ## Documents

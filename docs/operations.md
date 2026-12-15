@@ -171,8 +171,8 @@ once, so a show can never hide who is armed or who won.
 1. Bench test first: flashed, numbered, press checked.
 2. Open the housing, disconnect the RJ45 lead.
 3. Wire the module to the existing button: 2 wires to GPIO4 + GND,
-   through-hole or connector joints only *(open item: firmware reads
-   only BOOT today — roadmap R1 phase B0)*.
+   through-hole or connector joints only (controller fw 1.2.0 or
+   later; [where the pads are](images/controller-gpio4-button.png)).
 4. Battery: red wire → power switch → B+ pad, black → B-.
 5. Seat the light pipe over the RGB LED (GPIO48), line up a
    pinhole over the blue charge LED, close the housing.

@@ -1,6 +1,6 @@
 #pragma once
 
-// The Hive over ESP-NOW (packet.h HostLinePacket, Hive fw 1.1.0+): no
+// The Hive over ESP-NOW (packet.h HostLinePacket, Hive fw 1.2.0+): no
 // wire. The board finds the Hive by its beacon and follows its channel;
 // both sides swap the JSON lines the Pi and the Hive swap over USB, and
 // the Hive sends a roster of controllers in place of its status line.

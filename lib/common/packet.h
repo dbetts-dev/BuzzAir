@@ -25,7 +25,7 @@ inline constexpr uint8_t PKT_OTA_DATA = 11;
 inline constexpr uint8_t PKT_OTA_STATUS = 12;
 inline constexpr uint8_t PKT_OTA_ACTIVATE = 13;
 inline constexpr uint8_t PKT_OTA_ABORT = 14;
-// A wireless game host, e.g. BuzzTouch (fw 1.1.0): see HostLinePacket.
+// A wireless game host, e.g. BuzzTouch (fw 1.2.0): see HostLinePacket.
 inline constexpr uint8_t PKT_HOST_HELLO = 15;
 inline constexpr uint8_t PKT_HOST_LINE = 16;
 inline constexpr uint8_t PKT_HOST_ROSTER = 17;
@@ -312,7 +312,7 @@ inline bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
   return memcmp(a, b, 6) == 0;
 }
 
-// --- A wireless game host (fw 1.1.0) -------------------------------------
+// --- A wireless game host (fw 1.2.0) -------------------------------------
 // BuzzTouch (src/buzztouch) runs a game with no Pi, server or wire: it
 // finds the Hive by its beacon, like a strip, and the two swap the same
 // JSON lines the Pi and the Hive swap over USB. The Hive still ranks

@@ -34,7 +34,7 @@ Controllers #1, 2, 3, 5, 6, 7, 10, 15 and 16 (the ones on this laptop's USB; #4,
 
 BuzzLight (`docs/buzzlight.md`) uses the same carousel and receiver. Stage its image with `"for":"buzzlight"`, start with `"target":"buzzlight"`, then `activate`. Bench (Dec 14, Hive #48, the MLED-1 strip): kinds refused both ways and a start for the wrong kind refused; 0.20.0 to 0.20.1 over the radio (staged through the Bridge, 4,484 chunks, 12,374 sent with repairs, ready, installed, still there after the trial minute); a crash-at-start image ran, BuzzLight went silent for about 10 s, and it rolled back to 0.20.1 after three crashes. Found on the way: `WiFi.macAddress()` returned zeros on the strip, so it ignored its own update; the receiver now gets the MAC with `esp_read_mac`.
 
-## BuzzTouch, the touch screen (Hive 1.1.0, BuzzTouch 0.2.0, Bridge 1.2.0)
+## BuzzTouch, the touch screen (Hive 1.2.0, BuzzTouch 0.2.0, Bridge 1.2.0)
 
 BuzzTouch (`docs/buzztouch.md`) uses the same carousel and receiver, addressed to the host MAC the Hive knows from BuzzTouch's hellos. Stage with `"for":"buzztouch"` (the Hive checks chip ESP32-C5 and marker `BuzzAirImage:buzztouch/esp32c5;`), start with `"target":"buzztouch"` (refused if no BuzzTouch has said hello in the last 5 s), then `activate`. Not tried on the board yet.
 

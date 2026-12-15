@@ -24,12 +24,13 @@ and the radio, so it builds as a plain C3.
 | Chip | ESP32-S3FH4R2, dual-core 240 MHz | ESP32-C3FH4, 160 MHz |
 | Onboard BOOT button | GPIO0 (press after boot) | GPIO9 (press after boot) |
 | LED | WS2812 RGB, GPIO48, GRB order | blue, GPIO8, active-low |
-| Game button | GPIO4 + GND *(not read by firmware yet)* | GPIO4 + GND *(not read by firmware yet)* |
+| Game button | GPIO4 + GND, OR-ed with BOOT (fw 1.2.0+) | GPIO4 + GND, OR-ed with BOOT (fw 1.2.0+) |
 | Battery | B+/B- pads + 4054-type charger | none (USB-powered) |
 | Antenna | ceramic chip | ceramic chip |
 
 Pin differences are selected by `-D BUZZAIR_S3`. The onboard BOOT
-button is for bench tests; the customer's button goes on GPIO4. LED
+button still works for bench tests; the customer's button goes on GPIO4
+([wiring on the board photo](../docs/images/controller-gpio4-button.png)). LED
 patterns per game state: `docs/operations.md`.
 
 **Battery sense (S3, fw 0.13.0):** GPIO3 reads the 5V rail through
