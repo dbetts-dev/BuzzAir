@@ -184,11 +184,31 @@ where the Pi stood.
 2. Point the game server at it: `JUDGE_URL=http://127.0.0.1:3002`.
    Leave `BIND_ADDR` unset, or set `PI_HOST` to the same address.
    Switching back to the Pi is that one setting.
-3. Publish only the bridge side (port 3003) with TLS, for example
-   `tailscale funnel --bg --https=8443 http://127.0.0.1:3003`. **Not on
-   443:** other dashboards share it and would become public. Not tried.
-4. On the bridge's USB serial (relay stopped):
-   `uplink wss://<vps name>:8443/ws/hive <token>`. `uplink off` clears it.
+3. **Decided (Dec 14, 2026, Dave):** expose the hub face (port 3003)
+   directly on the VPS's public IP — no Tailscale Funnel, no VPN, no
+   travel router, for now. Firewall the VPS so that port is the only one
+   open to the internet (3002, the Pi face, and the console/game ports
+   stay bound to `127.0.0.1`).
+   `relay.mjs` now speaks TLS on the hub face itself (Dec 14, 2026) when
+   given a certificate: set `HUB_TLS_CERT`/`HUB_TLS_KEY` to a cert/key PEM
+   pair (a certbot `fullchain.pem`/`privkey.pem` is the usual shape) and it
+   serves `wss://`; have certbot's renewal hook restart the relay so a
+   renewed cert gets picked up. **Leave both unset to stage and test as-is
+   first** — the relay then falls back to plain `ws://` on the same public
+   port (logs a warning saying so) so the public-port plumbing (firewall
+   rule, DNS, the bridge actually dialing in) can be proven out before a
+   certificate is in place. Flip TLS on by setting the two variables and
+   restarting the relay, no code or bridge-firmware change needed —
+   just a new `uplink` scheme below. Not yet tried against a real
+   certificate or a real VPS.
+4. Point the Bridge at it from the console's **Bridge** tab, **VPS relay**
+   card (Bridge 1.1.0): address, token, and a "verify certificate" box
+   (leave checked once TLS is on; uncheck only for a bench test against a
+   self-signed cert). No restart needed. Or, with no network to the
+   console yet, on the bridge's USB serial (relay stopped):
+   `uplink ws://<vps address>:<port>/ws/hive <token>` to test as-is, or
+   `uplink wss://<vps address>:<port>/ws/hive <token>` once TLS is on.
+   `uplink off` clears it (both ways reach the same setting).
 
 ### When things fail
 
@@ -449,3 +469,22 @@ The console's first tab, **Game**, is built for an iPhone in one hand (it opens 
 Tap a tile or problem for the detail sheet (signal, battery, temperature, uptime and reset reason, press / duplicate / lost counts, send retries, hellos lost) and **Blink its number**. **Keep screen on** holds the phone awake (Safari 16.4+); **Copy report** puts a text summary on the clipboard to paste into a message.
 
 Thresholds (top of `gameDiag` in `tools/buzzair_console.html`): battery below 3.7 V is red, below 3.85 V amber; signal at the Hive below -85 dBm red, below -78 amber; a reboot in the last 5 minutes is amber; die temperature 95 °C amber, 105 °C red (an S3 reads 70-95 °C on USB power); any dropped send or lost press since boot is amber. The Hive-side checks are: no status for 12 s (red), more than 5 short USB lines or any rx / hello / UART drops (amber), LED strip silent for 6 s (amber).
+
+## VPS relay card in the console (Bridge 1.1.0, Dec 14)
+
+The **Bridge** tab has a **VPS relay** card, next to Updates and Firmware:
+address, token, and a "verify certificate" box, with **Save** and **Turn
+off**. It's a web form in front of the same setting as `uplink <url>
+[token] [noverify]` typed on serial (above) — either one changes the
+same stored value, and neither needs a restart.
+
+- Shows whether the uplink is set, connected or not, and the running
+  counts (`sent` / `received` / `dropped` / `connects`) from
+  `uplink_report()`.
+- The token is never sent back to the page once saved (same rule as the
+  console password), so re-enter it any time you change the address.
+- Refused with a 409 while a round is open, like Wi-Fi setup and the Hive
+  link switch — the button greys out on the page instead of letting a tap
+  end in a "waiting" message.
+- `/uplink` (POST, JSON `{"url":..., "token":..., "verify":bool}`) is the
+  endpoint behind it; `handle_uplink` in `src/hive_bridge/console.cpp`.

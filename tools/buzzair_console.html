@@ -277,6 +277,17 @@ h1{font-size:21px}
 <div class="row"><button class="btn pri" id="b-fw-go" disabled>Install</button></div>
 <p class="cmd" id="b-fw-msg"></p>
 </div></div>
+<div class="grid-cards"><div class="card">
+<p class="over">VPS relay</p>
+<p class="big" id="b-relay-status">&ndash;</p>
+<p class="cmd" id="b-relay-info"></p>
+<div class="field"><label for="b-relay-url">Address (ws://host:port/ws/hive, or wss://…)</label><input type="text" id="b-relay-url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ws://your-vps:3003/ws/hive"></div>
+<div class="field"><label for="b-relay-token">Token</label><input type="password" id="b-relay-token" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+<label class="check"><input type="checkbox" id="b-relay-verify" checked> Verify the certificate (uncheck only for a bench test with a self-signed one)</label>
+<p class="cmd">The token is never sent back to this page once saved, so re-enter it here any time you change the address. The Bridge only dials out — nothing needs to be reachable from outside but the relay itself.</p>
+<div class="row"><button class="btn pri" id="b-relay-save">Save</button><button class="btn" id="b-relay-off">Turn off</button></div>
+<p class="cmd" id="b-relay-msg"></p>
+</div></div>
 </section>
 
 <!-- SETUP -->
@@ -673,7 +684,59 @@ function drawBridge() {
 <div class="row"><button class="btn pri" onclick="identifyBridge()">Identify Bridge</button><button class="btn pri" onclick="identifyHive()" ${S.conn ? "" : "disabled"}>Identify Hive</button></div></div>`;
   drawFirmware(b);
   drawUpdates();
+  drawRelay(b);
   $("b-cards").innerHTML = ident + wifi + link + (bridgeMsg ? `<div class="card info"><p class="cmd">${esc(bridgeMsg)}</p></div>` : "");
+}
+
+// VPS relay (the Hive Bridge judge's link to the game server). Kept out of
+// b-cards, like Updates and Firmware above: a redraw while someone is
+// mid-type must not clobber what they typed, so the address field is only
+// written when it isn't focused, and the token is never prefilled -- the
+// Bridge never reports it back (uplink_report, console.cpp: "Never the
+// token").
+let relayBusy = false, relayMsg = "";
+function drawRelay(b) {
+  const u = b.uplink || {};
+  const urlInp = $("b-relay-url");
+  if (document.activeElement !== urlInp) urlInp.value = u.url || "";
+  $("b-relay-verify").checked = u.verify !== false;
+  const status = $("b-relay-status");
+  status.textContent = !u.url ? "Not set" : u.up ? "Connected" : "Not connected";
+  status.style.color = !u.url ? "#9a9a9a" : u.up ? "#4cff91" : "#ff7a7a";
+  $("b-relay-info").textContent = u.url
+    ? `${u.sent || 0} sent · ${u.received || 0} received · ${u.dropped || 0} dropped · ${u.connects || 0} connect${u.connects === 1 ? "" : "s"}`
+    : "";
+  const hold = b.round_open ? "A round is open: wait until it ends." : "";
+  $("b-relay-save").disabled = relayBusy || !!hold;
+  $("b-relay-off").disabled = relayBusy || !!hold || !u.url;
+  $("b-relay-off").textContent = armed === "relayoff" ? "Tap again to turn off" : "Turn off";
+  $("b-relay-msg").textContent = hold || relayMsg;
+}
+async function saveRelay() {
+  if (relayBusy) return;
+  const url = $("b-relay-url").value.trim();
+  if (!url) { relayMsg = "Enter the relay address first."; return drawRelay(S.bridgeInfo || {}); }
+  const token = $("b-relay-token").value, verify = $("b-relay-verify").checked;
+  relayBusy = true; relayMsg = "Saving…"; drawRelay(S.bridgeInfo || {});
+  try {
+    const r = await fetch("/uplink", {method: "POST", body: JSON.stringify({url, token, verify})});
+    relayMsg = r.ok ? "Saved. Connecting…" : "Not saved: " + await r.text();
+  } catch (e) {
+    relayMsg = "Not saved: " + e.message;
+  }
+  relayBusy = false; drawRelay(S.bridgeInfo || {});
+}
+async function turnOffRelay() {
+  if (relayBusy || !arm("relayoff")) return;
+  relayBusy = true; relayMsg = "Turning off…"; drawRelay(S.bridgeInfo || {});
+  try {
+    const r = await fetch("/uplink", {method: "POST", body: JSON.stringify({url: "off"})});
+    relayMsg = r.ok ? "Turned off." : "Not changed: " + await r.text();
+    if (r.ok) $("b-relay-token").value = "";
+  } catch (e) {
+    relayMsg = "Not changed: " + e.message;
+  }
+  relayBusy = false; drawRelay(S.bridgeInfo || {});
 }
 
 // The Bridge's own firmware, uploaded from this page (fw 0.10.0+).
@@ -1349,6 +1412,8 @@ document.addEventListener("click", () => {
 
 $("b-fw-file").onchange = () => { fwMsg = ""; render(); };
 $("b-fw-go").onclick = installFirmware;
+$("b-relay-save").onclick = saveRelay;
+$("b-relay-off").onclick = turnOffRelay;
 fetch("/tags").then((r) => r.json()).then((t) => { S.tags = t; render(); }).catch(() => {});
 askBridge();
 // ---- Game: what to look at when a game is about to start or going wrong ----

@@ -10,11 +10,18 @@ Pi's role. Built and bench-tested (firmware 0.7.2): Wi-Fi setup, the
 console, the judge and the link to the server. Design, results and why it
 is a separate board: `docs/hive-bridge.md`. Open:
 
-- Brian runs the relay, and agrees how the bridge reaches the VPS (a
-  public address, or a travel router with Tailscale).
+- **Decided (Dec 14, 2026, Dave):** the bridge reaches the VPS over a
+  single public port on the relay itself — no VPN, no Tailscale Funnel,
+  no travel router, for now. `relay.mjs` now has TLS built in
+  (`HUB_TLS_CERT`/`HUB_TLS_KEY`, toggled by an env var and a restart, no
+  firmware change) so it can be staged and first tested as plain `ws://`
+  on the public port, then switched to `wss://` once a certificate is on
+  the VPS. Still needed: a firewall rule that opens only that one port
+  (3002, the Pi face, and every other service stay bound to localhost), a
+  real certificate, and Brian running the relay.
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
-- Real VPS and certificate, a Wi-Fi drop, a long run.
+- Real VPS, a real certificate on the public port, a Wi-Fi drop, a long run.
 - Over-the-air updates (Dec 12): stage 1, the Bridge updating itself from
   the console, is built (0.10.0) and needs a bench run. Stage 2, the Hive
   through the Bridge over the UART, and stage 3, controllers joining the
