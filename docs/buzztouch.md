@@ -6,7 +6,8 @@
 > mirrored (fixed in 0.1.1: rotation 3). 0.2.0 takes firmware updates
 > from the Hive by radio (needs Hive 1.1.0 and one USB flash of 0.2.0
 > first); not tried on the board yet. 0.2.1 adds the screen and touch
-> setup (turn and mirror each on its own, on the screen or over USB).
+> setup (turn and mirror each on its own, on the screen or over USB);
+> 0.2.2 calibrates the touch from four presses, one per corner.
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
 > link is **ESP-NOW**. Podium mode (a big live view at a real show)
@@ -103,24 +104,32 @@ the screen runs.
 
 Orientation and touch are educated guesses from the ESPHome setup and
 can be changed without reflashing, on the screen or over USB serial
-(kept in NVS). The screen and the touch are set **separately**: turning
-or mirroring the picture doesn't move the touch, so fix the picture
-first, then the touch (0.2.1).
+(kept in NVS). The screen and the touch are set **separately**.
 
-**On the screen:** hold a finger anywhere for 3 s (in the lobby, between
-questions or on the final scores) to open **Screen and touch**. Screen:
-**Turn 180**, **Mirror**. Touch: **Turn 180**, **Mirror** (left-right),
-**Swap** (x and y). Tap the pad: the dot should land under your finger.
-**Defaults** goes back to the built-in settings. Close it with **Done**,
-or by holding 3 s again (which works even when taps land in the wrong
-place).
+**Touch calibration (0.2.2):** hold a finger anywhere for 3 s (in the
+lobby, between questions or on the final scores), or send `touch cal`.
+A target shows in each corner in turn: top left, top right, bottom
+right, bottom left. Press each one. Any press counts, so it works with
+the touch mapped wrong. From the four presses the board works out the
+axis swap, the flips and the scale (`x = kx·raw + bx`, the same for y),
+saves them and opens the check page. Holding 3 s during it cancels and
+keeps the old setting. It fits the touch to the picture as it is, so
+set the picture first.
 
-**Over USB** (the same buttons; each prints the settings after):
+**Setup page** (after a calibration, or `setup`): screen **Turn 180**
+and **Mirror** (either goes straight into the four targets, so the
+touch follows the new picture), **Calibrate touch**, a pad where the
+dot should land under your finger, **Defaults** and **Done** (or hold
+3 s).
+
+**Over USB** (each prints the settings after):
 
 - `orient`: show the screen and touch settings.
-- `screen turn`, `screen mirror`, `touch turn`, `touch mirror`,
-  `touch swap`, `orient defaults`.
-- `setup`: open the setup screen.
+- `touch cal`: the four targets.
+- `screen turn`, `screen mirror`: the picture only; the touch stays.
+- `touch turn`, `touch mirror`, `touch swap`: flip the touch by hand.
+- `orient defaults`: back to the built-in settings.
+- `setup`: open the setup page.
 - `rot N` (0–7): screen rotation. Default 3. (0.1.0 shipped 7, the
   guess from ESPHome's `ILI9488_A` mirror X plus LVGL's 270, and it came
   out mirrored left to right on the board.) If it is upside down, try 1.

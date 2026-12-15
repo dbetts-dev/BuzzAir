@@ -10,10 +10,11 @@
 //   touch turn       turn the touch 180 degrees (kept)
 //   touch mirror     mirror the touch left-right, on/off (kept)
 //   touch swap       swap the touch's x and y, on/off (kept)
+//   touch cal        calibrate the touch: press 4 targets (also: hold 3 s anywhere)
 //   orient defaults  back to the built-in screen and touch settings
 //   rot N            screen rotation 0-7 (kept)
 //   touch S X Y      touch: swap axes, mirror x, mirror y, each 0/1 (kept)
-//   setup            open the setup screen (also: hold 3 s anywhere)
+//   setup            open the setup screen (also: after a calibration)
 //   echo 0|1         copy the radio lines both ways to USB
 //   {...}            any JSON line (236 bytes at most) goes to the Hive
 // The screen and the touch are set separately: changing one doesn't move
@@ -49,7 +50,7 @@ void usb_command(String &line) {
     hive_set_echo(line.substring(5).toInt());
   } else if (line.length()) {
     Serial.println(
-        "commands: orient | screen turn|mirror | touch turn|mirror|swap | orient defaults |"
+        "commands: orient | screen turn|mirror | touch cal | touch turn|mirror|swap | orient defaults |"
         " rot N | touch S X Y | setup | echo 0|1 | {json for the Hive}");
   }
 }
