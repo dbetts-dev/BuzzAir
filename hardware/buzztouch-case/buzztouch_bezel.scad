@@ -1,4 +1,4 @@
-// BuzzTouch case: front bezel (v1)
+// BuzzTouch case: front bezel (v2)
 // DFRobot DFR0669 3.5" 480x320 touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo.
 // This file is the FRONT BEZEL only. The back shell (board + battery) comes next.
 //
@@ -21,11 +21,11 @@ hole_dy    = 50.0;
 hole_d     = 2.0;
 aa_l       = 73.44;      // [DATASHEET] active area 73.44 x 48.96
 aa_w       = 48.96;
-aa_off_x   = 0.0;        // [MEASURE] active-area centre minus PCB centre (+ = toward right edge)
+aa_off_x   = 2.2;        // [PHOTO] picture sits toward the pin-header end (LCD's own FPC border is on the other end)
 aa_off_y   = 0.0;        // [MEASURE]
-glass_l    = 85.0;       // [MEASURE] top glass outline
-glass_w    = 55.5;       // [MEASURE]
-glass_off_x = 0.0;       // [MEASURE] glass centre minus PCB centre
+glass_l    = 86.0;       // [PHOTO] top glass outline, ~4.5 mm PCB strip left at each end
+glass_w    = 56.0;       // [PHOTO] glass looks flush with / a hair past the PCB long edges
+glass_off_x = -0.3;      // [PHOTO] glass centre minus PCB centre
 stack_t    = 4.6;        // [MEASURE] PCB front surface to top of touch glass
 
 // ---------- bezel ----------
@@ -33,18 +33,24 @@ fit        = 0.35;       // clearance around the PCB/glass, per side
 wall       = 2.4;        // side wall
 face_t     = 1.8;        // front face thickness in front of the glass
 corner_r   = 5.0;        // outer corner radius
-window_m   = 0.6;        // window margin past the active area, per side
+window_m   = 1.0;        // window margin past the active area, per side
 chamfer    = 1.5;        // front chamfer on the window (opens the viewing angle)
 skirt      = 5.0;        // wall depth behind the PCB back (back shell slides in here)
 lip_d      = 4.0;        // depth of the lap joint for the back shell
 lip_t      = 1.2;        // wall thinned to this at the lap joint
-post_d     = 4.4;        // screw posts that clamp the PCB
+post_d     = 4.0;        // screw posts that clamp the PCB
 pilot_d    = 1.7;        // M2 self-tapping pilot
-clip_w     = 8.0;        // snap windows for the back shell clips
+clip_w     = 8.0;        // ribbon relief: bottom wall (-Y) thinned behind the PCB where the display FPC folds back
+        translate([fpc_x - fpc_w/2, -in_w/2 - fpc_relief, pcb_z])
+            cube([fpc_w, fpc_relief + 1, depth - pcb_z + 1]);
+        // snap windows for the back shell clips
 clip_h     = 1.6;
+fpc_w      = 16.0;       // relief in the bottom wall for the display ribbon (exits the bottom long edge)
+fpc_x      = 1.5;        // [PHOTO] ribbon centre vs PCB centre
+fpc_relief = 1.0;        // extra room past the PCB edge for the ribbon fold
 
 in_l = pcb_l + 2*fit;
-in_w = pcb_w + 2*fit;
+in_w = max(pcb_w, glass_w) + 2*fit;
 out_l = in_l + 2*wall;
 out_w = in_w + 2*wall;
 pcb_z = face_t + stack_t;            // front surface of the PCB
@@ -84,10 +90,17 @@ module bezel() {
                 window();
             }
             // posts from the face back to the PCB front surface
-            holes_xy() translate([0, 0, face_t - 0.01]) cylinder(d = post_d, h = stack_t + 0.01);
+            // trimmed flat where they would touch the glass ends
+            difference() {
+                holes_xy() translate([0, 0, face_t - 0.01]) cylinder(d = post_d, h = stack_t + 0.01);
+                translate([glass_off_x - glass_l/2 - 0.4, -50, 0]) cube([glass_l + 0.8, 100, 50]);
+            }
         }
         // pilot holes for M2 x 6 self-tappers driven from the back through the PCB
         holes_xy() translate([0, 0, face_t + 0.6]) cylinder(d = pilot_d, h = stack_t + 1);
+        // ribbon relief: bottom wall (-Y) thinned behind the PCB where the display FPC folds back
+        translate([fpc_x - fpc_w/2, -in_w/2 - fpc_relief, pcb_z])
+            cube([fpc_w, fpc_relief + 1, depth - pcb_z + 1]);
         // snap windows on the long walls, inside the lap joint
         for (sx = [-1, 1], sy = [-1, 1])
             translate([sx*out_l/4 - clip_w/2, sy > 0 ? out_w/2 - lip_t - 0.01 : -out_w/2 - 0.01,

@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont
 src=open(sys.argv[1]).read()
 P={}
 for m in re.finditer(r'^(\w+)\s*=\s*([-\d.]+);',src,re.M): P[m[1]]=float(m[2])
-for k,e in [('in_l','pcb_l+2*fit'),('in_w','pcb_w+2*fit')]: P[k]=eval(e,{},P)
+for k,e in [('in_l','pcb_l+2*fit'),('in_w','max(pcb_w,glass_w)+2*fit')]: P[k]=eval(e,{'max':max},P)
 P['out_l']=P['in_l']+2*P['wall']; P['out_w']=P['in_w']+2*P['wall']
 P['pcb_z']=P['face_t']+P['stack_t']; P['depth']=P['pcb_z']+P['pcb_t']+P['skirt']
 g=lambda k:P[k]
@@ -12,7 +12,7 @@ W,H=2400,1500
 im=Image.new('RGB',(W,H),'#f6f4ee'); d=ImageDraw.Draw(im)
 F=lambda s:ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',s)
 FB=lambda s:ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',s)
-d.text((60,30),"BuzzTouch case — front bezel v1",font=FB(46),fill='#222')
+d.text((60,30),"BuzzTouch case — front bezel v2",font=FB(46),fill='#222')
 d.text((60,90),"DFR0669 3.5\" touch (95 × 55.5) · FireBeetle 2 C5 + 2000 mAh go in the back shell (next)",font=F(28),fill='#555')
 # front view
 cx,cy=60+g('out_l')*S/2, 180+g('out_w')*S/2+20
