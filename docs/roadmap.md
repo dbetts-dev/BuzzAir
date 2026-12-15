@@ -12,16 +12,24 @@ is a separate board: `docs/hive-bridge.md`. Open:
 
 - **Decided (Dec 14, 2026, Dave):** the bridge reaches the VPS over a
   single public port on the relay itself — no VPN, no Tailscale Funnel,
-  no travel router, for now. `relay.mjs` now has TLS built in
+  no travel router, for now. `relay.mjs` has TLS built in
   (`HUB_TLS_CERT`/`HUB_TLS_KEY`, toggled by an env var and a restart, no
-  firmware change) so it can be staged and first tested as plain `ws://`
-  on the public port, then switched to `wss://` once a certificate is on
-  the VPS. Still needed: a firewall rule that opens only that one port
-  (3002, the Pi face, and every other service stay bound to localhost), a
-  real certificate, and Brian running the relay.
+  firmware change).
+- ~~Brian runs the relay~~ **Done Dec 14:** the relay is in
+  `brianncunningham/game-show` (`buzzair/relay`), and real presses reached
+  his game on the VPS over a public port with plain `ws://`
+  (`test-reports/2026-12-14-vps-relay.md`). Left to do:
+  - Move to `wss://` with a certbot certificate, copy the TLS relay into
+    game-show, and replace the token used tonight.
+  - Run the relay as a service, and `pm2 save` the new `JUDGE_URL`. Both
+    are temporary now, so a reboot reverts to the Pi.
+  - Phase 1 (log the wired Pico and Pi system as a baseline with
+    `tools/pi/pi_monitor.mjs`) was skipped. Run it at Brian's if a
+    comparison with the Pico is still wanted.
 - Host the Hive over USB on real hardware (written, never run), and power
   it (the Feather cannot from its battery).
-- Real VPS, a real certificate on the public port, a Wi-Fi drop, a long run.
+- A real certificate on the public port, a Wi-Fi drop, a long run. (The
+  real VPS itself works: Dec 14.)
 - Over-the-air updates (Dec 12): stage 1, the Bridge updating itself from
   the console, is built (0.10.0) and needs a bench run. Stage 2, the Hive
   through the Bridge over the UART, and stage 3, controllers joining the
