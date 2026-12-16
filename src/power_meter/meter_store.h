@@ -4,7 +4,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define METER_FW "3.0.0"
+#define METER_FW "3.0.1"
 
 struct MeterRec {
   float t, ma, peak, mn, v, mah, mwh;
