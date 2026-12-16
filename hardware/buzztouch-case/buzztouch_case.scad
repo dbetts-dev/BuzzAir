@@ -17,7 +17,7 @@ part = "assembly";   // bezel | tray | assembly | exploded | mock
 pcb_l = 95.0;  pcb_w = 55.5;           // [DATASHEET]
 pcb_t = 1.6;                           // [GUESS]
 hole_dx = 90.0;                        // [MEASURED] centre to centre on #21 (Dec 16)
-hole_dy = 50.0;                        // [DATASHEET] measure too
+hole_dy = 50.0;                        // [MEASURED] centre to centre on #21 (Dec 16)
 aa_l = 73.44; aa_w = 48.96;            // [DATASHEET] active area
 aa_off_x = 2.2;  aa_off_y = 0;         // [PHOTO] picture sits toward the pin-header end; v2 window fit well
 glass_l = 86.0; glass_w = 56.0;        // [PHOTO]

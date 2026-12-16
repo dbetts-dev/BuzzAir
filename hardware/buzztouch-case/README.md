@@ -36,7 +36,6 @@ below it.
 
 | Parameter | Now | Why |
 | --- | --- | --- |
-| `hole_dy` | 50 | short-way hole spacing (long way measured 90) |
 | `usb_off` | 0 | USB-C centre vs the FireBeetle's centre line |
 | `fb_parts` | 6.0 | tallest part on the FireBeetle (battery plug) |
 | `back_parts` | 2.0 | tallest part on the display's back |
