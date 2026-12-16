@@ -1,4 +1,4 @@
-// BuzzTouch case v3: front bezel + back tray
+// BuzzTouch case v4: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -40,8 +40,10 @@ fit = 0.35;  wall = 2.4;  face_t = 1.8;  corner_r = 5.0;
 window_m = 1.0;  chamfer = 1.5;
 lip_t = 1.2;  lip_d = 3.0;  tongue_gap = 0.15;
 floor_t = 1.6;
-post_d = 4.0;  pilot_d = 1.7;          // display screws: M2 x 6 self-tapping
-boss_d = 4.6;  boss_x = [-40, -16];    // tray screws: M2 x 16 self-tapping, from the back
+post_d = 4.0;  pilot_d = 1.7;          // bezel posts take the 4 case screws
+col_d = 4.4;                           // tray columns on the display holes
+// 4 x M2 x 14 self-tapping from the back: through the tray columns and the display's own
+// holes into the bezel posts, so the same 4 screws hold the display and close the case.
 rib_t = 1.2;
 
 disp_l = pcb_l + 2*fit;
@@ -61,7 +63,6 @@ module rrect(l, w, h, r) { translate([-l/2, -w/2, 0]) linear_extrude(h) offset(r
 module out() mirror([1, 0, 0]) children();
 
 module disp_holes() for (sx = [-1, 1], sy = [-1, 1]) translate([sx*hole_dx/2, disp_cy + sy*hole_dy/2, 0]) children();
-module boss_xy() for (x = boss_x) translate([x, chin_cy, 0]) children();
 
 // ---------------- bezel ----------------
 module window() {
@@ -89,26 +90,20 @@ module bezel_raw() {
                 disp_holes() translate([0, 0, face_t - 0.01]) cylinder(d = post_d, h = stack_t + 0.01);
                 translate([glass_off_x - glass_l/2 - 0.4, -50, 0]) cube([glass_l + 0.8, 100, 50]);
             }
-            // tray screw bosses in the chin
-            boss_xy() translate([0, 0, face_t - 0.01]) cylinder(d = boss_d, h = bez_d - face_t + 0.01);
-            // ledge under the display's bottom edge, open for the ribbon and around the bosses
+            // ledge under the display's bottom edge, open for the ribbon
             difference() {
                 translate([-in_l/2, disp_cy - disp_w/2 - rib_t, face_t - 0.01]) cube([in_l, rib_t, pcb_back - face_t]);
                 translate([fpc_x - fpc_w/2, -50, 0]) cube([fpc_w, 100, 50]);
-                boss_xy() translate([0, 0, -1]) cylinder(d = boss_d + 1, h = 50);
             }
         }
         disp_holes() translate([0, 0, face_t + 0.6]) cylinder(d = pilot_d, h = stack_t + 1);
-        boss_xy() translate([0, 0, face_t + 0.8]) cylinder(d = pilot_d, h = bez_d);
-        // two snap windows in the top wall for the tray's hooks
-        for (x = [-25, 25]) translate([x - 4, out_w/2 - lip_t - 0.01, bez_d - lip_d + 0.6]) cube([8, lip_t + 0.02, 1.6]);
     }
 }
 
 // ---------------- tray ----------------
-bat_x0 = -in_l/2 + 0.4;                // battery: top-left seen from the front
-bat_y1 = in_w/2 - 0.4;
-fb_x1 = in_l/2 - 0.4;                  // FireBeetle: right end, USB-C down
+bat_x0 = -in_l/2 + 0.4;                // battery: left, between the screw columns
+bat_y1 = disp_cy + (bat_w + 0.6)/2;
+fb_x1 = hole_dx/2 - col_d/2 - 0.6;     // FireBeetle: right, inside the screw columns, USB-C down
 fb_x0 = fb_x1 - fb_w - 0.6;
 fb_y0 = -in_w/2 + 0.4;
 
@@ -126,21 +121,20 @@ module tray_raw() {
                 translate([0, 0, bez_d - lip_d + 0.3]) rrect(tw, ww, lip_d - 0.3 + 0.01, corner_r - lip_t);
                 translate([0, 0, bez_d - lip_d]) rrect(in_l, in_w, lip_d + 1, 1.0);
             }
-            // hooks on the tongue (top wall) that click into the bezel's windows
-            for (x = [-25, 25]) translate([x - 3.5, ww/2 - 0.01, bez_d - lip_d + 0.8]) cube([7, 0.6, 1.2]);
-            // screw columns from the floor up to the bezel bosses
-            boss_xy() translate([0, 0, bez_d + 0.2]) cylinder(d = boss_d + 0.6, h = inner_back - bez_d);
+            // screw columns from the floor up to the display PCB's back (they clamp it)
+            disp_holes() translate([0, 0, pcb_back + 0.1]) cylinder(d = col_d, h = inner_back - pcb_back);
             // battery corner ribs (bottom edge and right end of the cell)
             translate([bat_x0, bat_y1 - bat_w - 0.6 - rib_t, inner_back - 3]) cube([20, rib_t, 3.01]);
             translate([bat_x0 + bat_l + 0.6, bat_y1 - 20, inner_back - 3]) cube([rib_t, 20, 3.01]);
             translate([bat_x0 + bat_l + 0.6, bat_y1 - bat_w - 0.6 - rib_t, inner_back - 3]) cube([rib_t, 8, 3.01]);
-            // FireBeetle guide rail along its left edge, and a stop at its top (antenna) end
+            // FireBeetle guide rails along both long edges, and a stop at its top (antenna) end
             translate([fb_x0 - rib_t, fb_y0 + 8, inner_back - 3]) cube([rib_t, fb_l - 16, 3.01]);
+            translate([fb_x1, fb_y0 + 8, inner_back - 3]) cube([rib_t, fb_l - 16, 3.01]);
             translate([fb_x0 + 4, fb_y0 + fb_l + 0.6, inner_back - 3]) cube([fb_w - 8, rib_t, 3.01]);
         }
         // screw clearance + counterbore from the back
-        boss_xy() {
-            translate([0, 0, bez_d - 1]) cylinder(d = 2.4, h = total_d);
+        disp_holes() {
+            translate([0, 0, pcb_back]) cylinder(d = 2.4, h = total_d);
             translate([0, 0, total_d - 1.8]) cylinder(d = 4.2, h = 2);
         }
         // USB-C opening in the bottom wall, centred on the board's plug
