@@ -1,4 +1,4 @@
-// BuzzTouch case v4: front bezel + back tray
+// BuzzTouch case v5: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -16,7 +16,7 @@ part = "assembly";   // bezel | tray | assembly | exploded | mock
 // ---------- display module ----------
 pcb_l = 95.0;  pcb_w = 55.5;           // [DATASHEET]
 pcb_t = 1.6;                           // [GUESS]
-hole_dx = 91.0;                        // [GUESS] datasheet says 90 but the printed v2 was short; measure
+hole_dx = 90.0;                        // [MEASURED] centre to centre on #21 (Dec 16)
 hole_dy = 50.0;                        // [DATASHEET] measure too
 aa_l = 73.44; aa_w = 48.96;            // [DATASHEET] active area
 aa_off_x = 2.2;  aa_off_y = 0;         // [PHOTO] picture sits toward the pin-header end; v2 window fit well

@@ -6,9 +6,9 @@ PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
 screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
 exported from it. 3D viewer: `viewer/index.html`.
 
-## v4 (current, not yet printed)
+## v5 (current, not yet printed)
 
-![exploded](BuzzTouch_v4_render_exploded.png)
+![exploded](BuzzTouch_v5_render_exploded.png)
 
 **100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
 pin-header end (antenna at the top corner, USB-C out of the bottom edge),
@@ -17,8 +17,8 @@ below it.
 
 | Part | Print | Hardware |
 | --- | --- | --- |
-| `BuzzTouch_Bezel_v4.stl` (10.5 mm deep) | face down, no supports | |
-| `BuzzTouch_Tray_v4.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
+| `BuzzTouch_Bezel_v5.stl` (10.5 mm deep) | face down, no supports | |
+| `BuzzTouch_Tray_v5.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
 
 - Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
   pin-header end (v2's window fitted well on #21). Posts on the display's
@@ -26,7 +26,7 @@ below it.
 - Tray: tongue nests inside the bezel's thinned rim. Four columns sit on the
   display's holes; 4 screws from the back go through the columns and the
   display into the bezel posts, so one set of screws clamps the display and
-  closes the case (symmetric 91 x 50 pattern on the back). The battery lies
+  closes the case (symmetric 90 x 50 pattern on the back). The battery lies
   between the columns on the left, the FireBeetle between rails on the
   right (captive between floor and display). USB-C opening in the bottom wall.
   "BuzzTouch" engraved on the back.
@@ -36,7 +36,7 @@ below it.
 
 | Parameter | Now | Why |
 | --- | --- | --- |
-| `hole_dx`, `hole_dy` | 91 x 50 | v2's long-way screw spacing (DFRobot's 90) printed short |
+| `hole_dy` | 50 | short-way hole spacing (long way measured 90) |
 | `usb_off` | 0 | USB-C centre vs the FireBeetle's centre line |
 | `fb_parts` | 6.0 | tallest part on the FireBeetle (battery plug) |
 | `back_parts` | 2.0 | tallest part on the display's back |
@@ -51,6 +51,7 @@ below it.
   (2 hooks + 2 screws in the strip below the screen), hole spacing 91.
 - v4: replaced hooks and the 2 bunched screws with 4 screws through the
   display's own holes (Dave found the 2 screws odd).
+- v5: long-way hole spacing back to 90, measured centre to centre on #21.
 
-Commands: `openscad -o BuzzTouch_Bezel_v4.stl -D 'part="bezel"' buzztouch_case.scad`
+Commands: `openscad -o BuzzTouch_Bezel_v5.stl -D 'part="bezel"' buzztouch_case.scad`
 (`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).
