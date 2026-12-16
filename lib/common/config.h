@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.4.2";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.4.3";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -53,6 +53,8 @@ inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
 // for this long, an S3 controller deep-sleeps until a button press.
 inline constexpr uint32_t CONTROLLER_CPU_MHZ = 80;
 inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
+// The Hive-lost LED turns to a red warning blink this long before sleep.
+inline constexpr uint32_t SLEEP_WARN_MS = 60UL * 1000UL;
 inline constexpr uint32_t STALE_AFTER_MS = 12000;
 inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 

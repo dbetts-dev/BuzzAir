@@ -88,6 +88,8 @@ static volatile uint32_t last_beacon_ms = 0;
 // Last beacon actually heard (last_beacon_ms is also moved on by each
 // re-scan): drives the no-Hive sleep below.
 static volatile uint32_t last_hive_heard_ms = 0;
+// ms until the no-Hive sleep, or -1 when it won't happen (USB, C3/C5).
+static int32_t ms_to_sleep = -1;
 // Set from the Hive beacon (BEACON_FLAG_FORWARD_ALL): send every press
 // in any state — the Hive is a Buzz Pico replacement and the Pi's
 // judge decides. The game state then only drives the LED.
@@ -993,6 +995,50 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
 // then the rest. If none is heard, stay on the last channel; loop()
 // scans again while beacons are missing. Peers use channel 0 (= the
 // radio's current channel), so nothing needs re-adding after a move.
+// Hive lost (fw 1.4.2; Dave: "the blank then flashing blue says
+// nothing"). Overrides the game LED while no beacon is heard, and keeps
+// running during the blocking channel scan:
+//   searching: amber double blink every 2 s;
+//   last minute before the no-Hive sleep: red blink every second;
+//   going to sleep: three quick red flashes, then dark.
+// C3/C5 (one LED): the same rhythms, brightness only.
+static bool hive_lost_drawn = false;
+
+static bool hive_lost() {
+  return millis() - last_hive_heard_ms > BEACON_LOST_MS;
+}
+
+static void hive_lost_led_write(bool on, bool red) {
+#ifdef BUZZAIR_S3
+  if (!on) led_write_rgb(0, 0, 0);
+  else if (red) led_write_rgb(255, 0, 0);
+  else led_write_rgb(255, 90, 0);  // amber
+#else
+  (void)red;
+  led_level(on ? 255 : 0);
+#endif
+}
+
+static void draw_hive_lost_led() {
+  static uint8_t last = 0xFF;
+  if (!hive_lost_drawn) last = 0xFF;  // coming from the game LED
+  hive_lost_drawn = true;
+  led_drawn = NO_PATTERN;  // the game LED redraws when the Hive is back
+  const uint32_t t = millis();
+  const bool warn = ms_to_sleep >= 0 && ms_to_sleep < (int32_t)SLEEP_WARN_MS;
+  bool on;
+  if (warn) {
+    on = (t % 1000) < 150;
+  } else {
+    const uint32_t ph = t % 2000;
+    on = ph < 120 || (ph >= 300 && ph < 420);
+  }
+  const uint8_t key = (uint8_t)((warn ? 2 : 0) | (on ? 1 : 0));
+  if (key == last) return;
+  last = key;
+  hive_lost_led_write(on, warn);
+}
+
 static void scan_for_host() {
   static const uint8_t scan_channels[] = {1, 6, 11, 2, 3, 4,
                                           5, 7, 8, 9, 10, 12, 13};
@@ -1001,6 +1047,7 @@ static void scan_for_host() {
     esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
     uint32_t scan_start = millis();
     while (millis() - scan_start < BEACON_INTERVAL_MS + 100 && !beacon_seen) {
+      draw_hive_lost_led();  // keep the "searching" blink going
       delay(10);
     }
     if (beacon_seen) break;
@@ -1027,12 +1074,15 @@ static void no_hive_sleep_check(int16_t battery_mv) {
   static uint32_t on_usb_ms = 0;
   if (battery_mv == BATTERY_MV_NOT_PRESENT) {  // USB: never sleep
     on_usb_ms = millis();
+    ms_to_sleep = -1;
     return;
   }
   const uint32_t now = millis();
   // Count from whichever came last: the last beacon, or leaving USB.
   const uint32_t since = (int32_t)(last_hive_heard_ms - on_usb_ms) > 0
                              ? last_hive_heard_ms : on_usb_ms;
+  ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)(now - since);
+  if (ms_to_sleep < 0) ms_to_sleep = 0;
   if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
   if (button_down()) return;  // a held button would wake it at once
 
@@ -1040,6 +1090,12 @@ static void no_hive_sleep_check(int16_t battery_mv) {
                 "press the button to wake\n",
                 (unsigned)(NO_HIVE_SLEEP_MS / 60000));
   Serial.flush();
+  for (int i = 0; i < 3; i++) {  // "going to sleep"
+    led_write_rgb(255, 0, 0);
+    delay(120);
+    led_write_rgb(0, 0, 0);
+    delay(120);
+  }
   rgb_led.clear();
   rgb_led.show();
   // The board's red LED hangs on the WS2812 data line (GPIO48). Left
@@ -1169,9 +1225,13 @@ void loop() {
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
     show_end("Hive silent");
   }
-  if (show_on && game_state == GameState::IDLE) {
+  if (hive_lost() && !soak_active) {
+    draw_hive_lost_led();
+  } else if (show_on && game_state == GameState::IDLE) {
+    hive_lost_drawn = false;
     show_draw();
   } else if (!soak_active) {
+    hive_lost_drawn = false;
     led_update();
   }
 
