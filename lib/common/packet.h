@@ -324,8 +324,9 @@ inline bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
 // Both ways: HostLine, unicast (the radio acknowledges and retries).
 // Hive -> host: its USB lines that fit (presses, CLOCK_EXPIRED, ...;
 // never the big status line), plus {"w":[[id,delta_us],...]} after each
-// fairness window, a compact copy of the window diagnostic. Host ->
-// Hive: any line the Pi could send. The host sends each line twice,
+// fairness window, a compact copy of the window diagnostic; to a podium
+// also the Pi's judge lines, shortened. Host -> Hive: any line the Pi
+// could send (game lines only from a host in party mode). The host sends each line twice,
 // HOST_REPEAT_MS apart; the receiver applies a (boot, seq) once.
 // Hive -> host: HostRoster every HOST_ROSTER_MS: numbered controllers
 // and their health, in place of the status line.
@@ -334,10 +335,20 @@ inline constexpr uint32_t HOST_HELLO_MS = 1000;
 inline constexpr uint32_t HOST_SEEN_MS = 5000;
 inline constexpr uint32_t HOST_ROSTER_MS = 2000;
 inline constexpr uint32_t HOST_REPEAT_MS = 25;
+// What the host is doing (HostHello.mode, Hive fw 1.3.0). A Hive takes
+// game lines (anything but {"buzzair":...}) only from a host in party
+// mode, and sends a podium the judge lines it gets from the Pi or Bridge.
+// A 1.2.0 host's hello has no mode byte: it counts as party.
+inline constexpr uint8_t HOST_MODE_PARTY = 0;   // the host is the judge
+inline constexpr uint8_t HOST_MODE_PODIUM = 1;  // live view of someone else's game
+inline constexpr uint8_t HOST_MODE_REMOTE = 2;  // shows, identify, status
+inline constexpr uint8_t HOST_MODE_IDLE = 3;    // home or setup screen
 struct HostHelloPacket {
   uint8_t type;  // PKT_HOST_HELLO
   char fw[12];
+  uint8_t mode;  // HOST_MODE_*; absent before 1.3.0
 } __attribute__((packed));
+inline constexpr int HOST_HELLO_V1_LEN = (int)offsetof(HostHelloPacket, mode);
 struct HostLinePacket {
   uint8_t type;   // PKT_HOST_LINE
   uint16_t boot;  // random per boot of the sender
