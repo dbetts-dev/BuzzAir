@@ -33,6 +33,7 @@
 #include <esp_wifi.h>
 #include <esp_sleep.h>
 #include <driver/rtc_io.h>
+#include <driver/gpio.h>
 
 #ifdef BUZZAIR_S3
 #include <Adafruit_NeoPixel.h>
@@ -1041,6 +1042,13 @@ static void no_hive_sleep_check(int16_t battery_mv) {
   Serial.flush();
   rgb_led.clear();
   rgb_led.show();
+  // The board's red LED hangs on the WS2812 data line (GPIO48). Left
+  // alone in deep sleep the pin floats and the red LED glows the whole
+  // time (seen on #31, fw 1.4.0). Drive it low and hold it there.
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+  gpio_hold_en((gpio_num_t)LED_PIN);
+  gpio_deep_sleep_hold_en();
   esp_now_deinit();
   esp_wifi_stop();
   const uint64_t mask = (1ULL << BUTTON_PIN) | (1ULL << CUSTOMER_BUTTON_PIN);
@@ -1098,6 +1106,7 @@ void setup() {
                                          : "other");
 
 #ifdef BUZZAIR_S3
+  gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
   rgb_led.begin();
   rgb_led.setBrightness(LED_GAME_BRIGHTNESS);
   rgb_led.show();
