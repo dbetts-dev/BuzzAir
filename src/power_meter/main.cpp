@@ -6,24 +6,46 @@
 // (15 mOhm shunt, I2C 0x40) placed in series with a controller's
 // battery, and prints CSV over USB. Wiring and use: docs/power-meter.md.
 //
-// Output, one line every 100 ms:
-//   t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh
-//     mA        average current over the last 100 ms
-//     peak_mA   highest single reading in the last 100 ms
+// Output, one line every 100 ms (or 10 ms in fast mode):
+//   t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh
+//     mA        average current over the last line period
+//     peak_mA   highest single reading in that period
 //     V         cell voltage (VBUS; needs the VBUS jumper closed)
 //     avg10_mA  average over the last full 10 s window
 //     peak10_mA highest reading in that window
 //     mAh       charge used since start / reset, from the INA228's own
 //               accumulator (it integrates every conversion, so short
 //               radio bursts between our reads are still counted)
-// Lines starting with '#' are comments (start banner, 10 s summaries).
+//     min_mA    lowest single reading in the line period (fw 2.0+)
+//     mW        mA x V for the line period
+//     mWh       energy used since start / reset (INA228 accumulator)
+// The first seven columns are unchanged from fw 1.x, so old readers
+// keep working; tools/power_console.py reads columns by header name.
+// Lines starting with '#' are comments (start banner, 10 s summaries,
+// "# info,key=value,..." status lines).
 //
-// Serial commands: 'r' resets the time and mAh, 'q' stops / 'g'
-// resumes the 100 ms lines (10 s summaries keep coming).
+// Serial commands: 'r' resets the time, mAh and mWh; 'q' stops / 'g'
+// resumes the lines (10 s summaries keep coming); 'f' fast lines
+// (10 ms), 's' standard lines (100 ms); 'i' prints an info line.
+//
+// Timing (fw 2.0): a high-priority FreeRTOS task does nothing but take
+// readings. It polls the INA228's conversion-ready flag and reads each
+// new conversion exactly once, so every reading stands for the same
+// ~1.7 ms of hardware time and the averages stay true even when the
+// USB printing is slow. The 10 s summary reports conversions per second
+// (about 580 expected); a lower number means readings were missed. The
+// mAh and mWh columns come from the chip's own accumulators, so they
+// are exact whatever the read timing.
+//
+// Wi-Fi stays off unless OTA updates are turned on ('O', remembered;
+// 'o' turns it off). The C5 then uses 5 GHz only, so it can't crowd the
+// Hive's 2.4 GHz ESP-NOW channel. See meter_ota.cpp.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_INA228.h>
+
+#include "meter_ota.h"
 
 #ifndef METER_SDA
 #define METER_SDA 8
@@ -38,7 +60,10 @@ static constexpr float SHUNT_OHMS = 0.015f;
 // one controller (TX bursts are a few hundred mA) and 4x the
 // resolution of the default +/-163.84 mV range.
 static constexpr float MAX_AMPS = 2.7f;
-static constexpr uint32_t LINE_MS = 100;
+#define METER_FW "2.1.1"
+static constexpr uint32_t LINE_MS_STD = 100;
+static constexpr uint32_t LINE_MS_FAST = 10;
+static uint32_t line_period_ms = LINE_MS_STD;
 static constexpr uint32_t WINDOW_MS = 10000;
 
 static Adafruit_INA228 ina;
@@ -49,21 +74,39 @@ struct Stats {
   double sum = 0;
   uint32_t n = 0;
   float peak = -1e9f;
+  float low = 1e9f;
   void add(float v) {
     sum += v;
     n++;
     if (v > peak) peak = v;
+    if (v < low) low = v;
   }
   float avg() const { return n ? (float)(sum / n) : 0.0f; }
   void clear() { *this = Stats(); }
 };
 
-static Stats line_stats, window_stats;
+static Stats line_stats, window_stats;  // filled by the sampler task
+static portMUX_TYPE stats_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t conv_count = 0;   // conversions read
+static volatile uint32_t late_count = 0;   // read without the ready flag
+volatile bool sampler_run = false;  // also paused by OTA
 static float last_avg10 = NAN, last_peak10 = NAN;
 static uint32_t t0_ms = 0, line_ms = 0, window_ms = 0;
-static float charge0_c = 0;  // accumulator value at the last reset
+static float charge0_c = 0;  // accumulator values at the last reset
+static float energy0_j = 0;
+
+// Every INA228 access holds this lock. A register read is two I2C
+// transactions (set the pointer, then read), so without it the sampler
+// task could cut in between and the loop would read the wrong register
+// (fw 2.0.0 printed V=52428.8 and wild mAh/mWh about 1 line in 5).
+static SemaphoreHandle_t ina_lock;
+struct InaLock {
+  InaLock() { xSemaphoreTake(ina_lock, portMAX_DELAY); }
+  ~InaLock() { xSemaphoreGive(ina_lock); }
+};
 
 static bool ina_begin() {
+  InaLock hold;
   if (!ina.begin(INA_ADDR, &Wire)) return false;
   ina.setShunt(SHUNT_OHMS, MAX_AMPS);
   ina.setADCRange(1);  // also rescales the shunt calibration
@@ -73,45 +116,131 @@ static bool ina_begin() {
   ina.setVoltageConversionTime(INA228_TIME_150_us);
   ina.setAveragingCount(INA228_COUNT_4);
   ina.setMode(INA228_MODE_CONT_BUS_SHUNT);
+  // Latch the flags so reading DIAG_ALRT clears conversion-ready: each
+  // conversion then shows up exactly once.
+  ina.setAlertLatch(INA2XX_ALERT_LATCH_ENABLED);
   ina.resetAccumulators();
   return true;
 }
 
+// Sampler task: wait for each conversion, read it, add it to the stats.
+static void sampler_task(void *) {
+  uint32_t last_us = micros();
+  for (;;) {
+    if (!sampler_run) {
+      vTaskDelay(pdMS_TO_TICKS(50));
+      last_us = micros();
+      continue;
+    }
+    // A conversion takes ~1.7 ms: sleep one tick, then poll the flag.
+    vTaskDelay(1);
+    bool ready = false;
+    for (;;) {
+      {
+        InaLock hold;
+        ready = ina.conversionReady();
+      }
+      if (ready || micros() - last_us > 6000) break;  // no flag: read anyway
+    }
+    float ma;
+    {
+      InaLock hold;
+      ma = ina.readCurrent();
+    }
+    last_us = micros();
+    portENTER_CRITICAL(&stats_mux);
+    line_stats.add(ma);
+    window_stats.add(ma);
+    portEXIT_CRITICAL(&stats_mux);
+    conv_count = conv_count + 1;
+    if (!ready) late_count = late_count + 1;
+  }
+}
+
 static void reset_counters() {
   t0_ms = line_ms = window_ms = millis();
+  portENTER_CRITICAL(&stats_mux);
   line_stats.clear();
   window_stats.clear();
+  portEXIT_CRITICAL(&stats_mux);
+  conv_count = 0;
+  late_count = 0;
   last_avg10 = last_peak10 = NAN;
-  charge0_c = ina_ok ? ina.readCharge() : 0;
-  Serial.println("# reset: time and mAh back to 0");
+  if (ina_ok) {
+    InaLock hold;
+    charge0_c = ina.readCharge();
+    energy0_j = ina.readEnergy();
+  } else {
+    charge0_c = energy0_j = 0;
+  }
+  Serial.println("# reset: time, mAh and mWh back to 0");
 }
 
 static void print_header() {
-  Serial.println("t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh");
+  Serial.println("t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh");
+}
+
+static void print_info() {
+  float temp = NAN;
+  if (ina_ok) {
+    InaLock hold;
+    temp = ina.readDieTemp();
+  }
+  Serial.printf("# info,fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,"
+                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f,%s\n",
+                METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
+                SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
+                lines_on ? 1 : 0, temp,
+                meter_ota_info().c_str());
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1500);  // let the USB serial port appear
+  ina_lock = xSemaphoreCreateMutex();
   Wire.begin(METER_SDA, METER_SCL, 400000);
-  Serial.printf("# BuzzAir power meter, INA228 at 0x%02X, SDA=%d SCL=%d\n",
-                INA_ADDR, METER_SDA, METER_SCL);
+  Serial.printf("# BuzzAir power meter %s, INA228 at 0x%02X, SDA=%d SCL=%d\n",
+                METER_FW, INA_ADDR, METER_SDA, METER_SCL);
   ina_ok = ina_begin();
   if (!ina_ok) {
     Serial.println("# ERROR: no INA228 found. Check the STEMMA QT cable, "
                    "SDA/SCL pins and address.");
   }
   reset_counters();
+  // Priority above loop() (1), so printing never delays a reading.
+  xTaskCreate(sampler_task, "ina_sampler", 4096, nullptr, 5, nullptr);
+  sampler_run = ina_ok;
+  meter_ota_setup();  // Wi-Fi stays off unless OTA was turned on
+  print_info();
   print_header();
 }
 
 void loop() {
   while (Serial.available()) {
-    switch (Serial.read()) {
+    int c = Serial.read();
+    switch (c) {
       case 'r': reset_counters(); print_header(); break;
       case 'q': lines_on = false; Serial.println("# lines paused"); break;
       case 'g': lines_on = true; print_header(); break;
+      case 'f':
+      case 's':
+        line_period_ms = (c == 'f') ? LINE_MS_FAST : LINE_MS_STD;
+        line_ms = millis();
+        portENTER_CRITICAL(&stats_mux);
+        line_stats.clear();
+        portEXIT_CRITICAL(&stats_mux);
+        print_info();
+        break;
+      case 'i': print_info(); break;
+      default:
+        if (meter_ota_command(c)) print_info();
+        break;
     }
+  }
+  meter_ota_loop();
+  if (meter_ota_busy()) {
+    vTaskDelay(1);
+    return;
   }
 
   if (!ina_ok) {
@@ -122,44 +251,67 @@ void loop() {
       if (ina_ok) {
         Serial.println("# INA228 found");
         reset_counters();
+        sampler_run = true;
         print_header();
       }
     }
     return;
   }
 
-  // Read about every millisecond (each read is ~0.1 ms of I2C). The
-  // INA228 has a new value every ~1.7 ms; repeats only weight the
-  // average evenly in time, which is what we want.
-  float ma = ina.readCurrent();
-  line_stats.add(ma);
-  window_stats.add(ma);
-
   uint32_t now = millis();
   if (now - window_ms >= WINDOW_MS) {
     window_ms += WINDOW_MS;
-    last_avg10 = window_stats.avg();
-    last_peak10 = window_stats.peak;
+    portENTER_CRITICAL(&stats_mux);
+    Stats w = window_stats;
     window_stats.clear();
-    float mah = (ina.readCharge() - charge0_c) / 3.6f;
-    Serial.printf("# 10s: avg %.2f mA, peak %.1f mA, %.3f mAh, %.3f V\n",
-                  last_avg10, last_peak10, mah, ina.readBusVoltage());
+    uint32_t conv = conv_count, late = late_count;
+    conv_count = 0;
+    late_count = 0;
+    portEXIT_CRITICAL(&stats_mux);
+    last_avg10 = w.avg();
+    last_peak10 = w.peak;
+    float charge, bus_v, die;
+    {
+      InaLock hold;
+      charge = ina.readCharge();
+      bus_v = ina.readBusVoltage();
+      die = ina.readDieTemp();
+    }
+    float mah = (charge - charge0_c) / 3.6f;
+    Serial.printf("# 10s: avg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, "
+                  "%.3f V, die %.1f C, %lu conv/s, %lu late\n",
+                  last_avg10, last_peak10, w.low, mah, bus_v, die, (unsigned long)(conv / 10),
+                  (unsigned long)late);
   }
-  if (now - line_ms >= LINE_MS) {
-    line_ms += LINE_MS;
-    if (lines_on) {
-      float v = ina.readBusVoltage();
-      float mah = (ina.readCharge() - charge0_c) / 3.6f;  // C -> mAh
-      Serial.printf("%.1f,%.2f,%.1f,%.3f,", (now - t0_ms) / 1000.0f,
-                    line_stats.avg(), line_stats.peak, v);
+  if (now - line_ms >= line_period_ms) {
+    line_ms += line_period_ms;
+    if (now - line_ms > 1000) line_ms = now;  // don't burst-catch-up
+    portENTER_CRITICAL(&stats_mux);
+    Stats ls = line_stats;
+    line_stats.clear();
+    portEXIT_CRITICAL(&stats_mux);
+    if (lines_on && ls.n) {
+      float v, charge, energy;
+      {
+        InaLock hold;
+        v = ina.readBusVoltage();
+        charge = ina.readCharge();
+        energy = ina.readEnergy();
+      }
+      float mah = (charge - charge0_c) / 3.6f;   // C -> mAh
+      // The INA228 energy register is unsigned: while the cell charges
+      // (negative mA) mWh still counts up.
+      float mwh = (energy - energy0_j) / 3.6f;  // J -> mWh
+      float line_ma = ls.avg();
+      Serial.printf("%.2f,%.2f,%.1f,%.3f,", (now - t0_ms) / 1000.0, line_ma,
+                    ls.peak, v);
       if (isnan(last_avg10)) {
         Serial.print(",,");
       } else {
         Serial.printf("%.2f,%.1f,", last_avg10, last_peak10);
       }
-      Serial.printf("%.4f\n", mah);
+      Serial.printf("%.4f,%.1f,%.1f,%.4f\n", mah, ls.low, line_ma * v, mwh);
     }
-    line_stats.clear();
   }
-  delayMicroseconds(800);
+  vTaskDelay(1);
 }

@@ -51,6 +51,42 @@ pio run -e power_meter_c5 -t upload --upload-port COMxx
 py tools\power_log.py COMxx --label baseline --minutes 30
 ```
 
+Or, for the live graph:
+
+```
+py tools\power_console.py COMxx
+```
+
+## Power Console (live graphs)
+
+`tools/power_console.py` opens a page at http://127.0.0.1:8770/ on the
+PC the meter is plugged into (pyserial only, no other installs). The
+meter stays on USB, so its radio stays off and can't crowd the Hive.
+
+- **Graphs:** current (line = average, band = lowest to highest
+  reading in each step) and cell voltage, on a shared time axis.
+  Window 10 s to 1 h or the whole run; scale to the peaks, to the
+  average line, or from 0. Hover for values; scroll to zoom; Space
+  pauses; the arrow keys move back and forth while paused.
+- **Key numbers:** now, average, peak (and when), floor, cell voltage,
+  power, mAh and mWh used, elapsed, and a runtime estimate for the cell
+  size typed in (700 mAh by default; remembered).
+- **Measure a stretch:** drag across a graph for its length, average,
+  peak, floor, charge, power, cell range and runtime.
+- **Marks and segments:** press a chip (idle, armed, no hive, LED show,
+  sleep) or type a label and Enter (M jumps there) when the controller
+  changes state. The Segments table gives each state's numbers from
+  its mark to the next; "copy table" copies it as Markdown, and a
+  row click selects that stretch.
+- **Rate:** 100 ms lines, or 10 ms to see radio bursts in detail.
+- **Record** saves everything (with marks) to
+  `docs/test-reports/power-<name>-<time>.csv`. **Reset** clears the
+  page and restarts the meter's clock, mAh and mWh.
+- `--replay FILE.csv` opens a saved recording (or a `power_log.py`
+  file) for review; `--demo` runs a simulated meter to try the page.
+- The header shows the meter firmware, the INA228's die temperature
+  and conversions per second; a banner warns if readings are missed.
+
 `power_log.py` restarts the meter's clock and mAh, saves
 `docs/test-reports/power-<label>-<time>.csv`, prints a summary every
 10 s and, at the end, the average, peak, mAh and what that average means
@@ -58,7 +94,7 @@ for a 700 mAh cell. `pio device monitor` works too.
 
 ## Output
 
-One CSV line every 100 ms:
+One CSV line every 100 ms (10 ms after `f`):
 
 | Column | Meaning |
 | --- | --- |
@@ -69,10 +105,59 @@ One CSV line every 100 ms:
 | `avg10_mA` | average over the last full 10 s |
 | `peak10_mA` | highest reading in that 10 s |
 | `mAh` | charge used since start, from the INA228's own accumulator |
+| `min_mA` | lowest reading in the line's period (fw 2.0) |
+| `mW` | mA × V for the line (fw 2.0) |
+| `mWh` | energy used since start, from the INA228's energy accumulator (fw 2.0) |
 
-Lines starting with `#` are comments (start banner, 10 s summaries).
-Typed commands: `r` resets time and mAh, `q` pauses the 100 ms lines,
-`g` resumes them.
+Lines starting with `#` are comments (start banner, 10 s summaries,
+`# info,...` status). Typed commands: `r` resets time, mAh and mWh;
+`q` pauses the lines, `g` resumes them; `f` fast (10 ms) lines, `s`
+standard (100 ms); `i` prints the info line.
+
+## Updates over Wi-Fi (fw 2.1)
+
+Wi-Fi is **off** unless OTA is turned on, so by default the meter has
+no radio at all. To update #17 without its USB cable:
+
+1. In the Power Console, card **Updates over Wi-Fi**: type the network
+   and password, **save**, then **OTA on**. (Over a plain serial
+   terminal: `W<ssid><TAB><password>` then Enter, then `O`.) The setting
+   is remembered across restarts; **OTA off** (`o`) turns the radio off
+   again. `O` does nothing until a network is saved.
+2. The meter joins as `buzzair-meter` and prints its IP (or a "can't
+   join ... retrying" line every 30 s). On #17 (C5) it is held to
+   **5 GHz**, so it stays off the Hive's 2.4 GHz ESP-NOW channel and
+   readings continue while it is on. Starting Wi-Fi costs about 6% of
+   readings for the 10 s it takes (the 10 s summary shows ~546 instead
+   of 581 conv/s); after that it is back to 581. The S3/C3 meters only
+   have 2.4 GHz: turn OTA off on those while measuring.
+3. Upload (the OTA password is the Wi-Fi password):
+
+   ```
+   set PLATFORMIO_UPLOAD_FLAGS=--auth=<wifi password>
+   pio run -e power_meter_c5_ota -t upload
+   ```
+
+   Add `--upload-port <ip>` if `buzzair-meter.local` doesn't resolve.
+   Readings pause during the upload and the board restarts on the new
+   firmware. A failed upload keeps the old firmware.
+
+The first flash with fw 2.1 must be over USB.
+
+## Timing (fw 2.0)
+
+Readings are taken by their own high-priority task, not the main loop.
+Every INA228 access holds one lock (fw 2.1.1), so the task can't cut
+into the loop's voltage and mAh reads.
+It polls the INA228's conversion-ready flag and reads each conversion
+exactly once, so every reading stands for the same ~1.7 ms of chip
+time and printing to USB can't skew the averages. The 10 s summary
+says how many conversions per second were read (about 580 means none
+missed) and how many were read without the flag ("late"). The `mAh`
+and `mWh` columns come from the chip's own accumulators, which add
+up every conversion in hardware, so they stay exact whatever the
+board is doing. (One quirk: the chip's energy register is unsigned,
+so while the cell charges mAh counts down but mWh still counts up.)
 
 The INA228 converts about every 1.7 ms (shunt 280 µs, bus 150 µs,
 4-sample average), so `peak_mA` catches most radio bursts but not a
