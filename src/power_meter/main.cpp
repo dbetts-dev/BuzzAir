@@ -1,6 +1,7 @@
 // BuzzAir power meter — bench tool, not part of the game.
 //
-// A spare S3 SuperMini (env power_meter_s3sm) or XIAO C3
+// Board #17, a XIAO ESP32-C5 (env power_meter_c5), a spare S3 SuperMini
+// (env power_meter_s3sm) or a XIAO C3
 // (env power_meter_c3) reads an Adafruit 5832 INA228 breakout
 // (15 mOhm shunt, I2C 0x40) placed in series with a controller's
 // battery, and prints CSV over USB. Wiring and use: docs/power-meter.md.

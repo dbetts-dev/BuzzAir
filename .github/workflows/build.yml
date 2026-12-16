@@ -25,6 +25,7 @@ jobs:
           - buzzlight
           - power_meter_s3sm
           - power_meter_c3
+          - power_meter_c5
           - buzztouch_c5
           - controller_c5
     steps:

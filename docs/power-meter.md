@@ -13,23 +13,26 @@ firmware change, same cell, same distance from the Hive.
 - Adafruit 5832 INA228 breakout. **Close the VBUS jumper** on its back
   (or wire VBUS to VIN+): without it the voltage column reads 0. The
   current and mAh work either way.
-- A spare S3 SuperMini (env `power_meter_s3sm`) or XIAO ESP32-C3 (env
-  `power_meter_c3`) as the meter, on USB to the PC.
+- The meter board, on USB to the PC: **board #17, a Seeed XIAO
+  ESP32-C5** (env `power_meter_c5`, Dave's pick, Dec 16). A spare S3
+  SuperMini (`power_meter_s3sm`) or XIAO ESP32-C3 (`power_meter_c3`)
+  works too.
 - The controller under test with its cell and power switch.
 
 ## Wiring
 
 | From | To |
 | --- | --- |
-| Meter 3V3 | INA228 VIN |
+| Meter 3V3 (not 5V: the INA228 pulls SDA/SCL up to its VIN) | INA228 VIN |
 | Meter GND | INA228 GND |
-| Meter GPIO9 (XIAO: D5 / GPIO7) | INA228 SCL |
-| Meter GPIO8 (XIAO: D4 / GPIO6) | INA228 SDA |
+| Meter SCL: #17 XIAO C5 **D5** (GPIO24); S3 SuperMini GPIO9; XIAO C3 D5 (GPIO7) | INA228 SCL |
+| Meter SDA: #17 XIAO C5 **D4** (GPIO23); S3 SuperMini GPIO8; XIAO C3 D4 (GPIO6) | INA228 SDA |
 | Cell + (through the power switch) | INA228 **VIN+** |
 | INA228 **VIN−** | Controller **B+** |
 | Cell − | Controller **B−**, and also the meter's GND |
 
-The STEMMA QT cable carries 3V3, GND, SCL and SDA in one plug if the
+The picture shows an S3 SuperMini as the meter; on #17 the same four
+wires go to the XIAO's 3V3, GND, D4 and D5 pins. The STEMMA QT cable carries 3V3, GND, SCL and SDA in one plug if the
 meter board has the matching socket; otherwise four jumper wires. Only
 the red lead goes through the INA228. The grounds must be tied, or the
 reading floats.
@@ -44,7 +47,7 @@ The SDA/SCL pins are set in `platformio.ini` (`METER_SDA`,
 ## Flash and run
 
 ```
-pio run -e power_meter_s3sm -t upload --upload-port COMxx
+pio run -e power_meter_c5 -t upload --upload-port COMxx
 py tools\power_log.py COMxx --label baseline --minutes 30
 ```
 
