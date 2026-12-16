@@ -60,8 +60,10 @@ py tools\power_console.py COMxx
 ## Power Console (live graphs)
 
 `tools/power_console.py` opens a page at http://127.0.0.1:8770/ on the
-PC the meter is plugged into (pyserial only, no other installs). The
-meter stays on USB, so its radio stays off and can't crowd the Hive.
+PC the meter is plugged into (pyserial only, no other installs). Since
+fw 3.0 the meter also serves this page itself over Wi-Fi (see below).
+Open the page as a file, or add `?sim`, to try it with a simulated
+controller (nine scenarios, from idle to a low-battery brownout).
 
 - **Graphs:** current (line = average, band = lowest to highest
   reading in each step) and cell voltage, on a shared time axis.
@@ -114,35 +116,50 @@ Lines starting with `#` are comments (start banner, 10 s summaries,
 `q` pauses the lines, `g` resumes them; `f` fast (10 ms) lines, `s`
 standard (100 ms); `i` prints the info line.
 
-## Updates over Wi-Fi (fw 2.1)
+## On its own: Wi-Fi, setup page and console on the meter (fw 3.0)
 
-Wi-Fi is **off** unless OTA is turned on, so by default the meter has
-no radio at all. To update #17 without its USB cable:
+Since fw 3.0 the meter works like the Hive Bridge: it needs no laptop.
+The same Power Console page is built into the firmware.
 
-1. In the Power Console, card **Updates over Wi-Fi**: type the network
-   and password, **save**, then **OTA on**. (Over a plain serial
-   terminal: `W<ssid><TAB><password>` then Enter, then `O`.) The setting
-   is remembered across restarts; **OTA off** (`o`) turns the radio off
-   again. `O` does nothing until a network is saved.
-2. The meter joins as `buzzair-meter` and prints its IP (or a "can't
-   join ... retrying" line every 30 s). On #17 (C5) it is held to
-   **5 GHz**, so it stays off the Hive's 2.4 GHz ESP-NOW channel and
-   readings continue while it is on. Starting Wi-Fi costs about 6% of
-   readings for the 10 s it takes (the 10 s summary shows ~546 instead
-   of 581 conv/s); after that it is back to 581. The S3/C3 meters only
-   have 2.4 GHz: turn OTA off on those while measuring.
-3. Upload (the OTA password is the Wi-Fi password):
+- **First start, or no network saved:** the meter makes its own open
+  network **BuzzAir-Meter-xxxxxx** (5 GHz channel 36 on the C5, channel
+  1 on the S3/C3, never the Hive's channel 11). Join it from a phone
+  and the welcome page pops up; the console is at http://192.168.4.1.
+- **Wi-Fi settings** (welcome page, or `/wifi`): pick your network and
+  type its password there. It is kept only in the meter's flash and is
+  never shown again. Optional: a band choice (C5: 5 GHz only, the
+  default, or any band) and a **console password**. The meter restarts
+  and joins; the console is then at http://buzzair-meter.local (or the
+  IP it prints on USB).
+- **Can't join** (25 s): it opens its own network again and, while
+  nobody is on it, tries your network every 3 minutes.
+- **Console password:** every page then asks for it (user `buzzair`).
+  It is also the OTA password; without one, OTA uses the Wi-Fi
+  password.
+- **On the meter's console:** everything from the laptop version
+  except Record; instead, **CSV** downloads the meter's history (about
+  100 minutes at 100 ms on the C5's PSRAM, 5 minutes on boards
+  without it). Marks, Reset, rate and the meter log all work from a
+  phone.
+- **Firmware updates:** `/update` takes a `.bin` from the browser
+  (`.pio/build/power_meter_c5/firmware.bin`), or over the network:
 
-   ```
-   set PLATFORMIO_UPLOAD_FLAGS=--auth=<wifi password>
-   pio run -e power_meter_c5_ota -t upload
-   ```
+  ```
+  set PLATFORMIO_UPLOAD_FLAGS=--auth=<console or wifi password>
+  pio run -e power_meter_c5_ota -t upload
+  ```
 
-   Add `--upload-port <ip>` if `buzzair-meter.local` doesn't resolve.
-   Readings pause during the upload and the board restarts on the new
-   firmware. A failed upload keeps the old firmware.
+  Readings pause during the upload and the board restarts on the new
+  firmware. A failed upload keeps the old firmware.
+- **USB commands:** `W<ssid><TAB><password>` Enter saves a network,
+  `O` Wi-Fi on, `o` Wi-Fi off (USB only, no radio; remembered), `X`
+  forgets the network and console password.
 
-The first flash with fw 2.1 must be over USB.
+On #17 (C5) Wi-Fi stays on 5 GHz, clear of the Hive's 2.4 GHz ESP-NOW,
+and readings continue at full rate (starting Wi-Fi costs about 6% of
+readings for the 10 s it takes). The S3/C3 meters only have 2.4 GHz:
+turn Wi-Fi off (`o`) on those while measuring radio behaviour.
+The first flash with fw 3.0 must be over USB.
 
 ## Timing (fw 2.0)
 
