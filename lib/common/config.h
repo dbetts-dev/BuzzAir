@@ -118,8 +118,19 @@ inline constexpr int BATTERY_DIODE_DROP_MV = 250;
 // divider or nothing sensible to report.
 inline constexpr int RAIL_USB_MIN_MV = 4500;
 inline constexpr int BATTERY_MIN_MV = 2800;
+#elif defined(BUZZAIR_C5)
+// Seeed XIAO ESP32-C5 (test board, Dec 15, 2026; env controller_c5).
+// BOOT button = GPIO28, active-low, a strapping pin like the C3's GPIO9:
+// press AFTER boot only. User LED = GPIO27, taken as active-low like the
+// C3's (to confirm on the board). No battery sense: reports not present.
+inline constexpr uint8_t BUTTON_PIN = 28;
+inline constexpr uint8_t LED_PIN = 27;
+inline constexpr bool LED_IS_WS2812 = false;
+inline constexpr bool LED_ACTIVE_LOW = true;
 #else
 // ESP32-C3 SuperMini HW-466AB.
+// (The Seeed XIAO ESP32-C3 runs this build too: BOOT is GPIO9; it has
+// no user LED, so GPIO8 lights nothing.)
 // BOOT button = GPIO9, active-low. Press AFTER boot only —
 // GPIO9 is a boot strapping pin; holding it at power-on enters
 // download mode. Timestamp the press in the ISR (see controller).
