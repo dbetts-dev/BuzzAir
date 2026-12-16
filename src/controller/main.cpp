@@ -31,6 +31,8 @@
 #include <esp_now.h>
 #include <esp_mac.h>
 #include <esp_wifi.h>
+#include <esp_sleep.h>
+#include <driver/rtc_io.h>
 
 #ifdef BUZZAIR_S3
 #include <Adafruit_NeoPixel.h>
@@ -82,6 +84,9 @@ static uint8_t espnow_channel = ESPNOW_CHANNEL;
 static volatile uint8_t beacon_channel_seen = 0;
 static volatile bool beacon_seen = false;
 static volatile uint32_t last_beacon_ms = 0;
+// Last beacon actually heard (last_beacon_ms is also moved on by each
+// re-scan): drives the no-Hive sleep below.
+static volatile uint32_t last_hive_heard_ms = 0;
 // Set from the Hive beacon (BEACON_FLAG_FORWARD_ALL): send every press
 // in any state — the Hive is a Buzz Pico replacement and the Pi's
 // judge decides. The game state then only drives the LED.
@@ -181,7 +186,9 @@ static uint32_t sync_last_flash = 0xFFFFFFFF;
 // blinding anyone or wasting battery.
 static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 
-static constexpr uint8_t LED_GAME_BRIGHTNESS = 80;
+// 40/255 (was 80 before fw 1.3.0): armed is solid white, all three
+// colors lit, so this halves the LED's share of the draw.
+static constexpr uint8_t LED_GAME_BRIGHTNESS = 40;
 
 static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b) {
   rgb_led.setBrightness(LED_GAME_BRIGHTNESS);  // a show may have changed it
@@ -917,6 +924,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       beacon_channel_seen = b->channel;
       beacon_seen = true;
       last_beacon_ms = millis();
+      last_hive_heard_ms = last_beacon_ms;
     }
     // Hive MAC for unicast presses.
     bool same = true;
@@ -1007,6 +1015,44 @@ static void scan_for_host() {
   }
 }
 
+// No Hive for NO_HIVE_SLEEP_MS, on battery: the radio would otherwise
+// re-scan at full power until the cell is flat (a controller left
+// switched on drains overnight). Deep sleep; either game button (BOOT
+// GPIO0 or GPIO4, both RTC pins on the S3) wakes it, and it boots as
+// from power-on. S3 only: the C3/C5 test boards have no battery sense,
+// so they can't tell battery from USB and never sleep.
+#ifdef BUZZAIR_S3
+static void no_hive_sleep_check(int16_t battery_mv) {
+  static uint32_t on_usb_ms = 0;
+  if (battery_mv == BATTERY_MV_NOT_PRESENT) {  // USB: never sleep
+    on_usb_ms = millis();
+    return;
+  }
+  const uint32_t now = millis();
+  // Count from whichever came last: the last beacon, or leaving USB.
+  const uint32_t since = (int32_t)(last_hive_heard_ms - on_usb_ms) > 0
+                             ? last_hive_heard_ms : on_usb_ms;
+  if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
+  if (button_down()) return;  // a held button would wake it at once
+
+  Serial.printf("[power] no Hive for %u min on battery: deep sleep, "
+                "press the button to wake\n",
+                (unsigned)(NO_HIVE_SLEEP_MS / 60000));
+  Serial.flush();
+  rgb_led.clear();
+  rgb_led.show();
+  esp_now_deinit();
+  esp_wifi_stop();
+  const uint64_t mask = (1ULL << BUTTON_PIN) | (1ULL << CUSTOMER_BUTTON_PIN);
+  for (uint8_t pin : {BUTTON_PIN, CUSTOMER_BUTTON_PIN}) {
+    rtc_gpio_pullup_en((gpio_num_t)pin);
+    rtc_gpio_pulldown_dis((gpio_num_t)pin);
+  }
+  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+  esp_deep_sleep_start();
+}
+#endif
+
 void setup() {
   ota_boot_check();
 #ifdef BUZZAIR_TEST_CRASH
@@ -1016,6 +1062,11 @@ void setup() {
   abort();
 #endif
   Serial.begin(115200);
+  // 80 MHz, not the default 240: the loop does little, and the CPU is
+  // the second-biggest draw after the radio (fw 1.3.0). 80 is the
+  // lowest speed Wi-Fi/ESP-NOW runs at. Press timestamps use micros(),
+  // which does not depend on the CPU clock.
+  setCpuFrequencyMhz(CONTROLLER_CPU_MHZ);
   delay(500);
   Serial.println("\n[buzzair] controller starting"
 #ifdef BUZZAIR_S3
@@ -1147,6 +1198,9 @@ void loop() {
     if (millis() - batt_ms > 2000) {  // the ADC read is not for every pass
       batt_ms = millis();
       batt = read_battery_mv();
+#ifdef BUZZAIR_S3
+      no_hive_sleep_check(batt);
+#endif
     }
     ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
   }

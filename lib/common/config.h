@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.2.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.3.0";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -47,6 +47,12 @@ inline constexpr uint32_t HIVE_UART_BAUD = 921600;
 // packet arrived within STALE_AFTER_MS (two missed HELLOs + margin),
 // stale until OFFLINE_AFTER_MS, then offline.
 inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
+
+// Controller power (fw 1.3.0). CPU clock in MHz (80 = lowest that
+// ESP-NOW runs at; Arduino default 240). On battery with no Hive beacon
+// for this long, an S3 controller deep-sleeps until a button press.
+inline constexpr uint32_t CONTROLLER_CPU_MHZ = 80;
+inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
 inline constexpr uint32_t STALE_AFTER_MS = 12000;
 inline constexpr uint32_t OFFLINE_AFTER_MS = 30000;
 

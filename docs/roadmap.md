@@ -130,9 +130,16 @@ Smaller items:
 - **S3s run hot on USB:** the radio never sleeps (`WiFi.setSleep(false)`
   so beacons and presses are never missed), the CPU runs at 240 MHz,
   and the regulator drops 5 V to 3.3 V — about 0.5 W on a tiny board.
-  Cooler on battery (less to drop). To try: 80 MHz CPU (saves an
-  estimated 10–20 mA; rerun the suite), and later sleep between rounds.
-  A board too hot to hold, or hotter than the others, may be faulty.
+  Cooler on battery (less to drop). A board too hot to hold, or hotter
+  than the others, may be faulty.
+  - Dec 16 baseline (fw 1.2.0, #31 on its cell, INA228 meter on #17,
+    see `power-meter.md`): about 107 mA steady, peaks about 125 mA.
+  - fw 1.3.0 (on #31 only so far): 80 MHz CPU, game LED brightness
+    80 → 40, and deep sleep after 10 min on battery with no Hive (a
+    button press wakes it). Measure against the baseline, then rerun
+    the integrity suite before it goes to the fleet.
+  - Still to try: radio power save between rounds (ESP-NOW wake
+    window while idle; the Hive repeats commands), lower TX power.
 - Setup tooling: save and restore the label map from a file, and an
   option to stop BuzzAirHive handing out numbers to new MACs on its
   own.
