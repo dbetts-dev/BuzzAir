@@ -23,6 +23,7 @@ jobs:
           - hive_bridge_s3sm
           - hive_bridge_s3sm_relay
           - buzzlight
+          - buzztouch_c5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

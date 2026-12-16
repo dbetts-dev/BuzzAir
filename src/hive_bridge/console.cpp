@@ -492,9 +492,10 @@ void handle_hota(AsyncWebServerRequest *req) {
       return req->send(400, "text/plain", "begin needs size and sha256");
     line = "{\"buzzair\":\"ota_begin\",\"size\":" + req->getParam("size")->value() +
            ",\"sha256\":\"" + req->getParam("sha256")->value() + "\"" +
-           // An image for the controllers or for BuzzLight, kept by the Hive for its radio carousel.
+           // An image for the controllers, BuzzLight or BuzzTouch, kept by the Hive for its radio carousel.
            (req->hasParam("for") && (req->getParam("for")->value() == "controller" ||
-                                     req->getParam("for")->value() == "buzzlight")
+                                     req->getParam("for")->value() == "buzzlight" ||
+                                     req->getParam("for")->value() == "buzztouch")
                 ? ",\"for\":\"" + req->getParam("for")->value() + "\""
                 : "") +
            "}";
