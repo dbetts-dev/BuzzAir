@@ -37,15 +37,19 @@
 // mAh and mWh columns come from the chip's own accumulators, so they
 // are exact whatever the read timing.
 //
-// Wi-Fi stays off unless OTA updates are turned on ('O', remembered;
-// 'o' turns it off). The C5 then uses 5 GHz only, so it can't crowd the
-// Hive's 2.4 GHz ESP-NOW channel. See meter_ota.cpp.
+// Fw 3.0: the meter also runs on its own, like the Hive Bridge
+// (meter_net.cpp): its own setup network and Wi-Fi setup page, the
+// Power Console served from the board, CSV download and firmware
+// updates over Wi-Fi. The C5 keeps Wi-Fi on 5 GHz by default, away
+// from the Hive's 2.4 GHz ESP-NOW channel. 'o' turns Wi-Fi off (USB
+// only), 'O' back on; both are remembered.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_INA228.h>
 
-#include "meter_ota.h"
+#include "meter_net.h"
+#include "meter_store.h"
 
 #ifndef METER_SDA
 #define METER_SDA 8
@@ -60,7 +64,6 @@ static constexpr float SHUNT_OHMS = 0.015f;
 // one controller (TX bursts are a few hundred mA) and 4x the
 // resolution of the default +/-163.84 mV range.
 static constexpr float MAX_AMPS = 2.7f;
-#define METER_FW "2.1.1"
 static constexpr uint32_t LINE_MS_STD = 100;
 static constexpr uint32_t LINE_MS_FAST = 10;
 static uint32_t line_period_ms = LINE_MS_STD;
@@ -94,6 +97,10 @@ static float last_avg10 = NAN, last_peak10 = NAN;
 static uint32_t t0_ms = 0, line_ms = 0, window_ms = 0;
 static float charge0_c = 0;  // accumulator values at the last reset
 static float energy0_j = 0;
+static float last_die_c = NAN;       // for the info line, from the 10 s read
+static uint32_t last_conv_s = 0, last_late = 0;
+
+float meter_now_s() { return (millis() - t0_ms) / 1000.0f; }
 
 // Every INA228 access holds this lock. A register read is two I2C
 // transactions (set the pointer, then read), so without it the sampler
@@ -173,25 +180,55 @@ static void reset_counters() {
   } else {
     charge0_c = energy0_j = 0;
   }
-  Serial.println("# reset: time, mAh and mWh back to 0");
+  store_clear();
+  meter_note("reset: time, mAh and mWh back to 0");
 }
 
 static void print_header() {
   Serial.println("t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh");
 }
 
+// key=value pairs for the "# info" line and the web page's status.
+String meter_info_kv() {
+  char buf[200];
+  snprintf(buf, sizeof(buf),
+           "fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,full_scale_A=%.2f,"
+           "line_ms=%lu,lines=%d,temp_C=%.1f,conv_s=%lu,late=%lu,history=%lu,",
+           METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
+           SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
+           lines_on ? 1 : 0, last_die_c, (unsigned long)last_conv_s,
+           (unsigned long)last_late, (unsigned long)store_capacity());
+  return String(buf) + net_info();
+}
+
 static void print_info() {
-  float temp = NAN;
   if (ina_ok) {
     InaLock hold;
-    temp = ina.readDieTemp();
+    last_die_c = ina.readDieTemp();
   }
-  Serial.printf("# info,fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,"
-                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f,%s\n",
-                METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
-                SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
-                lines_on ? 1 : 0, temp,
-                meter_ota_info().c_str());
+  Serial.printf("# info,%s\n", meter_info_kv().c_str());
+}
+
+// One command, from USB or from the web page.
+static void handle_cmd(int c) {
+  switch (c) {
+    case 'r': reset_counters(); print_header(); break;
+    case 'q': lines_on = false; meter_note("lines paused"); break;
+    case 'g': lines_on = true; print_header(); break;
+    case 'f':
+    case 's':
+      line_period_ms = (c == 'f') ? LINE_MS_FAST : LINE_MS_STD;
+      line_ms = millis();
+      portENTER_CRITICAL(&stats_mux);
+      line_stats.clear();
+      portEXIT_CRITICAL(&stats_mux);
+      print_info();
+      break;
+    case 'i': print_info(); break;
+    default:
+      if (net_command(c)) print_info();
+      break;
+  }
 }
 
 void setup() {
@@ -206,40 +243,22 @@ void setup() {
     Serial.println("# ERROR: no INA228 found. Check the STEMMA QT cable, "
                    "SDA/SCL pins and address.");
   }
+  store_begin();
   reset_counters();
   // Priority above loop() (1), so printing never delays a reading.
   xTaskCreate(sampler_task, "ina_sampler", 4096, nullptr, 5, nullptr);
   sampler_run = ina_ok;
-  meter_ota_setup();  // Wi-Fi stays off unless OTA was turned on
+  net_begin();  // its own task: Wi-Fi, setup page, web console, OTA
   print_info();
   print_header();
 }
 
 void loop() {
-  while (Serial.available()) {
-    int c = Serial.read();
-    switch (c) {
-      case 'r': reset_counters(); print_header(); break;
-      case 'q': lines_on = false; Serial.println("# lines paused"); break;
-      case 'g': lines_on = true; print_header(); break;
-      case 'f':
-      case 's':
-        line_period_ms = (c == 'f') ? LINE_MS_FAST : LINE_MS_STD;
-        line_ms = millis();
-        portENTER_CRITICAL(&stats_mux);
-        line_stats.clear();
-        portEXIT_CRITICAL(&stats_mux);
-        print_info();
-        break;
-      case 'i': print_info(); break;
-      default:
-        if (meter_ota_command(c)) print_info();
-        break;
-    }
-  }
-  meter_ota_loop();
-  if (meter_ota_busy()) {
-    vTaskDelay(1);
+  while (Serial.available()) handle_cmd(Serial.read());
+  char c;
+  while (store_take_cmd(&c)) handle_cmd(c);
+  if (net_busy()) {  // firmware update coming in: readings paused
+    vTaskDelay(10);
     return;
   }
 
@@ -249,7 +268,7 @@ void loop() {
       retry_ms = millis();
       ina_ok = ina_begin();
       if (ina_ok) {
-        Serial.println("# INA228 found");
+        meter_note("INA228 found");
         reset_counters();
         sampler_run = true;
         print_header();
@@ -278,10 +297,13 @@ void loop() {
       die = ina.readDieTemp();
     }
     float mah = (charge - charge0_c) / 3.6f;
-    Serial.printf("# 10s: avg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, "
-                  "%.3f V, die %.1f C, %lu conv/s, %lu late\n",
-                  last_avg10, last_peak10, w.low, mah, bus_v, die, (unsigned long)(conv / 10),
-                  (unsigned long)late);
+    last_die_c = die;
+    last_conv_s = conv / 10;
+    last_late = late;
+    meter_note("10s: avg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, "
+               "%.3f V, die %.1f C, %lu conv/s, %lu late",
+               last_avg10, last_peak10, w.low, mah, bus_v, die,
+               (unsigned long)(conv / 10), (unsigned long)late);
   }
   if (now - line_ms >= line_period_ms) {
     line_ms += line_period_ms;
@@ -290,7 +312,7 @@ void loop() {
     Stats ls = line_stats;
     line_stats.clear();
     portEXIT_CRITICAL(&stats_mux);
-    if (lines_on && ls.n) {
+    if (ls.n) {
       float v, charge, energy;
       {
         InaLock hold;
@@ -303,6 +325,9 @@ void loop() {
       // (negative mA) mWh still counts up.
       float mwh = (energy - energy0_j) / 3.6f;  // J -> mWh
       float line_ma = ls.avg();
+      float t_s = (now - t0_ms) / 1000.0f;
+      store_add({t_s, line_ma, ls.peak, ls.low, v, mah, mwh});
+      if (lines_on) {
       Serial.printf("%.2f,%.2f,%.1f,%.3f,", (now - t0_ms) / 1000.0, line_ma,
                     ls.peak, v);
       if (isnan(last_avg10)) {
@@ -311,6 +336,7 @@ void loop() {
         Serial.printf("%.2f,%.1f,", last_avg10, last_peak10);
       }
       Serial.printf("%.4f,%.1f,%.1f,%.4f\n", mah, ls.low, line_ma * v, mwh);
+      }
     }
   }
   vTaskDelay(1);
