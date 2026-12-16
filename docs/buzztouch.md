@@ -11,12 +11,12 @@
 > turns the screen by 90 (portrait layouts for every screen) and mirrors
 > it, from the setup page or USB. 0.4.0 opens on a home screen (the
 > BuzzAir bee and name, and the modes). 0.5.0 adds remote mode
-> (0.5.1: no flicker). 0.6.0 adds screen sleep.
+> (0.5.1: no flicker). 0.6.0 adds screen sleep. 0.7.0 adds podium
+> mode (needs Hive fw 1.3.0).
 > Named BuzzTouch by Dave.
 > Dave's rules for it: **no hardware changes** to the board, and every
-> link is **ESP-NOW**. Podium mode (a big live view at a real show)
-> and remote mode (LED shows, identify, tests and status from the
-> screen, over the same radio link) come next.
+> link is **ESP-NOW**. All three modes (party, remote, podium) are
+> built.
 
 BuzzTouch is board #21, repurposed from Dave's Home Assistant fleet: a
 DFRobot FireBeetle 2 ESP32-C5 (DFR1222: 4 MB flash, no PSRAM, LiPo
@@ -29,7 +29,7 @@ its GDI connector. Its pins, orientation and touch calibration come from
 
 BuzzTouch starts on the home screen: the BuzzAir bee (rendered from
 `design/buzzair-mark.svg` at the size it is shown, on a cream card),
-"Buzz*Air*" with *Air* in italic, and the modes: **Party**, **Remote**, **Podium** (marked "soon"), and
+"Buzz*Air*" with *Air* in italic, and the modes: **Party**, **Remote**, **Podium**, and
 **Screen and touch**. The
 bottom line shows the firmware, the Hive's channel (or "Looking for the
 Hive") and the battery. From a party game, tap **< Home** at the left
@@ -80,6 +80,33 @@ The dim step uses PWM on GPIO15 (also the onboard LED). If the
 backlight turns out to be on/off only, the dim step just looks like
 "on" for 15 s. Saving more (radio power save, deep sleep) needs current
 measurements first.
+
+## Podium mode (fw 0.7.0, Hive fw 1.3.0)
+
+A live view of someone else's game, such as Brian's at a real show:
+BuzzTouch listens and never judges. The game server (through the Pi or
+the Bridge) stays the judge; the Hive forwards its judge events to the
+screen in short form.
+
+- **Waiting:** between questions, "Waiting for the game".
+- **Buzzers open:** a thick ring, "BUZZERS OPEN" (or "STEAL!" on a
+  steal), who is locked out this question, and the presses as they come.
+- **First in:** the winner's number big in a hexagon in their team
+  color, the order of the rest with how far behind (ms), and the answer
+  clock as a bar. "TIME!" when the clock runs out.
+
+The top bar shows the question number and **< Home**. Hold 3 s for touch
+calibration, as elsewhere. If the Hive is older than 1.3.0 the screen
+says "Hive update needed".
+
+![Podium screens, landscape and portrait](images/buzztouch/podium-screens.png)
+
+**Host modes:** BuzzTouch's hello now carries its mode: party, podium,
+remote or idle (home, setup, calibration). The Hive takes game lines
+only from a party host, so a podium or remote screen can never drive a
+real game; a podium host also gets the judge's `WINDOW_STATE`,
+`BUZZ_ACCEPTED`, `RESET`, `CLOCK_START` and `CLOCK_STOP` (see
+`buzzair-hive.md`). The mode is sent again at once when it changes.
 
 ## Party mode
 
@@ -246,7 +273,8 @@ The Hive's update cap is 1.25 MB, so BuzzTouch starts the radio with
 ## Code
 
 `src/buzztouch/`: `board.h` (pins, panel, touch), `hive_link` (the
-ESP-NOW link), `game` (the party judge and scores), `ui` (screens and
+ESP-NOW link), `game` (the party judge and scores), `podium` (the live view's
+state), `ui` (screens and
 touch), `logo_png.h` (the home screen's bee), `main.cpp` (USB
 commands). The update receiver is the controllers' (`src/controller/ota.cpp`).
 Image 1.15 MB (0.4.0; the Hive's radio update cap is 1.25 MB), in
@@ -254,9 +282,9 @@ Image 1.15 MB (0.4.0; the Hive's radio update cap is 1.25 MB), in
 
 ## Next
 
-- **Podium mode:** the same screens as a live view at a real show,
-  listening without judging. Over ESP-NOW the Hive would send it the
-  same lines it sends a host, with the host's game lines refused.
+- **Podium mode at a show:** try it against Brian's live game (Bridge
+  uplinked through the relay), and decide whether team names or scores
+  are worth a longer line from the Hive.
 - **Remote mode, more:** tests (soak, tie) and the full Hive status
   need the Hive to send BuzzTouch lines longer than 236 bytes (or a
   short form of them); channel and labels could follow.

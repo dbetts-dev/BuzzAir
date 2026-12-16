@@ -47,7 +47,8 @@ scores, no server or wire; Hive fw 1.2.0 adds the host link), touch
 calibrated from four corner presses, rotate/mirror with portrait
 layouts, a home screen (0.4.0), and updates by radio through the Hive
 (first one passed Dec 15). Remote mode (0.5.0: controllers, LED shows,
-Hive replies) is built; podium mode (live view at a show) is next.
+Hive replies) and podium mode (0.7.0, live view of a real game; needs
+Hive fw 1.3.0 host modes) are built; podium is not yet tried at a show.
 
 ## Next steps, in priority order
 

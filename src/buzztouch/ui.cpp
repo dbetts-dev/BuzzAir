@@ -6,6 +6,7 @@
 #include "game.h"
 #include "hive_link.h"
 #include "logo_png.h"
+#include "podium.h"
 
 namespace {
 Screen tft;
@@ -50,7 +51,7 @@ enum Act : uint8_t {
   // Setup screen: screen and touch orientation, each on its own.
   A_SCR_TURN, A_SCR_MIRROR, A_T_CAL, A_T_PAD, A_SET_RESET, A_SET_DONE, A_SLEEP,
   // Home screen.
-  A_PARTY, A_SETUP, A_SOON,
+  A_PARTY, A_SETUP, A_SOON, A_PODIUM,
   // Remote mode.
   A_REMOTE, A_R_TAB, A_R_BLINK, A_R_BLINK_ALL, A_R_SHOW, A_R_STOP, A_R_STRIP, A_R_SECS,
 };
@@ -89,6 +90,7 @@ Phase shown = Phase::OVER;
 bool first = true;
 bool home = true;     // the home screen (logo and modes) instead of a game
 bool remote = false;  // remote mode: controllers, LED shows, the Hive
+bool on_podium = false;  // podium mode: a live view of the real game
 // Screen sleep after this many idle seconds (0 = never); see sleep_loop().
 constexpr uint16_t SLEEP_OPTS[] = {60, 120, 300, 600, 0};
 uint16_t sleep_secs = 120;
@@ -188,12 +190,12 @@ void home_draw() {
   if (portrait()) {  // Podium and Remote side by side
     int hw = (bw - gap) / 2;
     button(bx, by, hw, hs, "Remote", SKY, A_REMOTE, 0, F_S);
-    button(bx + hw + gap, by, hw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
+    button(bx + hw + gap, by, hw, hs, "Podium", GO, A_PODIUM, 0, F_S);
     by += hs + gap;
   } else {
     button(bx, by, bw, hs, "Remote", SKY, A_REMOTE, 0, F_S);
     by += hs + gap;
-    button(bx, by, bw, hs, "Podium: soon", CARD, A_SOON, 0, F_S);
+    button(bx, by, bw, hs, "Podium", GO, A_PODIUM, 0, F_S);
     by += hs + gap;
   }
   button(bx, by, bw, hs, "Screen and touch", EDGE, A_SETUP, 0, F_S);
@@ -1194,6 +1196,187 @@ void remote_loop(bool force) {
   r_content(false);
 }
 
+
+// --- Podium mode: the real game, live -----------------------------------------
+// What the judge (Brian's server, through the Pi or the Bridge) is doing,
+// big: buzzers open, who is first in and the order behind, the steal,
+// the answer clock. BuzzTouch only shows it; the Hive (1.3.0+) sends it a
+// short copy of the judge's lines and refuses game lines from it.
+uint32_t sig_pod = 0, sig_pod_top = 0;
+int pod_bar_w = -1;
+
+uint32_t pod_color(uint8_t id) {
+  if (podium.winner == id && podium.winner_color) return podium.winner_color;
+  return id >= 1 && id <= MAX_ID ? game.p[id].color : HONEY;
+}
+
+// The Hive's firmware, major*100 + minor (0 = not known yet).
+int hive_ver() {
+  int a = 0, b = 0;
+  return sscanf(game.hive_fw, "%d.%d", &a, &b) == 2 ? a * 100 + b : 0;
+}
+
+void pod_top_bar(bool force) {
+  bool hive = hive_heard();
+  uint32_t s = mix(mix(hive, game.hive_channel), podium.question);
+  if (!force && s == sig_pod_top) return;
+  sig_pod_top = s;
+  tft.fillRect(0, 0, W, TOP, BAR);
+  hexagon(14, 15, 9, GO);
+  tft.setFont(F_S);
+  tft.setTextDatum(middle_left);
+  tft.setTextColor(TEXT);
+  tft.drawString("< Home", 30, 15);
+  char mid[24];
+  if (podium.question) snprintf(mid, sizeof(mid), "Podium: Q%d", podium.question);
+  else strcpy(mid, "Podium");
+  tft.setTextDatum(middle_center);
+  tft.setTextColor(GO);
+  if (!portrait()) tft.drawString(mid, W / 2, 15);
+  char right[24];
+  if (hive) snprintf(right, sizeof(right), "Hive ch %d", game.hive_channel);
+  else strcpy(right, "No Hive");
+  tft.setTextDatum(middle_right);
+  tft.setTextColor(hive ? TEXT : STOP);
+  tft.drawString(right, W - 10, 15);
+  tft.fillCircle(W - 10 - tft.textWidth(right) - 9, 15, 4, hive ? GO : STOP);
+}
+
+void pod_center_text(const char *big, uint32_t c, const char *small, int cy) {
+  tft.setTextDatum(middle_center);
+  tft.setFont(tft.textWidth(big, F_L) > W - 20 ? F_M : F_L);
+  tft.setTextColor(c);
+  tft.drawString(big, W / 2, cy);
+  if (small) {
+    tft.setFont(F_S);
+    tft.setTextColor(DIM);
+    tft.drawString(small, W / 2, cy + 40);
+  }
+}
+
+// The answer clock: a bar that empties, drawn a slice at a time (no flicker).
+void pod_clock_rect(int &x, int &y, int &w) {
+  if (portrait()) x = 20, y = TOP + 214, w = W - 40;
+  else x = 20, y = H - 22, w = 200;
+}
+
+void pod_clock_tick(bool force) {
+  if (podium.state != PodState::LOCKED || !podium.clock_ms) return;
+  int x, y, w;
+  pod_clock_rect(x, y, w);
+  uint32_t el = millis() - podium.clock_start_ms;
+  int fill = el >= podium.clock_ms ? 0 : (int)((int64_t)w * (podium.clock_ms - el) / podium.clock_ms);
+  if (force || pod_bar_w < 0) {
+    tft.fillRoundRect(x, y, w, 10, 5, CARD);
+    tft.fillRoundRect(x, y, fill, 10, 5, fill < w / 4 ? STOP : HONEY);
+  } else if (fill < pod_bar_w) {
+    tft.fillRect(x + fill, y, pod_bar_w - fill, 10, CARD);
+    if (fill < w / 4 && pod_bar_w >= w / 4) tft.fillRect(x, y, fill, 10, STOP);
+  }
+  pod_bar_w = fill;
+}
+
+void pod_order(int x, int y, int w, int rows) {
+  static const char *const ORD[] = {"1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"};
+  for (int i = 0; i < podium.order_n && i < rows; i++) {
+    const PodiumBuzz &b = podium.order[i];
+    int ry = y + i * 40;
+    bool first = i == 0;
+    uint32_t c = pod_color(b.id);
+    tft.fillRoundRect(x, ry, w, 34, 8, first ? c : CARD);
+    if (!first) tft.fillRect(x, ry, 5, 34, c);
+    tft.setFont(F_S);
+    tft.setTextDatum(middle_left);
+    tft.setTextColor(first ? ink(c) : DIM);
+    tft.drawString(ORD[i], x + 12, ry + 17);
+    char b2[16];
+    snprintf(b2, sizeof(b2), "#%d", b.id);
+    tft.setFont(F_M);
+    tft.setTextColor(first ? ink(c) : TEXT);
+    tft.drawString(b2, x + 56, ry + 18);
+    tft.setFont(F_S);
+    tft.setTextDatum(middle_right);
+    if (first) strcpy(b2, "first");
+    else if (b.gap_us >= 0) snprintf(b2, sizeof(b2), "+%.1f ms", b.gap_us / 1000.0f);
+    else strcpy(b2, "");
+    tft.setTextColor(first ? ink(c) : HONEY);
+    tft.drawString(b2, x + w - 10, ry + 17);
+  }
+}
+
+void pod_draw() {
+  nbtn = 0;
+  tft.fillRect(0, TOP, W, H - TOP, BG);
+  pod_bar_w = -1;
+  int mid = (TOP + H) / 2;
+  if (hive_heard() && hive_ver() && hive_ver() < 103) {
+    pod_center_text("Hive update needed", AMBER, "Podium needs Hive fw 1.3.0 (Bridge > Updates)", mid - 20);
+    return;
+  }
+  if (podium.state == PodState::WAITING) {
+    hexagon(W / 2, mid - 40, 46, podium.line_ms ? GO : EDGE);
+    pod_center_text(podium.line_ms ? "Next question soon" : "Waiting for the game", TEXT,
+                    podium.line_ms ? "Following the live game" : "Nothing from the judge yet", mid + 40);
+    return;
+  }
+  if (podium.state == PodState::ARMED) {
+    int r = portrait() ? 120 : 100, cy = portrait() ? TOP + 150 : mid;
+    uint32_t c = podium.steal ? AMBER : SKY;
+    for (int i = 0; i < 8; i++) tft.drawCircle(W / 2, cy, r - i, c);
+    tft.setTextDatum(middle_center);
+    tft.setFont(F_L);
+    tft.setTextColor(c);
+    tft.drawString(podium.steal ? "STEAL!" : "BUZZERS", W / 2, cy - 18);
+    if (podium.steal) tft.setFont(F_M);
+    tft.drawString(podium.steal ? "buzz to steal" : "OPEN", W / 2, cy + 18);
+    char outs[64] = "";
+    int n = 0;
+    for (int i = 1; i <= MAX_ID; i++)
+      if (podium.out[i]) n += snprintf(outs + n, sizeof(outs) - n, n ? ", #%d" : "Out: #%d", i);
+    if (n) {
+      tft.setFont(F_S);
+      tft.setTextColor(STOP);
+      tft.drawString(outs, W / 2, portrait() ? cy + r + 30 : H - 16);
+    }
+    if (podium.order_n) pod_order(portrait() ? 10 : W - 170, portrait() ? cy + r + 50 : TOP + 20, portrait() ? W - 20 : 160, 3);
+    return;
+  }
+  // LOCKED: who is in, big, and the order behind.
+  uint8_t id = podium.winner ? podium.winner : podium.order_n ? podium.order[0].id : 0;
+  int hx = portrait() ? W / 2 : 120, hy = portrait() ? TOP + 100 : mid - 6;
+  if (id) {
+    uint32_t c = pod_color(id);
+    hexagon(hx, hy, 84, c);
+    char b[8];
+    snprintf(b, sizeof(b), "%d", id);
+    tft.setFont(F_NUM);
+    tft.setTextDatum(middle_center);
+    tft.setTextColor(ink(c));
+    tft.drawString(b, hx, hy + 6);
+    tft.setFont(F_S);
+    tft.drawString(podium.time_up ? "TIME!" : "FIRST IN", hx, hy - 52);
+  } else {
+    pod_center_text("Locked", TEXT, nullptr, mid);
+  }
+  if (portrait()) pod_order(10, TOP + 232, W - 20, 5);
+  else pod_order(244, TOP + 12, W - 254, 6);
+  pod_clock_tick(true);
+}
+
+void pod_loop(bool force) {
+  pod_top_bar(force);
+  uint32_t s = mix(mix(podium.version, hive_heard()), hive_ver());
+  if (force || s != sig_pod) {
+    sig_pod = s;
+    pod_draw();
+  }
+  static uint32_t last = 0;
+  if (millis() - last >= 50) {
+    last = millis();
+    pod_clock_tick(false);
+  }
+}
+
 void act(const Btn &b) {
   switch (b.act) {
     case A_JOIN_ALL: game_join_all(); break;
@@ -1276,6 +1459,12 @@ void act(const Btn &b) {
       first = true;
       break;
     case A_SETUP: ui_open_setup(); break;
+    case A_PODIUM:
+      home = false;
+      on_podium = true;
+      podium_reset();
+      first = true;
+      break;
     case A_REMOTE:
       home = false;
       remote = true;
@@ -1340,6 +1529,7 @@ void wake_screen() {
 }
 
 bool busy_game() {
+  if (on_podium) return podium.state != PodState::WAITING;
   return !home && !remote &&
          (game.phase == Phase::ARMED || game.phase == Phase::LOCKED || game.phase == Phase::RESULT);
 }
@@ -1395,7 +1585,7 @@ void touch_loop() {
       cal_cancel();
     } else if (setup_open) {
       setup_close();
-    } else if (home || remote || home_reachable()) {
+    } else if (home || remote || on_podium || home_reachable()) {
       cal_start();
     }
     was_down = down;
@@ -1411,9 +1601,10 @@ void touch_loop() {
     tap_x = x;
     tap_y = y;
     // The top bar's left end (hexagon and "< Home"): back to the home screen.
-    if (!home && !setup_open && !modal_id && (remote || home_reachable()) && y < TOP + 6 && x < 140) {
+    if (!home && !setup_open && !modal_id && (remote || on_podium || home_reachable()) && y < TOP + 6 && x < 140) {
       home = true;
       remote = false;
+      on_podium = false;
       first = true;
       was_down = down;
       return;
@@ -1459,6 +1650,8 @@ void ui_set_touch(bool swap, bool mx, bool my) {
   set_touch(swap, mx, my);
   if (setup_open) setup_draw();
 }
+
+bool ui_podium() { return on_podium; }
 
 bool ui_orient_command(const char *cmd) {
   uint8_t r = tft.getRotation();
@@ -1571,6 +1764,10 @@ void ui_begin() {
 }
 
 void ui_loop() {
+  hive_set_mode(home || setup_open || cal_on ? HOST_MODE_IDLE
+                : remote                     ? HOST_MODE_REMOTE
+                : on_podium                  ? HOST_MODE_PODIUM
+                                             : HOST_MODE_PARTY);
   read_battery();
   touch_loop();
   sleep_loop();
@@ -1586,6 +1783,11 @@ void ui_loop() {
   }
   if (remote) {
     remote_loop(first);
+    first = false;
+    return;
+  }
+  if (on_podium) {
+    pod_loop(first);
     first = false;
     return;
   }

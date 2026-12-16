@@ -1,7 +1,8 @@
 // BuzzTouch: a touch screen for BuzzAir on board #21 (FireBeetle 2
 // ESP32-C5 + DFR0669 3.5" touch). It finds the Hive over ESP-NOW (no
 // wire). Party mode runs a buzz-in game with scores, no server; remote
-// mode shows the controllers and runs LED shows.
+// mode shows the controllers and runs LED shows; podium mode shows the
+// real game (Brian's server) live.
 // See docs/buzztouch.md.
 //
 // USB serial (115200), for bring-up from a laptop:
@@ -27,11 +28,17 @@
 #include "../controller/ota.h"
 #include "game.h"
 #include "hive_link.h"
+#include "podium.h"
 #include "ui.h"
 
 namespace {
 void on_hive(JsonDocument &d, const char *) {
-  game_on_hive(d);
+  if (ui_podium()) {
+    podium_on_hive(d);  // the real game, shown; the party game stays as it was
+    if (!strcmp(d["buzzair"] | "", "status")) game_on_hive(d);  // the roster
+  } else {
+    game_on_hive(d);
+  }
   ui_on_hive(d);
 }
 
