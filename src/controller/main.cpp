@@ -1044,11 +1044,18 @@ static void no_hive_sleep_check(int16_t battery_mv) {
   esp_now_deinit();
   esp_wifi_stop();
   const uint64_t mask = (1ULL << BUTTON_PIN) | (1ULL << CUSTOMER_BUTTON_PIN);
+  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+  // The internal pull-ups only hold in deep sleep if the RTC peripheral
+  // domain stays powered (it is off by default). BOOT has a pull-up on
+  // the board; GPIO4 has none and would float, so a press might never
+  // read low (fw 1.4.1). Costs a few uA.
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
   for (uint8_t pin : {BUTTON_PIN, CUSTOMER_BUTTON_PIN}) {
+    rtc_gpio_init((gpio_num_t)pin);
+    rtc_gpio_set_direction((gpio_num_t)pin, RTC_GPIO_MODE_INPUT_ONLY);
     rtc_gpio_pullup_en((gpio_num_t)pin);
     rtc_gpio_pulldown_dis((gpio_num_t)pin);
   }
-  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_deep_sleep_start();
 }
 #endif
