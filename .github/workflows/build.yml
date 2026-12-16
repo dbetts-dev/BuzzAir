@@ -25,6 +25,7 @@ jobs:
           - buzzlight
           - power_meter_s3sm
           - power_meter_c3
+          - buzztouch_c5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

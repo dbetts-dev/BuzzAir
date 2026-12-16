@@ -27,9 +27,19 @@ const char MARK[] = "BuzzAirImage:hive/" HIVE_BOARD ";";
 // Built when needed from pieces, so this text is not in the Hive's own
 // image (a Hive image must not pass as a controller image).
 char CTL_MARK[40];
-constexpr uint16_t CTL_CHIP_ID = 9;
-constexpr uint16_t BL_CHIP_ID = 0;  // classic ESP32 (BuzzLight)
-bool stage_bl = false;  // the image being staged is for BuzzLight
+// What a staged image is for: 0 controllers, 1 BuzzLight (classic
+// ESP32), 2 BuzzTouch (ESP32-C5). The marks are built from pieces at
+// begin(), like CTL_MARK.
+struct StageKind {
+  const char *name, *mark_dir, *mark_board, *label;
+  uint16_t chip;
+};
+const StageKind KINDS[] = {
+    {"controller", "controller/", "s3;", "controller", 9},
+    {"buzzlight", "buzzlight/", "esp32;", "BuzzLight", 0},
+    {"buzztouch", "buzztouch/", "esp32c5;", "BuzzTouch", 23},
+};
+uint8_t stage_kind = 0;
 
 constexpr uint8_t CRASHES_BEFORE_ROLLBACK = 3;
 constexpr uint32_t TRIAL_MS = 60000;
@@ -77,10 +87,14 @@ void begin(JsonDocument &in, JsonDocument &out, const char *busy_why) {
   if (Update.isRunning()) Update.abort();  // an earlier upload that died
   running = false;
   const char *for_what = in["for"] | "";
-  stage_bl = !strcmp(for_what, "buzzlight");
-  staging = stage_bl || !strcmp(for_what, "controller");
+  staging = false;
+  for (uint8_t k = 0; k < sizeof(KINDS) / sizeof(KINDS[0]); k++)
+    if (!strcmp(for_what, KINDS[k].name)) {
+      staging = true;
+      stage_kind = k;
+    }
   // Built from pieces so these texts are not in the Hive's own image.
-  snprintf(CTL_MARK, sizeof(CTL_MARK), "%s%s%s", "BuzzAirImage:", stage_bl ? "buzzlight/" : "controller/", stage_bl ? "esp32;" : "s3;");
+  snprintf(CTL_MARK, sizeof(CTL_MARK), "%s%s%s", "BuzzAirImage:", KINDS[stage_kind].mark_dir, KINDS[stage_kind].mark_board);
   mark = staging ? CTL_MARK : MARK;
   mark_len = staging ? strlen(CTL_MARK) : sizeof(MARK) - 1;
   // Either kind of upload uses the spare slot: whatever was staged there is gone.
@@ -143,9 +157,9 @@ void data(JsonDocument &in, JsonDocument &out) {
   if (before < sizeof(header) && seen >= sizeof(header)) {
     if (header[0] != 0xE9) return fail(out, "not an ESP32 firmware image (use firmware.bin)");
     uint16_t chip = header[12] | (header[13] << 8);
-    if (chip != (staging ? (stage_bl ? BL_CHIP_ID : CTL_CHIP_ID) : CHIP_ID))
-      return fail(out, staging ? (stage_bl ? "this image is for a different chip than BuzzLight's" : "this image is for a different chip than the controllers'")
-                               : "this image is for a different chip than this Hive's");
+    if (chip != (staging ? KINDS[stage_kind].chip : CHIP_ID))
+      return fail(out, staging ? String("this image is for a different chip than the ") + KINDS[stage_kind].label + "'s"
+                               : String("this image is for a different chip than this Hive's"));
   }
   sha.add(buf, n);
   if (staging) {
@@ -167,8 +181,8 @@ void finish(JsonDocument &out) {
   if (!running) return fail(out, "no upload running");
   if (seen != total) return fail(out, "image incomplete: " + String(seen) + " of " + String(total));
   if (!mark_found)
-    return fail(out, staging ? (stage_bl ? "not a BuzzLight image (buzzlight/esp32)" : "not a controller image (controller/s3)")
-                             : "not a Hive image for this board (" HIVE_BOARD ")");
+    return fail(out, staging ? String("not a ") + KINDS[stage_kind].label + " image"
+                             : String("not a Hive image for this board (" HIVE_BOARD ")"));
   uint8_t got[32];
   sha.calculate();
   sha.getBytes(got);
@@ -178,7 +192,7 @@ void finish(JsonDocument &out) {
     store.putBytes("stg_sha", want, 32);
     store.putString("stg_part", stage_part->label);
     store.putUInt("stg_size", (uint32_t)total);
-    store.putUChar("stg_kind", stage_bl ? 1 : 0);
+    store.putUChar("stg_kind", stage_kind);
     out["ok"] = true;
     out["staged"] = true;
     return;
@@ -276,4 +290,7 @@ bool hive_ota_staged(size_t *size, uint8_t sha[32], const esp_partition_t **p) {
 
 void hive_ota_set_ctl_running(bool on) { ctl_running_flag = on; }
 
-const char *hive_ota_staged_kind() { return store.getUChar("stg_kind", 0) == 1 ? "buzzlight" : "controller"; }
+const char *hive_ota_staged_kind() {
+  uint8_t k = store.getUChar("stg_kind", 0);
+  return KINDS[k < sizeof(KINDS) / sizeof(KINDS[0]) ? k : 0].name;
+}
