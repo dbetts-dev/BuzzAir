@@ -34,6 +34,11 @@ REPORTS = os.path.normpath(os.path.join(HERE, "..", "docs", "test-reports"))
 FIELDS = ("t", "ma", "peak", "min", "v", "mw", "mah", "mwh")
 CSV_NAMES = {"t_s": "t", "mA": "ma", "peak_mA": "peak", "min_mA": "min",
              "V": "v", "mW": "mw", "mAh": "mah", "mWh": "mwh"}
+# Meter CSV headers by column count (fw 2.x, fw 1.x).
+KNOWN_HEADERS = {
+    10: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh",
+    7: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh",
+}
 KEEP_LOG = 400
 MAX_SEND = 20000  # samples per poll; the page asks again for the rest
 
@@ -84,7 +89,14 @@ class Store:
                 self.header = line.split(",")
             return
         if not self.header:
-            return
+            # Attached to a meter that is already running: it printed its
+            # header at boot. Assume the known one from the field count.
+            n = line.count(",") + 1
+            if n in KNOWN_HEADERS:
+                with self.lock:
+                    self.header = KNOWN_HEADERS[n].split(",")
+            else:
+                return
         if self.wait_reset:
             if time.time() - self.wait_reset < 2.0:
                 return  # lines sent before the meter saw 'r'

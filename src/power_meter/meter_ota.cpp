@@ -115,6 +115,8 @@ void meter_ota_loop() {
   }
   if (st != WL_CONNECTED && millis() - last_try_ms > 30000) {
     last_try_ms = millis();
+    Serial.printf("# ota: can't join \"%s\" yet (status %d), retrying\n",
+                  prefs.getString("ssid", "").c_str(), (int)st);
     WiFi.reconnect();
   }
   if (ota_started) ArduinoOTA.handle();
@@ -122,6 +124,11 @@ void meter_ota_loop() {
 
 bool meter_ota_command(int c) {
   if (c == 'O') {
+    if (prefs.getString("ssid", "").isEmpty()) {
+      Serial.println("# ota: no network saved, OTA stays off. Send "
+                     "W<ssid><TAB><password> first.");
+      return true;
+    }
     ota_on = true;
     prefs.putBool("ota", true);
     if (WiFi.getMode() == WIFI_OFF) wifi_start();

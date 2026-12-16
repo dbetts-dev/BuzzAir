@@ -42,7 +42,7 @@ def main() -> int:
     start = time.time()
     rows = 0
     total_ma = 0.0
-    peak = 0.0
+    peak = float("-inf")
     mah = 0.0
     print(f"Logging to {path}  (Ctrl+C to stop)")
     with open(path, "w", newline="") as f:
@@ -83,8 +83,12 @@ def main() -> int:
         avg = total_ma / rows
         print(f"\n{rows} lines logged: average {avg:.1f} mA, "
               f"peak {peak:.0f} mA, {mah:.2f} mAh used")
-        print(f"At that average a 700 mAh cell lasts about "
-              f"{700 / avg:.1f} h (if all of it were usable)")
+        if avg > 0:
+            print(f"At that average a 700 mAh cell lasts about "
+                  f"{700 / avg:.1f} h (if all of it were usable)")
+        else:
+            print("Current was negative: the cell was charging (controller "
+                  "on USB?), so no runtime estimate.")
     print(f"Saved {path}")
     return 0
 
