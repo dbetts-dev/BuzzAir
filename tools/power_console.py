@@ -254,6 +254,8 @@ class Store:
                     "recording": bool(self.rec),
                     "rec_path": self.rec_path,
                     "columns": self.header,
+                    "caps": {"record": True, "csv": False, "setup": False, "device": False},
+                    "clock": "laptop",
                 },
             }
 

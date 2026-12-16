@@ -218,6 +218,17 @@ one from USB. `status.host` = `mac`, `fw`, `last_seen_ms`, `sent`,
 `rx`, `too_big`, `dropped` (`null` if none seen since boot); a
 `{"buzzair":"host","mac":…,"fw":…}` line when one appears.
 
+**Host modes (fw 1.3.0):** the hello carries a `mode`: party (0), podium
+(1), remote (2) or idle (3); an older hello without it counts as party.
+Only a party host's game lines are taken; others are refused and
+counted (`status.host.refused`), so a podium or remote screen can't
+drive the real game. A podium host also gets the judge's lines from USB
+in short form (`type` = `WINDOW_STATE`, `BUZZ_ACCEPTED`, `RESET`,
+`CLOCK_START`, `CLOCK_STOP`; payload `windowState`, `isSteal`,
+`controllerId`, `durationMs`, `failedControllers`, plus `teamColor`),
+retried without `failedControllers` if too long. `status.host.mode`
+names the current mode.
+
 ## Real serial capture (bench, Dec 4, 2026)
 
 Taken with the first build (`host_pico`, fw 0.4.0). Hive = board 24;

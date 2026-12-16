@@ -2,6 +2,7 @@
 // real game and screen code and saves each screen.
 #define BUZZTOUCH_FW "preview"
 #include "ui.cpp"
+#include "podium.h"
 #include <vector>
 uint32_t fake_ms = 100000;
 std::vector<std::string> sent;
@@ -42,5 +43,15 @@ int main(){
   { Btn b{0,0,0,0,A_R_TAB,1}; act(b);} run(300); dump("12_remote_shows.ppm");
   { JsonDocument d; deserializeJson(d,"{\"buzzair\":\"health\",\"id\":\"8\",\"state\":\"offline\"}"); ui_on_hive(d); }
   { Btn b{0,0,0,0,A_R_TAB,2}; act(b);} run(300); dump("13_remote_hive.ppm");
+  home=true; remote=false; first=true; run(100);
+  { Btn b{0,0,0,0,A_PODIUM,0}; act(b);}
+  auto pod=[](const char*j){ JsonDocument d; deserializeJson(d,j); podium_on_hive(d); };
+  strcpy(game.hive_fw,"1.3.0"); run(300); dump("14_podium_waiting.ppm");
+  pod("{\"type\":\"WINDOW_STATE\",\"payload\":{\"windowState\":\"ARMED\",\"isSteal\":false,\"failedControllers\":[]}}"); run(300); dump("15_podium_armed.ppm");
+  pod("{\"controllerId\":\"6\"}"); pod("{\"controllerId\":\"2\"}");
+  pod("{\"buzzair\":\"window\",\"presses\":[{\"id\":\"6\",\"delta_us\":0},{\"id\":\"2\",\"delta_us\":2400}]}");
+  pod("{\"type\":\"BUZZ_ACCEPTED\",\"payload\":{\"controllerId\":\"6\"},\"teamColor\":[255,95,95]}");
+  pod("{\"type\":\"CLOCK_START\",\"payload\":{\"durationMs\":10000}}"); pod("{\"controllerId\":\"9\"}"); run(3000); dump("16_podium_locked.ppm");
+  pod("{\"type\":\"WINDOW_STATE\",\"payload\":{\"windowState\":\"ARMED\",\"isSteal\":true,\"failedControllers\":[\"6\"]}}"); run(300); dump("17_podium_steal.ppm");
   for(auto&s:sent) printf("%s\n",s.c_str());
 }

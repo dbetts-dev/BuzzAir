@@ -331,7 +331,7 @@ static uint16_t strip_leds = 0;
 static char strip_fw[12] = "";
 static uint32_t strip_sent = 0, strip_too_big = 0;
 
-// A wireless game host (BuzzTouch, fw 1.2.0; packet.h HostLinePacket).
+// A wireless game host (BuzzTouch, fw 1.2.0; modes 1.3.0; packet.h HostLinePacket).
 // Callback side.
 static volatile bool host_hello_pending = false;
 static HostHelloPacket host_hello_rx;
@@ -352,6 +352,8 @@ static uint32_t host_seen_ms = 0;
 static char host_fw[12] = "";
 static uint16_t host_boot = 0, host_seq = 0;  // our lines to it
 static uint32_t host_sent = 0, host_rx = 0, host_too_big = 0;
+static uint8_t host_mode = HOST_MODE_PARTY;
+static uint32_t host_refused = 0;  // game lines from a host not in party mode
 
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
@@ -406,9 +408,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     portEXIT_CRITICAL(&q_mux);
     return;
   }
-  if (data[0] == PKT_HOST_HELLO && len >= (int)sizeof(HostHelloPacket)) {
+  if (data[0] == PKT_HOST_HELLO && len >= HOST_HELLO_V1_LEN) {
     portENTER_CRITICAL(&q_mux);
-    memcpy(&host_hello_rx, data, sizeof(HostHelloPacket));
+    memset(&host_hello_rx, 0, sizeof(HostHelloPacket));  // no mode byte (1.2.0 host): party
+    memcpy(&host_hello_rx, data, len < (int)sizeof(HostHelloPacket) ? len : sizeof(HostHelloPacket));
     memcpy(host_mac_rx, info->src_addr, 6);
     host_hello_rx.fw[sizeof(host_hello_rx.fw) - 1] = 0;
     host_hello_pending = true;
@@ -1410,6 +1413,9 @@ static void send_status() {
     ho["rx"] = host_rx;
     ho["too_big"] = host_too_big;
     ho["dropped"] = host_q_drops;
+    static const char *const MODES[] = {"party", "podium", "remote", "idle"};
+    ho["mode"] = host_mode < 4 ? MODES[host_mode] : "?";
+    ho["refused"] = host_refused;
   } else {
     doc["host"] = nullptr;
   }
@@ -2106,7 +2112,7 @@ static void strip_tick() {
 // --- A wireless game host (BuzzTouch) ------------------------------------
 // Same lines as the Pi, over the radio (packet.h HostLinePacket). Only
 // while a host has said hello lately; it never touches press ranking.
-static void handle_pi_line(const String &line);
+static void handle_pi_line(const String &line, bool from_host = false);
 
 static bool host_present() {
   return host_seen && millis() - host_seen_ms < HOST_SEEN_MS;
@@ -2189,6 +2195,7 @@ static void host_tick() {
     host_seen = true;
     host_seen_ms = millis();
     strncpy(host_fw, h.fw, sizeof(host_fw) - 1);
+    host_mode = h.mode;
     if (!was) {
       JsonDocument doc;
       char m[18];
@@ -2219,7 +2226,13 @@ static void host_tick() {
     last_boot = q.boot;
     last_seq = q.seq;
     host_rx++;
-    handle_pi_line(String(q.json));
+    // Only a party host judges: a podium or a remote never moves the game,
+    // whatever it sends.
+    if (host_mode != HOST_MODE_PARTY && strncmp(q.json, "{\"buzzair\"", 10) != 0) {
+      host_refused++;
+      continue;
+    }
+    handle_pi_line(String(q.json), true);
   }
   static uint32_t last_roster = 0;
   if (host_present() && millis() - last_roster >= HOST_ROSTER_MS) {
@@ -2228,7 +2241,37 @@ static void host_tick() {
   }
 }
 
-static void handle_pi_line(const String &line) {
+// A podium host: the judge lines from the Pi or Bridge, cut down to what a
+// live view needs so they fit a radio line (no timestamp or window id).
+static void host_podium(JsonDocument &in, const char *event, JsonVariant payload) {
+  if (!host_present() || host_mode != HOST_MODE_PODIUM) return;
+  static const char *const EVENTS[] = {"WINDOW_STATE", "BUZZ_ACCEPTED", "RESET", "CLOCK_START", "CLOCK_STOP"};
+  bool want = false;
+  for (const char *e : EVENTS) want |= strcmp(event, e) == 0;
+  if (!want) return;
+  static const char *const KEYS[] = {"windowState", "isSteal", "controllerId", "durationMs", "failedControllers"};
+  for (int pass = 0; pass < 2; pass++) {  // a second go without failedControllers if too long
+    JsonDocument out;
+    out["type"] = event;
+    JsonObject p = out["payload"].to<JsonObject>();
+    for (const char *k : KEYS) {
+      if (pass && !strcmp(k, "failedControllers")) continue;
+      JsonVariant v = in[k].isNull() ? JsonVariant(payload[k]) : JsonVariant(in[k]);
+      if (!v.isNull()) p[k] = v;
+    }
+    JsonVariant tc = in["teamColor"].isNull() ? JsonVariant(payload["teamColor"]) : JsonVariant(in["teamColor"]);
+    if (!tc.isNull()) out["teamColor"] = tc;
+    char line[HOST_JSON_MAX + 1];
+    size_t n = serializeJson(out, line, sizeof(line));
+    if (n < sizeof(line) - 1) {
+      host_send_json(line, n);
+      return;
+    }
+  }
+  host_too_big++;
+}
+
+static void handle_pi_line(const String &line, bool from_host) {
   JsonDocument in;
   if (deserializeJson(in, line)) return;  // not JSON: ignore
   // Before fw 0.10.0 the key was "airbuzz" (the old name); still accepted.
@@ -2244,6 +2287,7 @@ static void handle_pi_line(const String &line) {
   const char *event = in["event"] | (const char *)nullptr;
   if (!event) event = in["type"] | "";
   JsonVariant payload = in["payload"];
+  if (!from_host) host_podium(in, event, payload);
   strip_forward(in, event, payload);
   auto field = [&](const char *k) -> JsonVariant {
     if (!in[k].isNull()) return in[k];
