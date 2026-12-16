@@ -1,0 +1,37 @@
+# AirMeter case (power meter, board #17)
+
+3D-printed case for the AirMeter (formerly BuzzAir-Meter): board #17, a
+Seeed XIAO ESP32-C5 running the meter firmware (`docs/power-meter.md`),
+plus an Adafruit 5832 INA228 breakout.
+
+Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
+are tagged, guesses are tagged `[GUESS]`.
+
+## v1 (draft, not printed)
+
+- Outside 71.6 x 33 x 17.3 mm. Base + flat lid, 4 x M2 x 16 self-tapping
+  screws from the top (countersunk).
+- XIAO at one end on two ledges with side guides, USB-C through the end
+  wall (opening for the plug's metal shell, 9.8 x 4 mm).
+- INA228 flat in the middle on corner ledges, L-shaped corner guides so
+  both STEMMA QT sockets stay free. 8 mm lane on the terminal-block side
+  for the wires.
+- Lead end: two notches (OUT, IN) for flat twin lead, 4.4 x 2.2 mm. The
+  lid's tabs press 0.3 mm onto each lead; a zip-tie anchor behind each
+  notch takes the pull. Free space here for the splice of the two minus
+  wires and the meter's GND.
+- Lid: hold-down pins on the XIAO's far corners and the INA228's
+  non-terminal corners, a 38 x 12 x 0.5 mm pocket underneath for the
+  stick-on FPC antenna, and "AirMeter", "IN", "OUT", "USB" engraved on
+  top. "AirMeter #17" is engraved under the base.
+
+Print: base open side up, lid top face down (the lid STL is already
+flipped), 0.2 mm layers, no supports.
+
+## To check before printing
+
+- Lead size (`lead_w`, `lead_h`), terminal block height (`tb_h`), XIAO
+  USB-C height (`usb_z`).
+- Whether the XIAO or INA228 has header pins pointing down (`x_under`,
+  `i_under`).
+- The FPC antenna's size (pocket) and cable length.
