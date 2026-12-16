@@ -1,52 +1,53 @@
 # BuzzTouch case
 
-3D-printed case for BuzzTouch (board #21): DFRobot DFR0669 3.5" 480x320
-touch display, FireBeetle 2 ESP32-C5 (DFR1222, 25.4 x 60 mm) and a
-2000 mAh LiPo. Landscape, screen-first. Source is parametric OpenSCAD
-(`buzztouch_bezel.scad`); STLs are exported from it.
+3D-printed two-part case for BuzzTouch (board #21): DFRobot DFR0669 3.5"
+480x320 touch display, FireBeetle 2 ESP32-C5 (DFR1222, 25.4 x 60 mm) and a
+PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
+screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
+exported from it. 3D viewer: `viewer/index.html`.
 
-## Front bezel v2 (current, not yet printed)
+## v3 (current, not yet printed)
 
-![drawing](BuzzTouch_Bezel_v2_drawing.png)
+![exploded](BuzzTouch_v3_render_exploded.png)
 
-- Outside 100.5 x 61.5 mm, 12.0 mm deep, R5 corners, 2.4 mm walls.
-- Window 75.4 x 51.0 mm (active area 73.44 x 48.96 + 1.0 per side), shifted
-  2.2 mm toward the pin-header end where the picture sits, with a 1.5 mm 45°
-  chamfer on the front so the edges of the picture are not shaded.
-- The module drops in from the back, glass against the 1.8 mm front face.
-  Four 4.0 mm posts on the module's 90 x 50 hole pattern, trimmed flat where
-  they meet the glass ends; M2 x 6 self-tapping screws go from the back
-  through the PCB into 1.7 mm pilots.
-- 16 mm relief in the bottom long wall where the display ribbon exits and
-  folds back to the FireBeetle.
-- The last 4 mm of the wall is thinned to 1.2 mm so the back shell nests
-  inside, with four snap windows on the long walls.
-- Print face-down, no supports (the window chamfer is 45°).
+**100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
+pin-header end (antenna at the top corner, USB-C out of the bottom edge),
+the battery lies beside it at the top-left. Display at the top, 5 mm strip
+below it.
 
-v1 (same PR, never printed) had the window centred and posts that could
-touch the glass; v2 corrects both from a photo of #21.
-
-Back-shell layout options: [BuzzTouch_layout_options.png](BuzzTouch_layout_options.png).
-
-Render: `openscad -o BuzzTouch_Bezel_v2.stl -D 'part="bezel"' buzztouch_bezel.scad`
-(`part="assembly"` / `"section"` add stand-in display parts).
-Drawing: `python3 make_drawing.py buzztouch_bezel.scad BuzzTouch_Bezel_v2_drawing.png`.
-
-### Numbers still to measure on #21
-
-Module outline (95 x 55.5), hole pitch (90 x 50, Ø2) and active area
-(73.44 x 48.96) come from DFRobot's wiki; `[PHOTO]` values are estimated from
-a photo of #21; `[MEASURE]` values are guesses:
-
-| Parameter | Assumed | What to measure |
+| Part | Print | Hardware |
 | --- | --- | --- |
-| `stack_t` | 3.61 (measured) | PCB front surface to top of the touch glass |
-| `glass_l` x `glass_w` | 86 x 56 (photo) | top glass outline (must clear the posts at x = ±42.8) |
-| `glass_off_x` | -0.3 (photo) | glass centre vs PCB centre, along the long side |
-| `aa_off_x`, `aa_off_y` | 2.2, 0 (photo) | where the lit picture sits in the glass (FPC side usually has a wider border) |
-| `pcb_t` | 1.6 | PCB thickness |
+| `BuzzTouch_Bezel_v3.stl` (10.5 mm deep) | face down, no supports | 4 x M2 x 6 self-tapping (display) |
+| `BuzzTouch_Tray_v3.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 2 x M2 x 16 self-tapping (tray to bezel) |
 
-Also wanted for the back shell: the tallest part on the module's back, and
-the battery's exact size.
+- Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
+  pin-header end (v2's window fitted well on #21). Display posts on the
+  module's holes, a ledge under its bottom edge with a gap for the ribbon,
+  and two screw bosses in the strip below the screen.
+- Tray: tongue nests inside the bezel's thinned rim; two hooks click into
+  windows in the top wall, two screws from the back hold the bottom. Ribs
+  locate the battery and a rail guides the FireBeetle (it is captive between
+  the tray floor and the display). USB-C opening in the bottom wall.
+  "BuzzTouch" engraved on the back.
+- No button pinholes and no power switch (Dave, Dec 15).
 
-Battery (measured): 38 x 59.75 x 7.62 mm, PKCELL 2000 mAh.
+### Still to measure
+
+| Parameter | Now | Why |
+| --- | --- | --- |
+| `hole_dx`, `hole_dy` | 91 x 50 | v2's long-way screw spacing (DFRobot's 90) printed short |
+| `usb_off` | 0 | USB-C centre vs the FireBeetle's centre line |
+| `fb_parts` | 6.0 | tallest part on the FireBeetle (battery plug) |
+| `back_parts` | 2.0 | tallest part on the display's back |
+
+## History
+
+- v1: bezel only, all display numbers from the datasheet.
+- v2: bezel from a photo of #21 (window offset, posts clear of the glass,
+  ribbon notch); measured glass stack 3.61 mm. Printed: window good, long-way
+  screw spacing short.
+- v3: case 5 mm taller for the measured battery (layout A), back tray added,
+  hole spacing 91.
+
+Commands: `openscad -o BuzzTouch_Bezel_v3.stl -D 'part="bezel"' buzztouch_case.scad`
+(`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).
