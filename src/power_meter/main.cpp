@@ -37,12 +37,15 @@
 // mAh and mWh columns come from the chip's own accumulators, so they
 // are exact whatever the read timing.
 //
-// The meter never starts Wi-Fi or Bluetooth: its radio stays off, so
-// it cannot crowd the Hive's ESP-NOW channel.
+// Wi-Fi stays off unless OTA updates are turned on ('O', remembered;
+// 'o' turns it off). The C5 then uses 5 GHz only, so it can't crowd the
+// Hive's 2.4 GHz ESP-NOW channel. See meter_ota.cpp.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_INA228.h>
+
+#include "meter_ota.h"
 
 #ifndef METER_SDA
 #define METER_SDA 8
@@ -57,7 +60,7 @@ static constexpr float SHUNT_OHMS = 0.015f;
 // one controller (TX bursts are a few hundred mA) and 4x the
 // resolution of the default +/-163.84 mV range.
 static constexpr float MAX_AMPS = 2.7f;
-#define METER_FW "2.0.0"
+#define METER_FW "2.1.0"
 static constexpr uint32_t LINE_MS_STD = 100;
 static constexpr uint32_t LINE_MS_FAST = 10;
 static uint32_t line_period_ms = LINE_MS_STD;
@@ -86,7 +89,7 @@ static Stats line_stats, window_stats;  // filled by the sampler task
 static portMUX_TYPE stats_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t conv_count = 0;   // conversions read
 static volatile uint32_t late_count = 0;   // read without the ready flag
-static volatile bool sampler_run = false;
+volatile bool sampler_run = false;  // also paused by OTA
 static float last_avg10 = NAN, last_peak10 = NAN;
 static uint32_t t0_ms = 0, line_ms = 0, window_ms = 0;
 static float charge0_c = 0;  // accumulator values at the last reset
@@ -155,10 +158,11 @@ static void print_header() {
 
 static void print_info() {
   Serial.printf("# info,fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,"
-                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f\n",
+                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f,%s\n",
                 METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
                 SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
-                lines_on ? 1 : 0, ina_ok ? ina.readDieTemp() : NAN);
+                lines_on ? 1 : 0, ina_ok ? ina.readDieTemp() : NAN,
+                meter_ota_info().c_str());
 }
 
 void setup() {
@@ -176,6 +180,7 @@ void setup() {
   // Priority above loop() (1), so printing never delays a reading.
   xTaskCreate(sampler_task, "ina_sampler", 4096, nullptr, 5, nullptr);
   sampler_run = ina_ok;
+  meter_ota_setup();  // Wi-Fi stays off unless OTA was turned on
   print_info();
   print_header();
 }
@@ -197,7 +202,15 @@ void loop() {
         print_info();
         break;
       case 'i': print_info(); break;
+      default:
+        if (meter_ota_command(c)) print_info();
+        break;
     }
+  }
+  meter_ota_loop();
+  if (meter_ota_busy()) {
+    vTaskDelay(1);
+    return;
   }
 
   if (!ina_ok) {

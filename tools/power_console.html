@@ -140,6 +140,19 @@ kbd{font:11px var(--mono);border:1px solid #ffffff30;border-radius:4px;padding:0
         <h2>Selection <span class="sub" id="selSub">drag on a graph</span></h2>
         <div id="sel" class="empty">Nothing selected.</div>
       </div>
+      <div class="card live-only">
+        <h2>Updates over Wi-Fi <span class="sub" id="otaSub">meter fw 2.1+</span></h2>
+        <div class="selstats" id="otaState"></div>
+        <div class="markbar" style="margin:8px 0 4px">
+          <input id="wSsid" placeholder="network" aria-label="Wi-Fi network" autocomplete="off">
+          <input id="wPass" type="password" placeholder="password" aria-label="Wi-Fi password" autocomplete="off">
+          <button class="chip" id="btnWifi">save</button>
+        </div>
+        <div class="markbar" style="margin-bottom:4px">
+          <button class="btn" id="btnOtaOn">OTA on</button><button class="btn" id="btnOtaOff">OTA off</button>
+        </div>
+        <p class="hint" id="otaHint">Wi-Fi stays off until OTA is turned on. On #17 (C5) it uses 5 GHz only, away from the Hive's 2.4 GHz channel. Then: <code>set PLATFORMIO_UPLOAD_FLAGS=--auth=&lt;wifi password&gt;</code> and <code>pio run -e power_meter_c5_ota -t upload</code>.</p>
+      </div>
       <div class="card">
         <h2>Meter log</h2>
         <div class="log" id="log"></div>
@@ -407,8 +420,19 @@ function showStatus(){
   $('btnRec').classList.toggle('on', !!status.recording);
   $('btnRec').textContent = status.recording ? '■ Stop' : '● Record';
   $('btnRec').title = status.rec_path ? (status.recording ? 'Recording to ' : 'Last saved to ') + status.rec_path : 'Save to docs/test-reports/';
+  showOta(inf);
   const fast = inf.line_ms === '10';
   document.querySelectorAll('[data-rate]').forEach(b=>b.classList.toggle('on', (b.dataset.rate==='f')===fast));
+}
+function showOta(inf){
+  const box = $('otaState'); box.textContent = '';
+  if (!inf.ota){ $('otaSub').textContent = 'needs meter fw 2.1'; return; }
+  $('otaSub').textContent = inf.ota === 'on' ? 'on' : 'off';
+  const wifi = inf.wifi === 'off' ? 'off (no radio)' : inf.wifi === 'joining' ? 'joining…' : `${inf.wifi} · ${inf.rssi} dBm · ${inf.band}`;
+  const items = [['OTA', inf.ota], ['Wi-Fi', wifi], ['Network', inf.net || 'none saved']];
+  if (inf.band === '2.4G') items.push(['Note', 'on 2.4 GHz: may share the Hive\'s band']);
+  for (const [k,v] of items){ const x=document.createElement('span'); x.textContent=k; const y=document.createElement('span'); y.textContent=v; box.append(x,y); }
+  $('btnOtaOn').classList.toggle('on', inf.ota==='on');
 }
 let logSig = '';
 function showLog(lines){
@@ -483,6 +507,11 @@ document.querySelectorAll('#spans button').forEach(b=>b.onclick=()=>setSpan(+b.d
 document.querySelectorAll('#scales button').forEach(b=>b.onclick=()=>{ scaleMode=b.dataset.scale;
   document.querySelectorAll('#scales button').forEach(x=>x.classList.toggle('on', x===b)); draw(); });
 document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>post('/api/cmd',{c:b.dataset.rate}));
+$('btnOtaOn').onclick = () => post('/api/cmd',{c:'O'});
+$('btnOtaOff').onclick = () => post('/api/cmd',{c:'o'});
+$('btnWifi').onclick = async () => { const ssid=$('wSsid').value.trim(); if (!ssid) return;
+  const r = await post('/api/wifi',{ssid, pass:$('wPass').value}); $('wPass').value='';
+  $('btnWifi').textContent = r.ok ? 'saved' : 'refused'; setTimeout(()=>$('btnWifi').textContent='save', 1500); };
 $('btnPause').onclick = () => setPaused(!paused);
 $('btnReset').onclick = async () => { if (status.recording) await post('/api/record',{on:false}); await post('/api/cmd',{c:'r'}); };
 $('btnRec').onclick = () => post('/api/record', {on: !status.recording, label: $('runName').value || 'run'}).then(poll1);
