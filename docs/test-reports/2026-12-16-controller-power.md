@@ -47,6 +47,8 @@ Times are UTC.
 | 23:38:15–23:45:26 | 1.4.3 | deep sleep (LED dark) | 0.55 | 1.1 | 0.0 | 4.02–4.04 |
 | 23:45:26 | 1.4.3 | GPIO4 wake | | | | |
 | 23:45:40–23:49:27 | 1.4.3 | searching, Hive off | 92.80 | 182.4 | 86.6 | 4.00–4.02 |
+| 23:49:27–23:55:22 | 1.4.3 | searching, Hive off | ~93.6 | 176 | 88.7 | 4.00–4.01 |
+| 23:55:27– | 1.4.3 | deep sleep #2 (10 min 1 s after the wake) | 0.55 | 1.0 | 0.0 | 4.02 |
 
 The 1.2.0 row was taken with meter fw 1 (fewer conversions), so its
 peak is not comparable; the averages are. Peaks from 21:18 on use meter
