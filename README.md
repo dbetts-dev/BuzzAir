@@ -66,10 +66,12 @@ them.
 - **Channel picked at every boot** (0.12.0): BuzzAirHive scans and
   moves only for a clear gain; or fix one by hand. **Blinks in step**
   on every controller, from the Hive's clock.
+- **GPIO4 game button** (controllers 1.2.0): an external button on
+  GPIO4 + GND, OR-ed with BOOT ([wiring](docs/images/controller-gpio4-button.png)).
 - **S3s only for production controllers** (Dec 9); 10 more on order.
   The 4 C3s stay as bench boards.
 - **Not yet done:** a test on a real Pi with Brian's server, range at
-  show distance, the battery and the GPIO4 game button, and the
+  show distance, the battery, and the
   320-LED perimeter strip. See the [roadmap](docs/roadmap.md).
 
 ## Documents
@@ -84,6 +86,7 @@ them.
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
 | [docs/battery-test.md](docs/battery-test.md) | Measuring a controller's runtime on its cell |
 | [docs/hive-bridge.md](docs/hive-bridge.md) | Hive Bridge: the Pi replacement — console, judge and server link built and bench-tested; USB hosting of the Hive untried |
+| [docs/buzztouch.md](docs/buzztouch.md) | BuzzTouch: the 3.5" touch screen (board #21). Party mode runs a quiz with scores over ESP-NOW, no server or wire; updates by radio through the Hive (on #21, touch not yet checked) |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open questions, planned work (R1: no power switch) |
 | [docs/history.md](docs/history.md) | What was built and verified, by date; board moves |
 | [docs/decisions.md](docs/decisions.md) | Standing constraints, design decisions and why |
@@ -103,6 +106,7 @@ secrets file is needed.
 | `controller` | ESP32-C3 SuperMini HW-466AB | bench controller |
 | `buzzair_hive` | Seeed XIAO ESP32-C3 (external antenna) | BuzzAirHive |
 | `hive_bridge` | Adafruit ESP32-S3 Feather w/ STEMMA QT | Hive Bridge ([docs/hive-bridge.md](docs/hive-bridge.md)) |
+| `buzztouch_c5` | DFRobot FireBeetle 2 ESP32-C5 + 3.5" touch (#21) | BuzzTouch party mode ([docs/buzztouch.md](docs/buzztouch.md)) |
 
 ```bash
 pio run -e controller_s3                                    # build

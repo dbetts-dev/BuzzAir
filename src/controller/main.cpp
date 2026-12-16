@@ -6,6 +6,7 @@
 //
 // Button: onboard BOOT, active-low. Press AFTER boot only.
 //   C3: GPIO9. S3: GPIO0. Production customer button: GPIO4 + GND.
+//   Both are read, OR-ed: either one pressed is a press (fw 1.2.0).
 // LED: C3 (bench only): blue, GPIO8, active-low, PWM — brightness only.
 //   S3: WS2812 RGB, GPIO48 — placeholder color mapping (see below);
 //   per-state colors are game-configured in production.
@@ -52,6 +53,13 @@ static void IRAM_ATTR on_button_isr() {
   isr_last_us = now;
   isr_ts_us = now;
   isr_press_pending = true;
+}
+
+// True while either button (BOOT or the GPIO4 game button) is held.
+// Both are active-low with the internal pull-up.
+static bool button_down() {
+  return digitalRead(BUTTON_PIN) == LOW ||
+         digitalRead(CUSTOMER_BUTTON_PIN) == LOW;
 }
 
 // --- Local state ----------------------------------------------------------
@@ -853,7 +861,7 @@ static void apply_state(const BeaconPacket *b) {
       }
       // Held-at-arm: if the button is already down when ARM arrives,
       // this controller must not count that hold as a press.
-      button_was_down_at_arm = (digitalRead(BUTTON_PIN) == LOW);
+      button_was_down_at_arm = button_down();
       led_pattern = armed_for_this_round ? LedPattern::SOLID
                                          : LedPattern::SLOW_BLINK;
       Serial.printf("[state] ARM round=%u armed=%d held_at_arm=%d\n",
@@ -1039,6 +1047,7 @@ void setup() {
   led_write(false);
 #endif
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(CUSTOMER_BUTTON_PIN, INPUT_PULLUP);
 
   // ESP-NOW needs Wi-Fi in STA mode, but no AP association.
   WiFi.mode(WIFI_STA);
@@ -1080,7 +1089,11 @@ void setup() {
                 espnow_channel, boot_id);
   update_host_peer();  // Hive heard during the scan
 
+  // BOOT and the GPIO4 game button share one ISR, so one debounce
+  // window covers both: pressing both at once is still one press.
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
+  attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr,
+                  FALLING);
   send_hello();
   Serial.println("[buzzair] controller ready — waiting for ARM");
 }
@@ -1101,7 +1114,7 @@ void loop() {
   // here is what clears the held flag. Until the button is released
   // the hold is still ignored; after release a fresh press counts,
   // in the same round, with no reset / re-arm needed.
-  if (button_was_down_at_arm && digitalRead(BUTTON_PIN) == HIGH) {
+  if (button_was_down_at_arm && !button_down()) {
     button_was_down_at_arm = false;
     Serial.println("[press] held button released — fresh press counts");
   }
@@ -1116,7 +1129,7 @@ void loop() {
       if (button_was_down_at_arm) {
         // Held-at-arm: ignore until the button is released and
         // pressed again. Clear the flag once the button is up.
-        if (digitalRead(BUTTON_PIN) == HIGH) button_was_down_at_arm = false;
+        if (!button_down()) button_was_down_at_arm = false;
         Serial.println("[press] ignored — held at ARM");
       } else {
         send_press(ts);

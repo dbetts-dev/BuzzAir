@@ -38,6 +38,17 @@ is a separate board: `docs/hive-bridge.md`. Open:
 It runs alongside the priority list below, which is still the path to a
 pilot on the current Pi-based design.
 
+## BuzzTouch — the touch screen (Dec 15, 2026)
+
+Board #21 (FireBeetle 2 ESP32-C5 + 3.5" touch) as a BuzzAir screen,
+`buzztouch.md`. Dave wants three modes, no hardware changes to the
+board, and ESP-NOW for every link. On #21: party mode (a quiz with
+scores, no server or wire; Hive fw 1.2.0 adds the host link), touch
+calibrated from four corner presses, rotate/mirror with portrait
+layouts, a home screen (0.4.0), and updates by radio through the Hive
+(first one passed Dec 15). Remote mode (0.5.0: controllers, LED shows,
+Hive replies) is built; podium mode (live view at a show) is next.
+
 ## Next steps, in priority order
 
 1. **Real Pi with Brian's server** (`HARDWARE_INPUT=1`,
@@ -217,9 +228,8 @@ charger output goes?). B-1 depends on this.
 
 **B0 — Prerequisites (the S3s are here; useful even without R1)**
 
-- Make GPIO4 the game button in firmware. Today `CUSTOMER_BUTTON_PIN`
-  is defined in `lib/common/config.h` but `src/controller/main.cpp`
-  only reads BOOT, so a button on GPIO4 does nothing.
+- ~~Make GPIO4 the game button in firmware.~~ Done in controller fw
+  1.2.0 (Dec 15): GPIO4 and BOOT are both read, OR-ed.
 - Trace the S3 board's power path (B+, `BAT` pad, VBUS, LDO, power
   LED) and record it in `hardware/esp32-s3-supermini-hw747/`.
 - Measure the board's deep-sleep current from the battery (small test

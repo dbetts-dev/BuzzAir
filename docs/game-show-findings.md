@@ -28,7 +28,7 @@ therefore needs the same change in BuzzAir, and a parity rerun
 | # | Finding | Where | Severity | PR to Brian? |
 | --- | --- | --- | --- | --- |
 | 1 | Proxy hangs on a buzzer POST with an empty `{}` body, and has no timeout | `server/src/index.ts` | Medium | **Opened** ([game-show #8](https://github.com/brianncunningham/game-show/pull/8), draft) |
-| 2 | Early-buzz penalty never fires when everyone is eligible | `judgeController.ts` | Medium | **Opened** ([game-show #10](https://github.com/brianncunningham/game-show/pull/10), draft) + Bridge fw 1.1.1 |
+| 2 | Early-buzz penalty never fires when everyone is eligible | `judgeController.ts` | Medium | **Opened** ([game-show #10](https://github.com/brianncunningham/game-show/pull/10), draft) + Bridge fw 1.2.1 |
 | 3 | If every listed player buzzes early, the list empties, which means "everyone" | `judgeController.ts` | Low–medium | **Opened**, same PR as 2 |
 | 4 | Buzzer socket never reconnects; failed calls are ignored, so a round can silently not arm | `src/features/buzzer/useBuzzerJudge.ts`, `buzzerApi.ts` | High (show day) | **Opened** ([game-show #9](https://github.com/brianncunningham/game-show/pull/9), draft) |
 | 5 | A winning buzz can be lost if the game's `/buzz/controller` call fails | `useBuzzerJudge.ts` | High (show day) | **Opened**, same PR as 4 |
@@ -205,7 +205,7 @@ BuzzAir. A judge unit test (items 2 and 3) would be a natural first one.
 **Status (Dec 15):** 1–3 are open as drafts from Dave's fork:
 [#8](https://github.com/brianncunningham/game-show/pull/8) (proxy), [#9](https://github.com/brianncunningham/game-show/pull/9) (host tablet),
 [#10](https://github.com/brianncunningham/game-show/pull/10) (early-buzz penalty). #10 changes how the judge decides, so
-the Bridge judge got the same change (fw 1.1.1). Merge that BuzzAir PR and
+the Bridge judge got the same change (fw 1.2.1). Merge that BuzzAir PR and
 flash it only once Brian merges #10, then rerun the parity test. Until then
 the Bridge must keep matching his `master`.
 
