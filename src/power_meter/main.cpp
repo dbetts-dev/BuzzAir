@@ -37,12 +37,15 @@
 // mAh and mWh columns come from the chip's own accumulators, so they
 // are exact whatever the read timing.
 //
-// The meter never starts Wi-Fi or Bluetooth: its radio stays off, so
-// it cannot crowd the Hive's ESP-NOW channel.
+// Wi-Fi stays off unless OTA updates are turned on ('O', remembered;
+// 'o' turns it off). The C5 then uses 5 GHz only, so it can't crowd the
+// Hive's 2.4 GHz ESP-NOW channel. See meter_ota.cpp.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_INA228.h>
+
+#include "meter_ota.h"
 
 #ifndef METER_SDA
 #define METER_SDA 8
@@ -57,7 +60,7 @@ static constexpr float SHUNT_OHMS = 0.015f;
 // one controller (TX bursts are a few hundred mA) and 4x the
 // resolution of the default +/-163.84 mV range.
 static constexpr float MAX_AMPS = 2.7f;
-#define METER_FW "2.0.0"
+#define METER_FW "2.1.1"
 static constexpr uint32_t LINE_MS_STD = 100;
 static constexpr uint32_t LINE_MS_FAST = 10;
 static uint32_t line_period_ms = LINE_MS_STD;
@@ -86,13 +89,24 @@ static Stats line_stats, window_stats;  // filled by the sampler task
 static portMUX_TYPE stats_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t conv_count = 0;   // conversions read
 static volatile uint32_t late_count = 0;   // read without the ready flag
-static volatile bool sampler_run = false;
+volatile bool sampler_run = false;  // also paused by OTA
 static float last_avg10 = NAN, last_peak10 = NAN;
 static uint32_t t0_ms = 0, line_ms = 0, window_ms = 0;
 static float charge0_c = 0;  // accumulator values at the last reset
 static float energy0_j = 0;
 
+// Every INA228 access holds this lock. A register read is two I2C
+// transactions (set the pointer, then read), so without it the sampler
+// task could cut in between and the loop would read the wrong register
+// (fw 2.0.0 printed V=52428.8 and wild mAh/mWh about 1 line in 5).
+static SemaphoreHandle_t ina_lock;
+struct InaLock {
+  InaLock() { xSemaphoreTake(ina_lock, portMAX_DELAY); }
+  ~InaLock() { xSemaphoreGive(ina_lock); }
+};
+
 static bool ina_begin() {
+  InaLock hold;
   if (!ina.begin(INA_ADDR, &Wire)) return false;
   ina.setShunt(SHUNT_OHMS, MAX_AMPS);
   ina.setADCRange(1);  // also rescales the shunt calibration
@@ -121,10 +135,18 @@ static void sampler_task(void *) {
     // A conversion takes ~1.7 ms: sleep one tick, then poll the flag.
     vTaskDelay(1);
     bool ready = false;
-    while (!(ready = ina.conversionReady())) {
-      if (micros() - last_us > 6000) break;  // flag never came: read anyway
+    for (;;) {
+      {
+        InaLock hold;
+        ready = ina.conversionReady();
+      }
+      if (ready || micros() - last_us > 6000) break;  // no flag: read anyway
     }
-    float ma = ina.readCurrent();
+    float ma;
+    {
+      InaLock hold;
+      ma = ina.readCurrent();
+    }
     last_us = micros();
     portENTER_CRITICAL(&stats_mux);
     line_stats.add(ma);
@@ -144,8 +166,13 @@ static void reset_counters() {
   conv_count = 0;
   late_count = 0;
   last_avg10 = last_peak10 = NAN;
-  charge0_c = ina_ok ? ina.readCharge() : 0;
-  energy0_j = ina_ok ? ina.readEnergy() : 0;
+  if (ina_ok) {
+    InaLock hold;
+    charge0_c = ina.readCharge();
+    energy0_j = ina.readEnergy();
+  } else {
+    charge0_c = energy0_j = 0;
+  }
   Serial.println("# reset: time, mAh and mWh back to 0");
 }
 
@@ -154,16 +181,23 @@ static void print_header() {
 }
 
 static void print_info() {
+  float temp = NAN;
+  if (ina_ok) {
+    InaLock hold;
+    temp = ina.readDieTemp();
+  }
   Serial.printf("# info,fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,"
-                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f\n",
+                "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f,%s\n",
                 METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
                 SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
-                lines_on ? 1 : 0, ina_ok ? ina.readDieTemp() : NAN);
+                lines_on ? 1 : 0, temp,
+                meter_ota_info().c_str());
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1500);  // let the USB serial port appear
+  ina_lock = xSemaphoreCreateMutex();
   Wire.begin(METER_SDA, METER_SCL, 400000);
   Serial.printf("# BuzzAir power meter %s, INA228 at 0x%02X, SDA=%d SCL=%d\n",
                 METER_FW, INA_ADDR, METER_SDA, METER_SCL);
@@ -176,6 +210,7 @@ void setup() {
   // Priority above loop() (1), so printing never delays a reading.
   xTaskCreate(sampler_task, "ina_sampler", 4096, nullptr, 5, nullptr);
   sampler_run = ina_ok;
+  meter_ota_setup();  // Wi-Fi stays off unless OTA was turned on
   print_info();
   print_header();
 }
@@ -197,7 +232,15 @@ void loop() {
         print_info();
         break;
       case 'i': print_info(); break;
+      default:
+        if (meter_ota_command(c)) print_info();
+        break;
     }
+  }
+  meter_ota_loop();
+  if (meter_ota_busy()) {
+    vTaskDelay(1);
+    return;
   }
 
   if (!ina_ok) {
@@ -227,11 +270,17 @@ void loop() {
     portEXIT_CRITICAL(&stats_mux);
     last_avg10 = w.avg();
     last_peak10 = w.peak;
-    float mah = (ina.readCharge() - charge0_c) / 3.6f;
+    float charge, bus_v, die;
+    {
+      InaLock hold;
+      charge = ina.readCharge();
+      bus_v = ina.readBusVoltage();
+      die = ina.readDieTemp();
+    }
+    float mah = (charge - charge0_c) / 3.6f;
     Serial.printf("# 10s: avg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, "
                   "%.3f V, die %.1f C, %lu conv/s, %lu late\n",
-                  last_avg10, last_peak10, w.low, mah, ina.readBusVoltage(),
-                  ina.readDieTemp(), (unsigned long)(conv / 10),
+                  last_avg10, last_peak10, w.low, mah, bus_v, die, (unsigned long)(conv / 10),
                   (unsigned long)late);
   }
   if (now - line_ms >= line_period_ms) {
@@ -242,9 +291,17 @@ void loop() {
     line_stats.clear();
     portEXIT_CRITICAL(&stats_mux);
     if (lines_on && ls.n) {
-      float v = ina.readBusVoltage();
-      float mah = (ina.readCharge() - charge0_c) / 3.6f;  // C -> mAh
-      float mwh = (ina.readEnergy() - energy0_j) / 3.6f;  // J -> mWh
+      float v, charge, energy;
+      {
+        InaLock hold;
+        v = ina.readBusVoltage();
+        charge = ina.readCharge();
+        energy = ina.readEnergy();
+      }
+      float mah = (charge - charge0_c) / 3.6f;   // C -> mAh
+      // The INA228 energy register is unsigned: while the cell charges
+      // (negative mA) mWh still counts up.
+      float mwh = (energy - energy0_j) / 3.6f;  // J -> mWh
       float line_ma = ls.avg();
       Serial.printf("%.2f,%.2f,%.1f,%.3f,", (now - t0_ms) / 1000.0, line_ma,
                     ls.peak, v);

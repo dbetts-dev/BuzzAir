@@ -34,6 +34,11 @@ REPORTS = os.path.normpath(os.path.join(HERE, "..", "docs", "test-reports"))
 FIELDS = ("t", "ma", "peak", "min", "v", "mw", "mah", "mwh")
 CSV_NAMES = {"t_s": "t", "mA": "ma", "peak_mA": "peak", "min_mA": "min",
              "V": "v", "mW": "mw", "mAh": "mah", "mWh": "mwh"}
+# Meter CSV headers by column count (fw 2.x, fw 1.x).
+KNOWN_HEADERS = {
+    10: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh",
+    7: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh",
+}
 KEEP_LOG = 400
 MAX_SEND = 20000  # samples per poll; the page asks again for the rest
 
@@ -84,7 +89,14 @@ class Store:
                 self.header = line.split(",")
             return
         if not self.header:
-            return
+            # Attached to a meter that is already running: it printed its
+            # header at boot. Assume the known one from the field count.
+            n = line.count(",") + 1
+            if n in KNOWN_HEADERS:
+                with self.lock:
+                    self.header = KNOWN_HEADERS[n].split(",")
+            else:
+                return
         if self.wait_reset:
             if time.time() - self.wait_reset < 2.0:
                 return  # lines sent before the meter saw 'r'
@@ -318,6 +330,12 @@ def demo_loop(store, outbox):
                 lines_on = True
             elif c == "i":
                 store.line("# info,line_ms=%d,temp_C=31.2" % (period * 1000))
+            elif c in ("O", "o"):
+                store.line("# info,ota=%s,wifi=%s,net=demo-net" % (
+                    ("on", "192.168.1.77,rssi=-58,band=5G") if c == "O"
+                    else ("off", "off")))
+            elif c.startswith("W"):
+                store.line('# ota: network "%s" saved' % c[1:].split("\t")[0])
         nxt += period
         time.sleep(max(0.0, nxt - time.time()))
         t = time.time() - t0
@@ -404,11 +422,20 @@ def make_handler(store, outbox, live):
             u = urlparse(self.path)
             if u.path == "/api/cmd" and live:
                 c = str(body.get("c", ""))
-                if c not in ("r", "f", "s", "q", "g", "i"):
+                if c not in ("r", "f", "s", "q", "g", "i", "O", "o"):
                     return self._send(400, {"error": "unknown command"})
                 if c == "r":
                     store.clear(wait=True)
                 outbox.append(c)
+                return self._send(200, {"ok": True})
+            if u.path == "/api/wifi" and live:
+                ssid = str(body.get("ssid", ""))
+                pw = str(body.get("pass", ""))
+                if not ssid or len(ssid) > 32 or len(pw) > 63 or any(
+                        ch in ssid + pw for ch in "\t\r\n"):
+                    return self._send(400, {"error": "bad network"})
+                outbox.append("W%s\t%s\n" % (ssid, pw))
+                outbox.append("i")
                 return self._send(200, {"ok": True})
             if u.path == "/api/mark":
                 return self._send(200, store.mark(str(body.get("label", ""))))
