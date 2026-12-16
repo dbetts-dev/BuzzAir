@@ -47,6 +47,7 @@ def main() -> int:
     print(f"Logging to {path}  (Ctrl+C to stop)")
     with open(path, "w", newline="") as f:
         header_done = False
+        cols = []
         try:
             while True:
                 if args.minutes and time.time() - start > args.minutes * 60:
@@ -58,27 +59,29 @@ def main() -> int:
                     print(line)
                     continue
                 if line.startswith("t_s"):
+                    cols = line.split(",")  # fw 1.x: 7 columns, 2.0: 10
                     if not header_done:
                         f.write(line + "\n")
                         header_done = True
                     continue
                 parts = line.split(",")
-                if len(parts) != 7 or not header_done:
+                if not header_done or len(parts) != len(cols):
                     continue
                 f.write(line + "\n")
                 rows += 1
                 try:
-                    total_ma += float(parts[1])
-                    peak = max(peak, float(parts[2]))
-                    mah = float(parts[6])
-                except ValueError:
+                    row = dict(zip(cols, parts))
+                    total_ma += float(row["mA"])
+                    peak = max(peak, float(row["peak_mA"]))
+                    mah = float(row["mAh"])
+                except (KeyError, ValueError):
                     pass
         except KeyboardInterrupt:
             pass
     ser.close()
     if rows:
         avg = total_ma / rows
-        print(f"\n{rows / 10:.0f} s logged: average {avg:.1f} mA, "
+        print(f"\n{rows} lines logged: average {avg:.1f} mA, "
               f"peak {peak:.0f} mA, {mah:.2f} mAh used")
         print(f"At that average a 700 mAh cell lasts about "
               f"{700 / avg:.1f} h (if all of it were usable)")
