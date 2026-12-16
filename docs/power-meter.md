@@ -114,9 +114,41 @@ Lines starting with `#` are comments (start banner, 10 s summaries,
 `q` pauses the lines, `g` resumes them; `f` fast (10 ms) lines, `s`
 standard (100 ms); `i` prints the info line.
 
+## Updates over Wi-Fi (fw 2.1)
+
+Wi-Fi is **off** unless OTA is turned on, so by default the meter has
+no radio at all. To update #17 without its USB cable:
+
+1. In the Power Console, card **Updates over Wi-Fi**: type the network
+   and password, **save**, then **OTA on**. (Over a plain serial
+   terminal: `W<ssid><TAB><password>` then Enter, then `O`.) The setting
+   is remembered across restarts; **OTA off** (`o`) turns the radio off
+   again. `O` does nothing until a network is saved.
+2. The meter joins as `buzzair-meter` and prints its IP (or a "can't
+   join ... retrying" line every 30 s). On #17 (C5) it is held to
+   **5 GHz**, so it stays off the Hive's 2.4 GHz ESP-NOW channel and
+   readings continue while it is on. Starting Wi-Fi costs about 6% of
+   readings for the 10 s it takes (the 10 s summary shows ~546 instead
+   of 581 conv/s); after that it is back to 581. The S3/C3 meters only
+   have 2.4 GHz: turn OTA off on those while measuring.
+3. Upload (the OTA password is the Wi-Fi password):
+
+   ```
+   set PLATFORMIO_UPLOAD_FLAGS=--auth=<wifi password>
+   pio run -e power_meter_c5_ota -t upload
+   ```
+
+   Add `--upload-port <ip>` if `buzzair-meter.local` doesn't resolve.
+   Readings pause during the upload and the board restarts on the new
+   firmware. A failed upload keeps the old firmware.
+
+The first flash with fw 2.1 must be over USB.
+
 ## Timing (fw 2.0)
 
 Readings are taken by their own high-priority task, not the main loop.
+Every INA228 access holds one lock (fw 2.1.1), so the task can't cut
+into the loop's voltage and mAh reads.
 It polls the INA228's conversion-ready flag and reads each conversion
 exactly once, so every reading stands for the same ~1.7 ms of chip
 time and printing to USB can't skew the averages. The 10 s summary
@@ -124,7 +156,8 @@ says how many conversions per second were read (about 580 means none
 missed) and how many were read without the flag ("late"). The `mAh`
 and `mWh` columns come from the chip's own accumulators, which add
 up every conversion in hardware, so they stay exact whatever the
-board is doing.
+board is doing. (One quirk: the chip's energy register is unsigned,
+so while the cell charges mAh counts down but mWh still counts up.)
 
 The INA228 converts about every 1.7 ms (shunt 280 µs, bus 150 µs,
 4-sample average), so `peak_mA` catches most radio bursts but not a
