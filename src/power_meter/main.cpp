@@ -190,14 +190,15 @@ static void print_header() {
 
 // key=value pairs for the "# info" line and the web page's status.
 String meter_info_kv() {
-  char buf[200];
+  char buf[256];
   snprintf(buf, sizeof(buf),
            "fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,full_scale_A=%.2f,"
-           "line_ms=%lu,lines=%d,temp_C=%.1f,conv_s=%lu,late=%lu,history=%lu,",
+           "line_ms=%lu,lines=%d,temp_C=%.1f,conv_s=%lu,late=%lu,history=%lu,psram_kb=%lu,",
            METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
            SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
            lines_on ? 1 : 0, last_die_c, (unsigned long)last_conv_s,
-           (unsigned long)last_late, (unsigned long)store_capacity());
+           (unsigned long)last_late, (unsigned long)store_capacity(),
+           (unsigned long)(ESP.getPsramSize() / 1024));
   return String(buf) + net_info();
 }
 
@@ -307,7 +308,9 @@ void loop() {
   }
   if (now - line_ms >= line_period_ms) {
     line_ms += line_period_ms;
-    if (now - line_ms > 1000) line_ms = now;  // don't burst-catch-up
+    // More than a line behind (e.g. after setup's start-up delay): skip
+    // ahead instead of printing a burst of lines with the same time.
+    if (now - line_ms >= line_period_ms) line_ms = now;
     portENTER_CRITICAL(&stats_mux);
     Stats ls = line_stats;
     line_stats.clear();
