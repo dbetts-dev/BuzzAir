@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BuzzAir Power Console</title>
+<style>
+:root{--bg:#15110c;--bar:#1f1a14;--panel:#241e16;--deep:#100c08;--line:#ffffff14;--grid:#ffffff10;--text:#fbf7ee;--soft:#d9cdb8;--muted:#a89c88;
+--gold:#f2b630;--cur:#f2b630;--band:#f2b63040;--volt:#33c4a8;--sel:#ffffff14;--mark:#d9cdb8;--green:#4cff91;--amber:#ffb14a;--red:#ff7a7a;
+--mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Nunito Sans","Segoe UI",system-ui,-apple-system,sans-serif}
+button,input{font:inherit;color:inherit}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 20px;border-bottom:1px solid #ffffff18;background:var(--bar);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;font-size:20px;margin:0;display:flex;align-items:center;gap:10px}.brand span{color:var(--gold);font-weight:600}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:20px;color:#1b1408}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:600 12px var(--mono);color:var(--soft)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--green)}.dot.warn{background:var(--amber)}.dot.bad{background:var(--red)}
+.grow{flex:1}
+.btn{background:var(--panel);border:1px solid #ffffff22;border-radius:9px;padding:0 14px;min-height:38px;cursor:pointer;font-weight:600;color:var(--soft)}
+.btn:hover{background:#ffffff12;color:var(--text)}
+.btn.on{background:#f2b63024;border-color:var(--gold);color:var(--gold)}
+.btn.rec.on{background:#ff7a7a24;border-color:var(--red);color:var(--red)}
+.btn:disabled{opacity:.4;cursor:default}
+.seg{display:inline-flex;border:1px solid #ffffff22;border-radius:9px;overflow:hidden}
+.seg button{background:transparent;border:0;border-right:1px solid #ffffff18;padding:0 11px;min-height:34px;cursor:pointer;color:var(--soft);font:600 12px var(--mono)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:#f2b63024;color:var(--gold)}
+main{padding:14px 20px 40px;max-width:1500px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi .l{font:700 11px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.kpi .n{font:700 26px/1.15 var(--mono);margin-top:2px;white-space:nowrap}
+.kpi .n small{font-size:13px;color:var(--soft);font-weight:600;margin-left:3px}
+.kpi .d{font:12px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.hero .n{color:var(--gold);font-size:30px}
+.kpi input{width:64px;background:var(--deep);border:1px solid #ffffff22;border-radius:6px;padding:1px 6px;font:12px var(--mono)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0 8px}
+.tools .lab{font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 6px;margin-bottom:10px;position:relative}
+.card h2{margin:0 0 4px;font:700 13px var(--mono);color:var(--soft);display:flex;gap:12px;align-items:baseline}
+.card h2 .sub{font-weight:400;color:var(--muted)}
+canvas{display:block;width:100%;cursor:crosshair;touch-action:none}
+#cvI{height:330px}#cvV{height:150px}
+.tip{position:fixed;pointer-events:none;background:#0d0a07f2;border:1px solid #ffffff30;border-radius:9px;padding:8px 10px;font:12px/1.5 var(--mono);display:none;z-index:20;min-width:160px}
+.tip b{font-size:14px}
+.tip .k{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.tip .t{color:var(--muted)}
+.cols{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}
+@media (max-width:1000px){.cols{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font:12.5px var(--mono)}
+th{text-align:right;color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;padding:4px 8px;border-bottom:1px solid #ffffff22}
+td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr.cur td{color:var(--gold)}
+tr:hover td{background:#ffffff08}
+.empty{color:var(--muted);font-size:13px;padding:8px 2px}
+.log{font:12px/1.5 var(--mono);color:var(--soft);max-height:230px;overflow:auto;white-space:pre-wrap}
+.log .ts{color:var(--muted)}
+.markbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.markbar input{background:var(--deep);border:1px solid #ffffff22;border-radius:8px;padding:0 10px;min-height:34px;width:150px}
+.chip{background:transparent;border:1px dashed #ffffff30;border-radius:999px;padding:3px 10px;cursor:pointer;font:600 12px var(--mono);color:var(--soft)}
+.chip:hover{border-color:var(--gold);color:var(--gold)}
+.selstats{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font:13px var(--mono)}
+.selstats span:nth-child(odd){color:var(--muted)}
+.hint{font-size:12px;color:var(--muted)}
+.banner{background:#ffb14a1a;border:1px solid var(--amber);color:var(--amber);border-radius:10px;padding:8px 12px;margin-bottom:10px;display:none;font-weight:600}
+kbd{font:11px var(--mono);border:1px solid #ffffff30;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="brand"><div class="logo" aria-hidden="true">&#9889;</div>BuzzAir <span>Power</span></h1>
+  <span class="pill" id="status"><i class="dot" id="dot"></i><span id="statusText">starting</span></span>
+  <span class="pill" id="fwPill" title="Meter firmware, chip, INA228 die temperature and readings per second (about 580 means none missed)">meter</span>
+  <span class="grow"></span>
+  <div class="seg live-only" role="group" aria-label="Line rate">
+    <button data-rate="s" class="on" title="One line every 100 ms">100 ms</button>
+    <button data-rate="f" title="One line every 10 ms: shows bursts in more detail">10 ms</button>
+  </div>
+  <button class="btn" id="btnPause" title="Freeze the graph (Space)">Pause</button>
+  <input id="runName" class="live-only" value="run" title="Name used in the recorded file" style="width:110px;background:var(--deep);border:1px solid #ffffff22;border-radius:8px;padding:0 10px;min-height:38px">
+  <button class="btn rec live-only" id="btnRec" title="Save to docs/test-reports/">&#9679; Record</button>
+  <button class="btn live-only" id="btnReset" title="Clear the graph, restart the meter's clock, mAh and mWh">Reset</button>
+</header>
+<main>
+  <div class="banner" id="banner"></div>
+  <section class="kpis" aria-label="Key numbers">
+    <div class="kpi hero"><div class="l">Now</div><div class="n" id="kNow">–</div><div class="d" id="kNowD">last line</div></div>
+    <div class="kpi"><div class="l">Average</div><div class="n" id="kAvg">–</div><div class="d" id="kAvgD">window</div></div>
+    <div class="kpi"><div class="l">Peak</div><div class="n" id="kPeak">–</div><div class="d" id="kPeakD">window</div></div>
+    <div class="kpi"><div class="l">Floor</div><div class="n" id="kMin">–</div><div class="d" id="kMinD">lowest reading</div></div>
+    <div class="kpi"><div class="l">Cell</div><div class="n" id="kV">–</div><div class="d" id="kVD">window low</div></div>
+    <div class="kpi"><div class="l">Power</div><div class="n" id="kW">–</div><div class="d" id="kWD">window average</div></div>
+    <div class="kpi"><div class="l">Used</div><div class="n" id="kMah">–</div><div class="d" id="kMahD">since reset</div></div>
+    <div class="kpi"><div class="l">Runtime est.</div><div class="n" id="kRun">–</div><div class="d"><input id="cap" type="number" min="50" step="50" value="700" aria-label="Cell capacity in mAh"> mAh</div></div>
+    <div class="kpi"><div class="l">Elapsed</div><div class="n" id="kTime">–</div><div class="d" id="kTimeD">since reset</div></div>
+  </section>
+
+  <div class="tools">
+    <span class="lab">Window</span>
+    <div class="seg" id="spans" role="group" aria-label="Time window">
+      <button data-span="10">10 s</button><button data-span="30">30 s</button><button data-span="120" class="on">2 min</button>
+      <button data-span="600">10 min</button><button data-span="1800">30 min</button><button data-span="3600">1 h</button><button data-span="0">All</button>
+    </div>
+    <span class="lab">Scale</span>
+    <div class="seg" id="scales" role="group" aria-label="Current scale">
+      <button data-scale="peak" class="on" title="Fit the peaks">peaks</button>
+      <button data-scale="avg" title="Fit the average line, clip tall peaks">average</button>
+      <button data-scale="zero" title="Start the axis at 0 mA">from 0</button>
+    </div>
+    <span class="grow"></span>
+    <div class="markbar">
+      <span class="lab">Mark</span>
+      <button class="chip" data-mark="idle">idle</button><button class="chip" data-mark="armed">armed</button>
+      <button class="chip" data-mark="no hive">no hive</button><button class="chip" data-mark="LED show">LED show</button>
+      <button class="chip" data-mark="sleep">sleep</button>
+      <input id="markName" placeholder="label, Enter" aria-label="Mark label">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Current, mA <span class="sub" id="iSub"></span></h2>
+    <canvas id="cvI"></canvas>
+  </div>
+  <div class="card">
+    <h2>Cell voltage, V <span class="sub" id="vSub"></span></h2>
+    <canvas id="cvV"></canvas>
+  </div>
+  <p class="hint">Hover to read values. Drag on a graph to measure a stretch, <kbd>Esc</kbd> clears it. Scroll to zoom, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to move while paused, <kbd>Space</kbd> pause, <kbd>M</kbd> mark. Line = average, band = lowest to highest reading in each step.</p>
+
+  <div class="cols">
+    <div class="card">
+      <h2>Segments <span class="sub">between marks</span><span class="grow"></span><button class="chip" id="btnCopy" title="Copy as a Markdown table">copy table</button></h2>
+      <div id="segs"></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Selection <span class="sub" id="selSub">drag on a graph</span></h2>
+        <div id="sel" class="empty">Nothing selected.</div>
+      </div>
+      <div class="card">
+        <h2>Meter log</h2>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {cur:css('--cur'), band:css('--band'), volt:css('--volt'), grid:css('--grid'), text:css('--muted'), mark:css('--mark'), sel:css('--sel'), red:css('--red')};
+
+// ---- data ----------------------------------------------------------------
+const D = {t:[], ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+let marks = [], next = 0, epoch = -1, live = true, status = {};
+let paused = false, span = 120, viewEnd = null, scaleMode = 'peak';
+let sel = null;        // [t0, t1]
+let hoverT = null;
+
+function resetData(){ for (const k in D) D[k].length = 0; sel = null; viewEnd = null; }
+
+async function poll(){
+  let again = 300;
+  try {
+    const r = await fetch(`/api/data?since=${next}&epoch=${epoch}`);
+    const j = await r.json();
+    if (j.epoch !== epoch){ resetData(); epoch = j.epoch; }
+    for (const k in D) { const a = j.data[k]; if (a) for (let i=0;i<a.length;i++) D[k].push(a[i]); }
+    next = j.next; marks = j.marks; live = j.live; status = j.status;
+    showStatus(); showLog(j.log);
+    if (j.more) again = 0;
+    if (!live && D.t.length && span === 120 && !poll.once){ setSpan(0); poll.once = true; }
+    draw();
+  } catch(e){ status = {error:true}; showStatus(); }
+  setTimeout(poll, again);
+}
+
+// ---- helpers -------------------------------------------------------------
+function lowerBound(a, x){ let lo=0, hi=a.length; while(lo<hi){ const m=(lo+hi)>>1; if(a[m]<x) lo=m+1; else hi=m; } return lo; }
+function fmtT(s){ if (s==null||!isFinite(s)) return '–'; s=Math.max(0,s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(Math.floor(x)).padStart(2,'0')}` : `${m}:${x.toFixed(span&&span<=30?1:0).padStart(span&&span<=30?4:2,'0')}`; }
+function fmtDur(s){ if(!isFinite(s)) return '–'; if (s<60) return s.toFixed(1)+' s'; if (s<3600) return (s/60).toFixed(1)+' min'; return (s/3600).toFixed(2)+' h'; }
+function fmtH(h){ if(!isFinite(h)||h<=0) return '–'; if (h<1) return Math.round(h*60)+' min'; if (h<48) return h.toFixed(1)+' h'; return (h/24).toFixed(1)+' d'; }
+const n1 = x => x==null||!isFinite(x) ? '–' : x.toFixed(1);
+const n2 = x => x==null||!isFinite(x) ? '–' : x.toFixed(2);
+const n3 = x => x==null||!isFinite(x) ? '–' : x.toFixed(3);
+
+// Time-weighted stats over samples [i0, i1). Each line covers the time since
+// the previous one (gaps over 1 s count as 1 s, e.g. a paused meter).
+function stats(i0, i1){
+  const t=D.t, n=i1-i0; if (n<=0) return null;
+  let w=0, sA=0, sW=0, sV=0, wV=0, pk=-Infinity, lo=Infinity, vLo=Infinity, vHi=-Infinity, pkT=null;
+  for (let i=i0;i<i1;i++){
+    let dt = i>0 ? t[i]-t[i-1] : (i+1<t.length ? t[i+1]-t[i] : 0.1);
+    if (!(dt>0)) dt = 0; if (dt>1) dt = 1;
+    const a = D.ma[i]; w += dt; sA += a*dt;
+    const p = D.peak[i] ?? a, m = D.min[i] ?? a;
+    if (p>pk){ pk=p; pkT=t[i]; } if (m<lo) lo=m;
+    const v = D.v[i]; if (v!=null && v>0.3){ sV+=v*dt; wV+=dt; if(v<vLo)vLo=v; if(v>vHi)vHi=v; }
+    const mw = D.mw[i] ?? (v!=null ? a*v : null); if (mw!=null) sW += mw*dt;
+  }
+  const dur = t[i1-1] - (i0>0 ? t[i0-1] : t[i0]) || w;
+  // mAh: prefer the meter's own accumulator (counts every conversion).
+  let mah = sA/3600;
+  const a0 = i0>0 ? D.mah[i0-1] : 0, a1 = D.mah[i1-1];
+  if (a0!=null && a1!=null && i0>0) mah = a1-a0;
+  else if (i0===0 && a1!=null && D.mah[0]!=null){  // first line: add its own share
+    const dt0 = t.length>1 ? Math.min(1, t[1]-t[0]) : 0.1; mah = a1 - D.mah[0] + D.ma[0]*dt0/3600; }
+  return {n, dur, avg: w? sA/w : D.ma[i0], peak:pk, peakT:pkT, min:lo, vAvg: wV? sV/wV : null, vLo, vHi, mw: w? sW/w : null, mah};
+}
+const range = (t0,t1) => [lowerBound(D.t, t0), lowerBound(D.t, t1+1e-9)];
+
+// ---- view ----------------------------------------------------------------
+function view(){
+  const n = D.t.length; if (!n) return [0, 1];
+  const last = D.t[n-1], first = D.t[0];
+  if (span===0) return [first, Math.max(last, first+1)];
+  const end = (paused && viewEnd!=null) ? viewEnd : last;
+  return [end-span, end];
+}
+
+// ---- drawing -------------------------------------------------------------
+const PAD = {l:58, r:14, t:8, b:24};
+function setupCanvas(cv){
+  const dpr = window.devicePixelRatio||1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  return {g, w, h, pw: w-PAD.l-PAD.r, ph: h-PAD.t-PAD.b};
+}
+function niceTicks(lo, hi, count){
+  const raw = (hi-lo)/count, mag = Math.pow(10, Math.floor(Math.log10(raw||1)));
+  const step = [1,2,2.5,5,10].map(f=>f*mag).find(s=>s>=raw) || mag*10;
+  const out = []; for (let v=Math.ceil(lo/step)*step; v<=hi+1e-9; v+=step) out.push(+v.toFixed(6));
+  return {ticks: out, step};
+}
+// Buckets of samples per pixel column: mean of mA, min of min, max of peak.
+function buckets(i0, i1, t0, t1, pw, key, loKey, hiKey){
+  const out = [], perPx = (t1-t0)/pw;
+  if (i1-i0 <= pw*1.5){
+    for (let i=i0;i<i1;i++){ const y=D[key][i]; if (y==null) continue;
+      out.push({t:D.t[i], y, lo: loKey? (D[loKey][i] ?? y): y, hi: hiKey? (D[hiKey][i] ?? y): y, i}); }
+    return out;
+  }
+  let b = null;
+  for (let i=i0;i<i1;i++){
+    const y = D[key][i]; if (y==null) continue;
+    const col = Math.floor((D.t[i]-t0)/perPx);
+    if (!b || b.col!==col){ if (b) out.push(fin(b)); b = {col, s:0, n:0, lo:Infinity, hi:-Infinity, t0:D.t[i], i}; }
+    b.s += y; b.n++; const lo = loKey? (D[loKey][i] ?? y): y, hi = hiKey? (D[hiKey][i] ?? y): y;
+    if (lo<b.lo) b.lo=lo; if (hi>b.hi) b.hi=hi; b.t1 = D.t[i];
+  }
+  if (b) out.push(fin(b));
+  function fin(b){ return {t:(b.t0+b.t1)/2, y:b.s/b.n, lo:b.lo, hi:b.hi, i:b.i}; }
+  return out;
+}
+
+function drawChart(cv, key, loKey, hiKey, color, bandColor, unit, minSpan, decimals){
+  const {g, w, h, pw, ph} = setupCanvas(cv);
+  const [t0, t1] = view();
+  const [i0, i1] = range(t0, t1);
+  const pts = buckets(Math.max(0,i0-1), Math.min(D.t.length, i1+1), t0, t1, pw, key, loKey, hiKey);
+  // y range
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts){
+    const a = (key==='ma' && scaleMode==='avg') ? p.y : p.lo, b = (key==='ma' && scaleMode==='avg') ? p.y : p.hi;
+    if (a<lo) lo=a; if (b>hi) hi=b;
+  }
+  if (!isFinite(lo)){ lo=0; hi=1; }
+  if (key==='ma' && scaleMode==='zero') lo = Math.min(0, lo);
+  if (hi-lo < minSpan){ const c=(hi+lo)/2; lo=c-minSpan/2; hi=c+minSpan/2; }
+  const padY = (hi-lo)*0.08; lo -= (key==='ma'&&scaleMode==='zero'&&lo>=0)?0:padY; hi += padY;
+  const X = t => PAD.l + (t-t0)/(t1-t0)*pw, Y = v => PAD.t + (1-(v-lo)/(hi-lo))*ph;
+  cv._map = {t0, t1, X, Y, lo, hi, pw};
+
+  // grid + y labels
+  g.font = '11px ' + css('--mono'); g.fillStyle = C.text; g.strokeStyle = C.grid; g.lineWidth = 1;
+  const yt = niceTicks(lo, hi, Math.max(3, Math.floor(ph/45)));
+  g.textAlign='right'; g.textBaseline='middle';
+  for (const v of yt.ticks){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(PAD.l,y); g.lineTo(w-PAD.r,y); g.stroke();
+    g.fillText(v.toFixed(yt.step<0.01?3:yt.step<0.1?2:yt.step<1?1:0), PAD.l-8, y); }
+  // x labels
+  const xt = niceTicks(t0, t1, Math.max(3, Math.floor(pw/110)));
+  g.textAlign='center'; g.textBaseline='top';
+  for (const t of xt.ticks){ if (t < 0) continue; const x=Math.round(X(t))+.5; g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke(); g.fillText(fmtT(t), x, PAD.t+ph+6); }
+
+  g.save(); g.beginPath(); g.rect(PAD.l, PAD.t, pw, ph); g.clip();
+  // selection
+  if (sel){ g.fillStyle = C.sel; const a=X(sel[0]), b=X(sel[1]); g.fillRect(Math.min(a,b), PAD.t, Math.abs(b-a), ph); }
+  // band (lowest..highest) then the average line
+  if (pts.length && bandColor){
+    g.fillStyle = bandColor; g.beginPath();
+    pts.forEach((p,k)=>{ const x=X(p.t), y=Y(p.hi); k? g.lineTo(x,y) : g.moveTo(x,y); });
+    for (let k=pts.length-1;k>=0;k--) g.lineTo(X(pts[k].t), Y(pts[k].lo));
+    g.closePath(); g.fill();
+  }
+  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin='round'; g.beginPath();
+  let gap = false;
+  pts.forEach((p,k)=>{ const x=X(p.t), y=Y(p.y);
+    const brk = k && (p.t - pts[k-1].t) > Math.max(2, (t1-t0)/pw*4);  // meter paused or unplugged
+    (k===0||brk) ? g.moveTo(x,y) : g.lineTo(x,y); });
+  g.stroke();
+  // marks
+  g.setLineDash([4,4]); g.strokeStyle = C.mark; g.lineWidth = 1; g.fillStyle = css('--soft'); g.textAlign='left'; g.textBaseline='top';
+  for (const m of marks){ if (m.t<t0||m.t>t1) continue; const x=Math.round(X(m.t))+.5;
+    g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke(); if (key==='ma') g.fillText(m.label, x+4, PAD.t+2); }
+  g.setLineDash([]);
+  // crosshair
+  if (hoverT!=null && hoverT>=t0 && hoverT<=t1){ const x=Math.round(X(hoverT))+.5; g.strokeStyle='#ffffff55'; g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke(); }
+  g.restore();
+  g.strokeStyle = '#ffffff22'; g.strokeRect(PAD.l+.5, PAD.t+.5, pw, ph);
+  return {i0, i1, pts};
+}
+
+let lastI = null;
+function draw(){
+  const r = drawChart($('cvI'), 'ma', 'min', 'peak', C.cur, C.band, 'mA', 2, 1);
+  drawChart($('cvV'), 'v', null, null, C.volt, null, 'V', 0.02, 3);
+  lastI = r;
+  updateKpis(r.i0, r.i1);
+  showSegments(); showSelection();
+}
+
+// ---- numbers -------------------------------------------------------------
+function updateKpis(i0, i1){
+  const n = D.t.length, [t0,t1] = view();
+  const label = span===0 ? 'whole run' : `last ${fmtDur(t1-t0)}`+(paused?' (paused)':'');
+  if (!n){ ['kNow','kAvg','kPeak','kMin','kV','kW','kMah','kRun','kTime'].forEach(k=>$(k).textContent='–'); return; }
+  const L = n-1;
+  setN('kNow', n1(D.ma[L]), 'mA'); $('kNowD').textContent = `peak ${n1(D.peak[L])} mA`;
+  const s = stats(i0, i1) || {};
+  setN('kAvg', n1(s.avg), 'mA'); $('kAvgD').textContent = label;
+  setN('kPeak', n1(s.peak), 'mA'); $('kPeakD').textContent = s.peakT!=null ? `at ${fmtT(s.peakT)}` : label;
+  setN('kMin', n1(s.min), 'mA'); $('kMinD').textContent = 'lowest reading';
+  setN('kV', n3(D.v[L]), 'V'); $('kVD').textContent = isFinite(s.vLo) ? `low ${n3(s.vLo)} V` : 'close VBUS jumper';
+  setN('kW', s.mw!=null? n1(s.mw):'–', 'mW'); $('kWD').textContent = 'average';
+  setN('kMah', n2(D.mah[L]), 'mAh'); $('kMahD').textContent = D.mwh[L]!=null ? `${n1(D.mwh[L])} mWh` : 'since reset';
+  const cap = +$('cap').value || 700;
+  $('kRun').textContent = fmtH(cap / s.avg);
+  $('kTime').textContent = fmtT(D.t[L]);
+  $('kTimeD').textContent = `${n.toLocaleString()} lines`;
+  $('iSub').textContent = label; $('vSub').textContent = label;
+}
+function setN(id, v, unit){ const el=$(id); el.textContent = v; if (v!=='–'){ const s=document.createElement('small'); s.textContent=unit; el.appendChild(s); } }
+
+function segmentRows(){
+  const rows = [], n = D.t.length; if (!n || !marks.length) return rows;
+  const ms = [...marks].sort((a,b)=>a.t-b.t);
+  for (let k=0;k<ms.length;k++){
+    const a = ms[k].t, b = k+1<ms.length ? ms[k+1].t : D.t[n-1];
+    const [i0, i1] = [lowerBound(D.t, a+1e-9), lowerBound(D.t, b+1e-9)];
+    const s = stats(i0, i1);
+    rows.push({label: ms[k].label, from:a, cur: k===ms.length-1, s});
+  }
+  return rows;
+}
+function showSegments(){
+  const box = $('segs'), rows = segmentRows(), cap = +$('cap').value || 700;
+  box.textContent = '';
+  if (!rows.length){ const p=document.createElement('div'); p.className='empty';
+    p.textContent = 'No marks yet. Press a mark chip (idle, armed, ...) when the controller changes state; each segment runs to the next mark.'; box.appendChild(p); return; }
+  const tb = document.createElement('table');
+  const hd = ['State','From','Length','Avg mA','Peak mA','Floor mA','Avg V','mAh','Runtime'];
+  const tr = tb.insertRow(); hd.forEach(h=>{ const th=document.createElement('th'); th.textContent=h; tr.appendChild(th); });
+  for (const r of rows){
+    const s = r.s || {}; const row = tb.insertRow(); if (r.cur) row.className='cur';
+    [r.label + (r.cur?' (now)':''), fmtT(r.from), fmtDur(s.dur), n1(s.avg), n1(s.peak), n1(s.min), n3(s.vAvg), n2(s.mah), fmtH(cap/s.avg)]
+      .forEach(v=>{ row.insertCell().textContent = v; });
+    row.style.cursor='pointer'; row.title='Select this segment on the graph';
+    row.onclick = () => { const nx = marks.filter(m=>m.t>r.from).sort((a,b)=>a.t-b.t)[0]; sel=[r.from, nx? nx.t : D.t[D.t.length-1]]; draw(); };
+  }
+  box.appendChild(tb);
+}
+function showSelection(){
+  const box = $('sel'); box.textContent = '';
+  if (!sel || Math.abs(sel[1]-sel[0])<0.05){ box.className='empty'; box.textContent='Nothing selected.'; $('selSub').textContent='drag on a graph'; return; }
+  const a=Math.min(...sel), b=Math.max(...sel), [i0,i1]=range(a,b), s=stats(i0,i1);
+  $('selSub').textContent = `${fmtT(a)} to ${fmtT(b)}`;
+  if (!s){ box.className='empty'; box.textContent='No lines in that stretch.'; return; }
+  box.className='selstats';
+  const cap = +$('cap').value || 700;
+  const items = [['Length', fmtDur(b-a)], ['Average', n2(s.avg)+' mA'], ['Peak', n1(s.peak)+' mA at '+fmtT(s.peakT)], ['Floor', n1(s.min)+' mA'],
+    ['Charge', n3(s.mah)+' mAh'], ['Power', s.mw!=null? n1(s.mw)+' mW':'–'], ['Cell', s.vAvg? `${n3(s.vAvg)} V (${n3(s.vLo)} to ${n3(s.vHi)})`:'–'],
+    ['Runtime', fmtH(cap/s.avg)+` on ${cap} mAh`], ['Lines', s.n.toLocaleString()]];
+  for (const [k,v] of items){ const x=document.createElement('span'); x.textContent=k; const y=document.createElement('span'); y.textContent=v; box.append(x,y); }
+}
+function showStatus(){
+  const dot = $('dot'), txt = $('statusText');
+  if (status.error){ dot.className='dot bad'; txt.textContent='console stopped'; return; }
+  const src = status.source || '';
+  if (!live){ dot.className='dot warn'; txt.textContent = src; }
+  else if (!status.connected){ dot.className='dot bad'; txt.textContent = `${src}: not connected`; }
+  else if (!status.receiving){ dot.className='dot warn'; txt.textContent = `${src}: no data`; }
+  else { dot.className='dot ok'; txt.textContent = `${src}: live` + (status.recording? ' · recording':''); }
+  const inf = status.info || {};
+  $('fwPill').textContent = [inf.fw ? 'fw '+inf.fw : 'meter', inf.chip, inf.temp_C && inf.temp_C!=='nan' ? inf.temp_C+' °C die' : null, inf.conv_s ? inf.conv_s+' conv/s' : null].filter(Boolean).join(' · ');
+  const ban = $('banner');
+  if (inf.ina === '0'){ ban.style.display='block'; ban.textContent='The meter can\'t see the INA228: check the STEMMA QT cable and SDA/SCL pins.'; }
+  else if (inf.conv_s && +inf.conv_s < 500){ ban.style.display='block'; ban.textContent=`The meter read only ${inf.conv_s} conversions/s (about 580 expected, ${inf.late||0} without the ready flag): averages may miss short bursts. The mAh and mWh totals are still exact.`; }
+  else if (live && status.connected && status.columns && !status.columns.includes('min_mA')){ ban.style.display='block'; ban.textContent='The meter runs the older firmware (1.x): the graph works, but the floor band, mWh and 10 ms mode need power meter fw 2.0.'; }
+  else ban.style.display='none';
+  document.querySelectorAll('.live-only').forEach(e=>e.style.display = live? '' : 'none');
+  $('btnRec').classList.toggle('on', !!status.recording);
+  $('btnRec').textContent = status.recording ? '■ Stop' : '● Record';
+  $('btnRec').title = status.rec_path ? (status.recording ? 'Recording to ' : 'Last saved to ') + status.rec_path : 'Save to docs/test-reports/';
+  const fast = inf.line_ms === '10';
+  document.querySelectorAll('[data-rate]').forEach(b=>b.classList.toggle('on', (b.dataset.rate==='f')===fast));
+}
+let logSig = '';
+function showLog(lines){
+  const sig = lines.length + (lines.length? lines[lines.length-1][0] : '');
+  if (sig===logSig) return; logSig = sig;
+  const box = $('log'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 8; box.textContent = '';
+  for (const [t, s] of lines){ const d=document.createElement('div'); const ts=document.createElement('span'); ts.className='ts';
+    ts.textContent = new Date(t*1000).toLocaleTimeString() + '  '; d.append(ts, document.createTextNode(s)); box.appendChild(d); }
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// ---- tooltip & mouse ------------------------------------------------------
+const tip = $('tip');
+function nearest(t){ const i = lowerBound(D.t, t); if (i<=0) return 0; if (i>=D.t.length) return D.t.length-1; return (t-D.t[i-1] < D.t[i]-t) ? i-1 : i; }
+function showTip(ev, cv){
+  const m = cv._map; if (!m || !D.t.length){ tip.style.display='none'; return; }
+  const rect = cv.getBoundingClientRect(), x = ev.clientX - rect.left;
+  if (x < PAD.l || x > PAD.l + m.pw){ hoverT=null; tip.style.display='none'; draw(); return; }
+  const t = m.t0 + (x-PAD.l)/m.pw*(m.t1-m.t0);
+  // With many lines per pixel, report the pixel's bucket, not one line.
+  const perPx = (m.t1-m.t0)/m.pw, [i0,i1] = range(t-perPx/2, t+perPx/2);
+  let s, at;
+  if (i1-i0 > 1){ s = stats(i0,i1); at = `${fmtT(D.t[i0])}–${fmtT(D.t[i1-1])} (${i1-i0} lines)`; }
+  else { const i = nearest(t); s = {avg:D.ma[i], peak:D.peak[i]??D.ma[i], min:D.min[i]??D.ma[i], vAvg:D.v[i], mw:D.mw[i]}; at = fmtT(D.t[i]); hoverT = D.t[i]; }
+  if (i1-i0 > 1) hoverT = t;
+  tip.textContent = '';
+  const add = (color, val, lab) => { const d=document.createElement('div'); if (color){ const k=document.createElement('span'); k.className='k'; k.style.borderColor=color; d.appendChild(k); }
+    const b=document.createElement('b'); b.textContent=val; d.append(b, document.createTextNode(' '+lab)); tip.appendChild(d); };
+  const hd = document.createElement('div'); hd.className='t'; hd.textContent = at; tip.appendChild(hd);
+  add(C.cur, n1(s.avg)+' mA', 'average');
+  add(null, `${n1(s.min)} to ${n1(s.peak)} mA`, 'range');
+  add(C.volt, n3(s.vAvg)+' V', 'cell');
+  if (s.mw!=null) add(null, n1(s.mw)+' mW', 'power');
+  tip.style.display='block';
+  const tx = Math.min(ev.clientX + 16, window.innerWidth - tip.offsetWidth - 8);
+  tip.style.left = tx+'px'; tip.style.top = (ev.clientY + 14)+'px';
+  draw();
+}
+let drag = null;
+for (const cv of [$('cvI'), $('cvV')]){
+  cv.addEventListener('pointermove', ev => {
+    if (drag){ const m=cv._map, x=ev.clientX-cv.getBoundingClientRect().left; sel=[drag, m.t0+(Math.max(PAD.l,Math.min(PAD.l+m.pw,x))-PAD.l)/m.pw*(m.t1-m.t0)]; }
+    showTip(ev, cv);
+  });
+  cv.addEventListener('pointerleave', () => { hoverT=null; tip.style.display='none'; draw(); });
+  cv.addEventListener('pointerdown', ev => { const m=cv._map; if(!m) return; const x=ev.clientX-cv.getBoundingClientRect().left; if (x<PAD.l) return;
+    drag = m.t0 + (x-PAD.l)/m.pw*(m.t1-m.t0); sel = null; cv.setPointerCapture(ev.pointerId); });
+  cv.addEventListener('pointerup', () => { if (sel && Math.abs(sel[1]-sel[0]) < (cv._map.t1-cv._map.t0)/400) sel=null; drag=null; draw(); });
+  cv.addEventListener('wheel', ev => {
+    ev.preventDefault(); if (!D.t.length) return;
+    const m = cv._map, x = ev.clientX - cv.getBoundingClientRect().left;
+    const tc = m.t0 + (Math.max(PAD.l,Math.min(PAD.l+m.pw,x))-PAD.l)/m.pw*(m.t1-m.t0);
+    const cur = m.t1 - m.t0, f = ev.deltaY > 0 ? 1.25 : 0.8;
+    const full = D.t[D.t.length-1] - D.t[0];
+    let ns = Math.max(2, Math.min(cur*f, Math.max(full, 2)));
+    const frac = (tc - m.t0)/cur;
+    let end = tc + (1-frac)*ns;
+    if (end >= D.t[D.t.length-1] - 0.05 && !paused){ span = ns; viewEnd = null; }
+    else { span = ns; viewEnd = Math.min(end, D.t[D.t.length-1]); setPaused(true); }
+    document.querySelectorAll('#spans button').forEach(b=>b.classList.remove('on'));
+    draw();
+  }, {passive:false});
+}
+
+// ---- controls ----------------------------------------------------------------
+async function post(url, body){ const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})}); return r.json(); }
+function setSpan(s){ span = s; viewEnd = paused && D.t.length ? D.t[D.t.length-1] : null;
+  document.querySelectorAll('#spans button').forEach(b=>b.classList.toggle('on', +b.dataset.span===s)); draw(); }
+function setPaused(p){ paused = p; if (p && viewEnd==null && D.t.length) viewEnd = D.t[D.t.length-1]; if (!p) viewEnd = null;
+  $('btnPause').classList.toggle('on', p); $('btnPause').textContent = p ? 'Resume' : 'Pause'; draw(); }
+document.querySelectorAll('#spans button').forEach(b=>b.onclick=()=>setSpan(+b.dataset.span));
+document.querySelectorAll('#scales button').forEach(b=>b.onclick=()=>{ scaleMode=b.dataset.scale;
+  document.querySelectorAll('#scales button').forEach(x=>x.classList.toggle('on', x===b)); draw(); });
+document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>post('/api/cmd',{c:b.dataset.rate}));
+$('btnPause').onclick = () => setPaused(!paused);
+$('btnReset').onclick = async () => { if (status.recording) await post('/api/record',{on:false}); await post('/api/cmd',{c:'r'}); };
+$('btnRec').onclick = () => post('/api/record', {on: !status.recording, label: $('runName').value || 'run'}).then(poll1);
+async function mark(label){ const m = await post('/api/mark', {label}); marks.push(m); draw(); }
+document.querySelectorAll('[data-mark]').forEach(b=>b.onclick=()=>mark(b.dataset.mark));
+$('markName').addEventListener('keydown', ev => { if (ev.key==='Enter' && ev.target.value.trim()){ mark(ev.target.value.trim()); ev.target.value=''; ev.target.blur(); } });
+$('cap').value = localStorage.getItem('bzp.cap') || 700;
+$('cap').oninput = () => { localStorage.setItem('bzp.cap', $('cap').value); draw(); };
+$('btnCopy').onclick = () => {
+  const cap = +$('cap').value || 700, rows = segmentRows();
+  const lines = ['| State | Length | Avg mA | Peak mA | Floor mA | Avg V | mAh | Runtime on '+cap+' mAh |', '|---|---:|---:|---:|---:|---:|---:|---:|'];
+  for (const r of rows){ const s=r.s||{}; lines.push(`| ${r.label} | ${fmtDur(s.dur)} | ${n1(s.avg)} | ${n1(s.peak)} | ${n1(s.min)} | ${n3(s.vAvg)} | ${n2(s.mah)} | ${fmtH(cap/s.avg)} |`); }
+  navigator.clipboard.writeText(lines.join('\n')).then(()=>{ $('btnCopy').textContent='copied'; setTimeout(()=>$('btnCopy').textContent='copy table', 1500); });
+};
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName==='INPUT') return;
+  if (ev.key===' '){ ev.preventDefault(); setPaused(!paused); }
+  else if (ev.key==='Escape'){ sel=null; draw(); }
+  else if (ev.key==='m' || ev.key==='M'){ ev.preventDefault(); $('markName').focus(); }
+  else if ((ev.key==='ArrowLeft'||ev.key==='ArrowRight') && D.t.length && span){
+    const step = span*0.25*(ev.key==='ArrowLeft'?-1:1); setPaused(true);
+    viewEnd = Math.max(D.t[0]+span*0.5, Math.min(D.t[D.t.length-1], (viewEnd??D.t[D.t.length-1]) + step)); draw(); }
+});
+window.addEventListener('resize', draw);
+function poll1(){}
+poll();
+</script>
+</body>
+</html>
