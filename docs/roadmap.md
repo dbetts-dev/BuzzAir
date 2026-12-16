@@ -134,7 +134,7 @@ Smaller items:
   than the others, may be faulty.
   - Dec 16 baseline (fw 1.2.0, #31 on its cell, INA228 meter on #17,
     see `power-meter.md`): about 107 mA steady, peaks about 125 mA.
-  - fw 1.3.0 (on #31 only so far): 80 MHz CPU, game LED brightness
+  - fw 1.4.0 (on #31 only so far): 80 MHz CPU, game LED brightness
     80 → 40, and deep sleep after 10 min on battery with no Hive (a
     button press wakes it). Measure against the baseline, then rerun
     the integrity suite before it goes to the fleet.

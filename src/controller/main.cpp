@@ -186,7 +186,7 @@ static uint32_t sync_last_flash = 0xFFFFFFFF;
 // blinding anyone or wasting battery.
 static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 
-// 40/255 (was 80 before fw 1.3.0): armed is solid white, all three
+// 40/255 (was 80 before fw 1.4.0): armed is solid white, all three
 // colors lit, so this halves the LED's share of the draw.
 static constexpr uint8_t LED_GAME_BRIGHTNESS = 40;
 
@@ -1063,7 +1063,7 @@ void setup() {
 #endif
   Serial.begin(115200);
   // 80 MHz, not the default 240: the loop does little, and the CPU is
-  // the second-biggest draw after the radio (fw 1.3.0). 80 is the
+  // the second-biggest draw after the radio (fw 1.4.0). 80 is the
   // lowest speed Wi-Fi/ESP-NOW runs at. Press timestamps use micros(),
   // which does not depend on the CPU clock.
   setCpuFrequencyMhz(CONTROLLER_CPU_MHZ);
