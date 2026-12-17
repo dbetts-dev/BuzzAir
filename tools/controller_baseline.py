@@ -112,12 +112,18 @@ class Console:
         self.url = url.rstrip("/")
         self.presses = queue.Queue()
         self.status, self.status_at = None, 0.0
+        # A session id, as the console page sends: the Hive Bridge only
+        # admits a stream with one (a new id takes the stream over).
+        self.session = "baseline%08x" % (int(time.time()) & 0xFFFFFFFF)
         threading.Thread(target=self.listen, daemon=True).start()
 
     def listen(self):
         while True:
             try:
-                with urllib.request.urlopen(self.url + "/events", timeout=60) as r:
+                req = urllib.request.Request(
+                    "%s/events?id=%s" % (self.url, self.session),
+                    headers={"Accept": "text/event-stream"})
+                with urllib.request.urlopen(req, timeout=60) as r:
                     replay_until = time.time() + 2  # old lines come first
                     for raw in r:
                         text = raw.decode(errors="replace")
@@ -147,7 +153,8 @@ class Console:
     def send(self, obj):
         try:
             req = urllib.request.Request(self.url + "/send",
-                                         data=json.dumps(obj).encode())
+                                         data=json.dumps(obj).encode(),
+                                         headers={"Content-Type": "application/json"})
             urllib.request.urlopen(req, timeout=5).close()
             return True
         except urllib.error.HTTPError as e:
