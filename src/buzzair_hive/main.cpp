@@ -65,6 +65,17 @@
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
 //   {"buzzair":"test","mode":"stop"}
+//   {"buzzair":"power","id":"1","hold_s":60,"radio":"ps",
+//    "interval_ms":500,"window_ms":100,"cpu_mhz":160,"tx_dbm":8,
+//    "led":"off","hello_s":15,"sensors":false,"marker":true}
+//                               bench power lab (fw 1.5.0): one
+//                               controller takes a test setting for
+//                               hold_s, then goes back to normal by
+//                               itself. radio: on, ps, light, off,
+//                               deep; led: game, off, white. Omitted
+//                               fields stay as they are. hold_s 0 =
+//                               back to normal now. See packet.h
+//                               PowerPacket, tools/power_matrix.py.
 //   {"buzzair":"show","effect":"wave","secs":60}   LED light show on
 //                               the controllers (fw 0.11.0+), game IDLE
 //                               only; effects in packet.h SHOW_NAMES,
@@ -1738,6 +1749,52 @@ static void set_channel_cmd(JsonDocument &in) {
   reply_channel();
 }
 
+// Bench power lab: see the command list at the top and packet.h.
+static void power_command(JsonDocument &in) {
+  const int idx = label_from_id(in["id"] | "");
+  JsonDocument doc;
+  if (idx < 0 || !is_alive((uint8_t)idx)) {
+    test_error("power: id must be an alive controller");
+    return;
+  }
+  static uint16_t power_seq = 0;
+  PowerPacket p{};
+  p.type = PKT_POWER;
+  p.seq = ++power_seq;
+  memcpy(p.mac, labels[idx], 6);
+  p.hold_s = in["hold_s"] | 60;
+  const char *radio = in["radio"] | "on";
+  p.radio = strcmp(radio, "ps") == 0      ? POWER_RADIO_PS
+            : strcmp(radio, "light") == 0 ? POWER_RADIO_LIGHT
+            : strcmp(radio, "off") == 0   ? POWER_RADIO_OFF
+            : strcmp(radio, "deep") == 0  ? POWER_RADIO_DEEP
+                                          : POWER_RADIO_ON;
+  p.interval_ms = in["interval_ms"] | 0;
+  p.window_ms = in["window_ms"] | 0;
+  p.cpu_mhz = in["cpu_mhz"] | 0;
+  const float dbm = in["tx_dbm"] | 0.0f;
+  p.tx_qdbm = dbm > 0 ? (uint8_t)constrain((int)(dbm * 4 + 0.5f), 8, 84) : 0;
+  const char *led = in["led"] | "game";
+  p.led = strcmp(led, "off") == 0     ? POWER_LED_OFF
+          : strcmp(led, "white") == 0 ? POWER_LED_WHITE
+                                      : POWER_LED_GAME;
+  p.hello_s = in["hello_s"] | 0;
+  if (!(in["sensors"] | true)) p.flags |= POWER_FLAG_NO_SENSORS;
+  if (in["marker"] | false) p.flags |= POWER_FLAG_MARKER;
+  // 3x, 20 ms apart, like the OTA session packets; the controller acts
+  // once per seq. Bench only, so the short block is fine.
+  for (int i = 0; i < 3; i++) {
+    esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&p), sizeof(p));
+    if (i < 2) delay(20);
+  }
+  doc["buzzair"] = "power_sent";
+  doc["id"] = in["id"];
+  doc["seq"] = p.seq;
+  doc["hold_s"] = p.hold_s;
+  doc["radio"] = radio;
+  send_line(doc);
+}
+
 static void strip_command(JsonDocument &in);
 static bool strip_present();
 static void handle_buzzair_cmd(JsonDocument &in) {
@@ -1860,6 +1917,8 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "identify_hive";
     send_line(doc);
+  } else if (strcmp(cmd, "power") == 0) {
+    power_command(in);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
   } else if (strcmp(cmd, "show") == 0) {
