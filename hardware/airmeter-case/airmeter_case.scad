@@ -26,12 +26,14 @@ i_t = 1.6;
 i_under = 3.0;                   // room under the board (header pins or wires)
 tb_h = 8.5;                      // [GUESS] terminal block above the PCB (5832 is 10.1 tall overall)
 gap_xi = 8.0;                    // between the boards: STEMMA QT plug + bend
-splice_l = 12.0;                 // lead end: splice of the two minus wires + meter GND
+splice_l = 16.0;                 // lead end: splices (each hole's 2 pigtails joined, minus wires + meter GND)
 wire_lane = 8.0;                 // +Y side of the INA228: wires into the terminal block
 
 // ---------- leads ----------
-lead_w = 4.4;                    // [GUESS] twin lead, flat: width
-lead_h = 2.2;                    // [GUESS] twin lead, flat: height
+wire_d = 1.7;                    // [GUESS] one 22 AWG wire with insulation
+lead_n = 4;                       // wires per hole: JST SM pair + Adafruit JST PH pair, side by side
+lead_w = lead_n*wire_d + 0.4;    // hole width
+lead_h = wire_d + 0.1;           // hole height
 lead_y = [-7, 7];                // OUT, IN
 clamp = 0.3;                     // how much the lid tab squeezes the lead
 
@@ -42,7 +44,7 @@ close = "snap";                 // snap | screws
 boss_d = 5.0; pilot_d = 1.7; screw_d = 2.3; head_d = 4.2;   // screws: 4 x M2 x 16 self-tapping
 // snap: 4 springy tabs hang from the lid inside the long walls; a hook on each clicks into a
 // groove in the wall. Lift the lid from the pry notch in the middle of the +Y rim.
-snap_x = [13, 61];               // tab centres along X (clear of the boards and anchors)
+snap_x = [13, 63];               // tab centres along X (clear of the boards and anchors)
 snap_w = 8; snap_t = 1.2; snap_len = 9; snap_hook = 0.7; snap_gap = 0.15;
 
 in_l = x_l + gap_xi + i_l + splice_l + 2*fit;
@@ -91,8 +93,8 @@ module base() {
                         translate([-fit, -fit, i_under]) cube([5, 5, 5]);
                     }
                 // zip-tie anchors for the leads
-                for (y = lead_y) translate([in_l - splice_l + 2, in_w/2 + y - 3.5, 0])
-                    difference() { cube([4, 7, 3.2]); translate([-0.1, 1.5, -0.1]) cube([4.2, 4, 1.8]); }
+                for (y = lead_y) translate([in_l - 7, in_w/2 + y - lead_w/2 - 1, 0])
+                    difference() { cube([4, lead_w + 2, 3.2]); translate([-0.1, 1.5, -0.1]) cube([4.2, lead_w - 1, 1.8]); }
             }
         }
         // screw pilots

@@ -7,7 +7,17 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v2 (current draft, not printed)
+## v3 (current draft, not printed)
+
+- Each lead hole takes 4 x 22 AWG wires side by side (a JST SM 2-pin
+  pigtail and an Adafruit JST PH battery pigtail in parallel), so the
+  meter goes between either connector type: hole 7.2 x 1.8 mm from
+  `wire_d = 1.7` (guess, measure one wire). Lid tabs still press each
+  row 0.3 mm.
+- Splice bay at the lead end grown to 16 mm (case now 75.6 x 33 x 18 mm),
+  zip-tie anchors widened to match and moved toward the end wall.
+
+## v2 (superseded)
 
 - Snap-on lid, no screws: four springy tabs (8 mm wide, 1.2 mm thick,
   9 mm long) hang from the lid just inside the long walls, and a 0.7 mm
