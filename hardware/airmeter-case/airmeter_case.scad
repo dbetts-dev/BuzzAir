@@ -14,7 +14,7 @@ part = "assembly";      // base | lid | assembly | exploded | lid_inplace | mock
 // ---------- Seeed XIAO ESP32-C5 ----------
 x_l = 21.0; x_w = 17.8;          // [DATASHEET]
 x_t = 1.2;                       // [GUESS] PCB thickness
-x_under = 2.0;                   // no pins under the board (Dave, Dec 16); 2 mm for solder bumps from the castellated pins
+x_under = 1.0;                   // no pins under the board (Dave, Dec 16); 1 mm is enough (Dave, Dec 17)
 x_parts = 3.4;                   // [GUESS] tallest part on top (USB-C shell)
 usb_z = 1.6;                     // [GUESS] USB-C centre above the PCB top
 usb_w = 9.8; usb_h = 4.0;        // opening for the plug's metal shell (plug body stays outside)
@@ -27,7 +27,7 @@ i_peg_d = 2.1;                   // locating pegs through those holes (M2.5 hole
 stemma_y = 9.0;                  // [DATASHEET] STEMMA QT sockets: centre about 0.36 in from the header edge
 tb_x = 7.6; tb_l = 10.2; tb_d = 7.4;   // [DATASHEET] terminal block footprint on the fab print
 i_t = 1.6;
-i_under = 2.0;                   // no pins under the board (Dave, Dec 16); 2 mm for solder bumps from header holes
+i_under = 1.0;                   // no pins under the board (Dave, Dec 16); 1 mm is enough (Dave, Dec 17)
 tb_h = 8.6;                      // [MEASURED] Dave, Dec 16: terminal block top above the PCB top
 gap_xi = 8.0;                    // between the boards: STEMMA QT plug + bend
 splice_l = 12.0;                 // lead end: splices (each hole's 2 pigtails joined, minus wires + meter GND)

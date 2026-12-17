@@ -17,8 +17,8 @@ XIAO's castellated pins and their solder bumps are.
   edges and the whole underside are open for soldering, wires and
   solder bumps. Nothing sits under the middle of the boards, so the
   back pads (BAT+/BAT-, test pads) are clear too.
-- 2 mm clear under both boards (was 1), so the case is 71.2 x 33.1 x
-  17.1 mm.
+- 1 mm clear under both boards (Dave: no more needed); case 71.2 x
+  33.1 x 16.1 mm.
 - "USB" on the lid turned 180°.
 
 ## v8 (superseded)
