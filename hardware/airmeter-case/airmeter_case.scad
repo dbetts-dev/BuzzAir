@@ -21,7 +21,11 @@ usb_w = 9.8; usb_h = 4.0;        // opening for the plug's metal shell (plug bod
 usb_stick = 1.0;                 // [GUESS] receptacle sticks out past the PCB edge
 
 // ---------- Adafruit 5832 INA228 ----------
-i_l = 25.8; i_w = 20.2;          // [DATASHEET] 1.0 x 0.8 in, long side along X
+i_l = 25.4; i_w = 20.32;         // [DATASHEET] Adafruit fab print: 1.00 x 0.80 in, long side along X
+i_hole_in = 2.54;                // [DATASHEET] mounting holes 0.10 in in from the corners on the terminal-block edge (0.80 in apart)
+i_peg_d = 2.1;                   // locating pegs through those holes (M2.5 holes)
+stemma_y = 9.0;                  // [DATASHEET] STEMMA QT sockets: centre about 0.36 in from the header edge
+tb_x = 7.6; tb_l = 10.2; tb_d = 7.4;   // [DATASHEET] terminal block footprint on the fab print
 i_t = 1.6;
 i_under = 1.0;                   // [MEASURED] no pins under the board (Dave, Dec 16): room for solder bumps only
 tb_h = 8.6;                      // [MEASURED] Dave, Dec 16: terminal block top above the PCB top
@@ -100,9 +104,12 @@ module base() {
                         cube([i_l + 2*(snug + rim_t), iy0 + i_w + snug + rim_t, i_under + i_t + rim_up]);
                     translate([i0 - snug, -1, i_under]) cube([i_l + 2*snug, iy0 + i_w + snug + 1, 10]);
                     translate([i0 + ledge, iy0 + ledge, -1]) cube([i_l - 2*ledge, i_w - 2*ledge, 20]);
-                    for (ex = [i0 - 5, i0 + i_l - 2]) translate([ex, iy0 + i_w/2 - stemma_w/2, i_under]) cube([7, stemma_w, 20]);
-                    translate([i0 + i_l - 2, iy0 + i_w/2 - stemma_w/2, -1]) cube([7, stemma_w, 20]);
+                    for (ex = [i0 - 5, i0 + i_l - 2]) translate([ex, iy0 + stemma_y - stemma_w/2, i_under]) cube([7, stemma_w, 20]);
+                    translate([i0 + i_l - 2, iy0 + stemma_y - stemma_w/2, -1]) cube([7, stemma_w, 20]);
                 }
+                // INA228 locating pegs through its two mounting holes
+                for (hx = [i_hole_in, i_l - i_hole_in]) translate([i0 + hx, iy0 + i_w - i_hole_in, 0])
+                    cylinder(d = i_peg_d, h = i_under + i_t + 0.8);
                 // zip-tie anchors for the leads
                 for (y = lead_y) translate([in_l - 7, in_w/2 + y - lead_w/2 - 1, 0])
                     difference() { cube([4, lead_w + 2, 3.2]); translate([-0.1, 1.5, -0.1]) cube([4.2, lead_w - 1, 1.8]); }
@@ -185,7 +192,7 @@ module mock() inside() {
     color("#2a6") translate([x0, xy0, x_under]) cube([x_l, x_w, x_t]);
     color("silver") translate([x0 - usb_stick, xy0 + x_w/2 - 4.5, x_under + x_t]) cube([7.5, 9, 3.2]);
     color("#321a5a") translate([i0, iy0, i_under]) cube([i_l, i_w, i_t]);
-    color("#2a8a3a") translate([i0 + 4, iy0 + i_w - 7.5, i_under + i_t]) cube([10.5, 7.5, tb_h]);
+    color("#2a8a3a") translate([i0 + tb_x, iy0 + i_w - tb_d, i_under + i_t]) cube([tb_l, tb_d, tb_h]);
     color("#c33") for (y = lead_y) translate([in_l - splice_l, in_w/2 + y - lead_w/2, in_h - lip_h - lead_h]) cube([splice_l + wall + 8, lead_w, lead_h]);
 }
 

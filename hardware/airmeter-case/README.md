@@ -7,7 +7,16 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v6 (current draft, not printed)
+## v7 (current draft, not printed)
+
+- INA228 from Adafruit's fab print (Dave): board 25.4 x 20.32 mm (was
+  25.8 x 20.2 from the store listing), two locating pegs (2.1 mm) through
+  its mounting holes 0.10 in in from the corners on the terminal-block
+  edge, STEMMA QT gaps moved to the sockets' real position (centre about
+  9 mm from the header edge), terminal block shown centred on that edge.
+  Case 71.2 x 33.1 x 16.1 mm.
+
+## v6 (superseded)
 
 - No pins under either board (Dave): both sit on 1 mm ledges (were 2
   and 3 mm), so the case is 71.6 x 33 x 16.1 mm. Lead holes confirmed
