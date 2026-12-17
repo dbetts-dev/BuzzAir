@@ -125,9 +125,9 @@ module lid() {
             inside() {
                 // hold-down pins: XIAO far corners, INA228 corners on the -Y side
                 for (p = [[x0 + x_l - 1.5, xy0 + 1.5], [x0 + x_l - 1.5, xy0 + x_w - 1.5]])
-                    translate([p[0], p[1], x_under + x_t + 0.2]) cylinder(d = 2.4, h = in_h);
+                    translate([p[0], p[1], x_under + x_t + 0.2]) cylinder(d = 2.4, h = in_h - (x_under + x_t + 0.2) + 0.01);
                 for (p = [[i0 + 1.5, iy0 + 1.5], [i0 + i_l - 1.5, iy0 + 1.5]])
-                    translate([p[0], p[1], i_under + i_t + 0.2]) cylinder(d = 2.4, h = in_h);
+                    translate([p[0], p[1], i_under + i_t + 0.2]) cylinder(d = 2.4, h = in_h - (i_under + i_t + 0.2) + 0.01);
             }
         }
         // countersunk screw holes
