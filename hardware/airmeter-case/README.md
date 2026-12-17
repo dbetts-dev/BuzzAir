@@ -14,8 +14,8 @@ are tagged, guesses are tagged `[GUESS]`.
   meter goes between either connector type: hole 7.2 x 1.8 mm from
   `wire_d = 1.7` (guess, measure one wire). Lid tabs still press each
   row 0.3 mm.
-- Splice bay at the lead end grown to 16 mm (case now 75.6 x 33 x 18 mm),
-  zip-tie anchors widened to match and moved toward the end wall.
+- Zip-tie anchors widened to match and moved toward the end wall.
+  Splice bay stays 12 mm (Dave: no more room needed); case 71.6 x 33 x 18 mm.
 
 ## v2 (superseded)
 
