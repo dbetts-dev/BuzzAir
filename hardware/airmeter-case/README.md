@@ -7,7 +7,13 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v5 (current draft, not printed)
+## v6 (current draft, not printed)
+
+- No pins under either board (Dave): both sit on 1 mm ledges (were 2
+  and 3 mm), so the case is 71.6 x 33 x 16.1 mm. Lead holes confirmed
+  ample.
+
+## v5 (superseded)
 
 - Terminal block height measured by Dave: 8.6 mm above the PCB top
   (`tb_h`, was a guess of 8.5). Still 1.5 mm under the lid; case

@@ -14,7 +14,7 @@ part = "assembly";      // base | lid | assembly | exploded | lid_inplace | mock
 // ---------- Seeed XIAO ESP32-C5 ----------
 x_l = 21.0; x_w = 17.8;          // [DATASHEET]
 x_t = 1.2;                       // [GUESS] PCB thickness
-x_under = 2.0;                   // room under the board (wires on the back pads; 8.5 if pins point down)
+x_under = 1.0;                   // [MEASURED] no pins under the board (Dave, Dec 16): room for solder bumps only
 x_parts = 3.4;                   // [GUESS] tallest part on top (USB-C shell)
 usb_z = 1.6;                     // [GUESS] USB-C centre above the PCB top
 usb_w = 9.8; usb_h = 4.0;        // opening for the plug's metal shell (plug body stays outside)
@@ -23,7 +23,7 @@ usb_stick = 1.0;                 // [GUESS] receptacle sticks out past the PCB e
 // ---------- Adafruit 5832 INA228 ----------
 i_l = 25.8; i_w = 20.2;          // [DATASHEET] 1.0 x 0.8 in, long side along X
 i_t = 1.6;
-i_under = 3.0;                   // room under the board (header pins or wires)
+i_under = 1.0;                   // [MEASURED] no pins under the board (Dave, Dec 16): room for solder bumps only
 tb_h = 8.6;                      // [MEASURED] Dave, Dec 16: terminal block top above the PCB top
 gap_xi = 8.0;                    // between the boards: STEMMA QT plug + bend
 splice_l = 12.0;                 // lead end: splices (each hole's 2 pigtails joined, minus wires + meter GND)
