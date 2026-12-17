@@ -169,7 +169,7 @@ def main():
                 console.send({"buzzair": "power", "id": a.id, "hold_s": 0})
             # Back on the Hive: wait out the hold, then up to a scan.
             time.sleep(max(0, hold - a.settle - a.measure) + (1 if not reboots else 0))
-            back_s, c = wait_alive(console, a.id, 60 if reboots else 15)
+            back_s, c = wait_alive(console, a.id, 60 if reboots else 30)
             c = c or {}
             avg = w["ma"] if w else None
             if step["name"] == "baseline" and avg is not None:
