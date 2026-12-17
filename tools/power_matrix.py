@@ -27,6 +27,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import queue
 import sys
 import time
@@ -193,8 +194,10 @@ def main():
         print("  note: it reports no battery voltage: still on USB?")
 
     stamp = time.strftime("%Y-%m-%d-%H%M")
+    # Untagged boards are named "?", which Windows refuses in a file name.
+    safe = re.sub(r"[^#A-Za-z0-9_-]", "", board) or "ctl" + str(a.id)
     base = os.path.normpath(os.path.join(
-        HERE, "..", "docs", "test-reports", "power-matrix-%s-%s" % (board, stamp)))
+        HERE, "..", "docs", "test-reports", "power-matrix-%s-%s" % (safe, stamp)))
     f = open(base + ".csv", "w", newline="")
     out = csv.DictWriter(f, FIELDS)
     out.writeheader()
