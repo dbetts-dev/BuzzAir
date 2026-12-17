@@ -7,7 +7,21 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v8 (current draft, not printed)
+## v9 (current draft, not printed)
+
+Dave (Dec 17): the v4-v8 ledge ring and side walls sat right where the
+XIAO's castellated pins and their solder bumps are.
+- Both boards are now held only at their 4 corners: a 1.5 mm square pad
+  under each corner (outside the pin rows, which start about 2.1 mm in
+  from the short edges) and a snug L-shaped guide around it. The long
+  edges and the whole underside are open for soldering, wires and
+  solder bumps. Nothing sits under the middle of the boards, so the
+  back pads (BAT+/BAT-, test pads) are clear too.
+- 2 mm clear under both boards (was 1), so the case is 71.2 x 33.1 x
+  17.1 mm.
+- "USB" on the lid turned 180°.
+
+## v8 (superseded)
 
 Dave's notes from looking over v7 (Dec 17):
 - Lid flat inside: antenna pocket removed.

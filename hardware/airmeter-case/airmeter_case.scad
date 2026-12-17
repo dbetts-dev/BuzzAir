@@ -14,7 +14,7 @@ part = "assembly";      // base | lid | assembly | exploded | lid_inplace | mock
 // ---------- Seeed XIAO ESP32-C5 ----------
 x_l = 21.0; x_w = 17.8;          // [DATASHEET]
 x_t = 1.2;                       // [GUESS] PCB thickness
-x_under = 1.0;                   // [MEASURED] no pins under the board (Dave, Dec 16): room for solder bumps only
+x_under = 2.0;                   // no pins under the board (Dave, Dec 16); 2 mm for solder bumps from the castellated pins
 x_parts = 3.4;                   // [GUESS] tallest part on top (USB-C shell)
 usb_z = 1.6;                     // [GUESS] USB-C centre above the PCB top
 usb_w = 9.8; usb_h = 4.0;        // opening for the plug's metal shell (plug body stays outside)
@@ -27,7 +27,7 @@ i_peg_d = 2.1;                   // locating pegs through those holes (M2.5 hole
 stemma_y = 9.0;                  // [DATASHEET] STEMMA QT sockets: centre about 0.36 in from the header edge
 tb_x = 7.6; tb_l = 10.2; tb_d = 7.4;   // [DATASHEET] terminal block footprint on the fab print
 i_t = 1.6;
-i_under = 1.0;                   // [MEASURED] no pins under the board (Dave, Dec 16): room for solder bumps only
+i_under = 2.0;                   // no pins under the board (Dave, Dec 16); 2 mm for solder bumps from header holes
 tb_h = 8.6;                      // [MEASURED] Dave, Dec 16: terminal block top above the PCB top
 gap_xi = 8.0;                    // between the boards: STEMMA QT plug + bend
 splice_l = 12.0;                 // lead end: splices (each hole's 2 pigtails joined, minus wires + meter GND)
@@ -45,7 +45,8 @@ clamp = 0.3;                     // (v1-v7 only: lid tabs squeezed the lead; rem
 fit = 0.4; wall = 2.0; floor_t = 1.6; lid_t = 1.8; r_out = 3.0;
 snug = 0.15;                     // board-to-pocket clearance per side (snug, not tight)
 rim_t = 1.2; rim_up = 1.0;       // pocket walls: thickness, height above the board top
-ledge = 1.2;                     // ledge ring under the board edge
+pad_s = 1.5;                     // v9 corner support pad (square), clear of the pins
+guide_l = 3.5;                   // v9 corner guide leg length along each edge
 notch_w = 7.0;                   // lift notch: room for a fingertip or small screwdriver
 stemma_w = 8.0;                  // gap for a STEMMA QT plug in the INA228 pocket
 lip_h = 2.0; lip_t = 1.0; lip_gap = 0.2;
@@ -88,25 +89,12 @@ module base() {
                     for (p = boss_xy) translate([p[0] - boss_d/2, p[1] - (p[1] < in_w/2 ? boss_d/2 : 0), 0])
                         cube([boss_d, boss_d/2, in_h - lip_gap]);
                 }
-                // XIAO pocket: snug walls on 3 sides (the USB end is the case wall), a ledge ring under
-                // the board's edge, and a lift notch at the far end
-                difference() {
-                    translate([x0 - 0.01, xy0 - snug - rim_t, 0])
-                        cube([x_l + snug + rim_t, x_w + 2*(snug + rim_t), x_under + x_t + rim_up]);
-                    translate([x0 - 1, xy0 - snug, x_under]) cube([x_l + snug + 1, x_w + 2*snug, 10]);
-                    translate([x0 + ledge, xy0 + ledge, -1]) cube([x_l - 2*ledge, x_w - 2*ledge, 20]);
-                    translate([x0 + x_l - 2, xy0 + x_w/2 - notch_w/2, -1]) cube([10, notch_w, 20]);
-                }
-                // INA228 pocket: the -Y case wall plus snug walls on the other 3 sides, open in the
-                // middle of both short edges for the STEMMA QT plugs; the +X opening is also the lift notch
-                difference() {
-                    translate([i0 - snug - rim_t, 0, 0])
-                        cube([i_l + 2*(snug + rim_t), iy0 + i_w + snug + rim_t, i_under + i_t + rim_up]);
-                    translate([i0 - snug, -1, i_under]) cube([i_l + 2*snug, iy0 + i_w + snug + 1, 10]);
-                    translate([i0 + ledge, iy0 + ledge, -1]) cube([i_l - 2*ledge, i_w - 2*ledge, 20]);
-                    for (ex = [i0 - 5, i0 + i_l - 2]) translate([ex, iy0 + stemma_y - stemma_w/2, i_under]) cube([7, stemma_w, 20]);
-                    translate([i0 + i_l - 2, iy0 + stemma_y - stemma_w/2, -1]) cube([7, stemma_w, 20]);
-                }
+                // v9: both boards are held only at their 4 corners: a 1.5 mm square pad under each
+                // corner (outside the pin rows, which start ~2.1 mm in from the short edges) and an
+                // L-shaped snug guide around it. The long edges (castellated pins, header holes) and the
+                // whole underside stay open for soldering and solder bumps.
+                corner_hold(x0, xy0, x_l, x_w, x_under, x_t);
+                corner_hold(i0, iy0, i_l, i_w, i_under, i_t);
                 // INA228 locating pegs through its two mounting holes
                 for (hx = [i_hole_in, i_l - i_hole_in]) translate([i0 + hx, iy0 + i_w - i_hole_in, 0])
                     cylinder(d = i_peg_d, h = i_under + i_t + 0.8);
@@ -180,8 +168,18 @@ module lid() {
             text("AirMeter", size = 6.5, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
         for (k = [0, 1]) translate([out_l - 5.5, out_w/2 + lead_y[k], z0 + lid_t - 0.6]) linear_extrude(1)
             text(k == 0 ? "OUT" : "IN", size = 2.6, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
-        translate([4, out_w/2, z0 + lid_t - 0.6]) rotate(90) linear_extrude(1)
+        translate([4, out_w/2, z0 + lid_t - 0.6]) rotate(-90) linear_extrude(1)
             text("USB", size = 2.6, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");
+    }
+}
+
+module corner_hold(px, py, l, w, under, t) {
+    for (cx = [0, 1], cy = [0, 1]) translate([px + cx*l, py + cy*w, 0]) mirror([cx, 0, 0]) mirror([0, cy, 0]) {
+        cube([pad_s, pad_s, under]);                                   // support pad under the corner
+        difference() {                                                 // snug L guide around the corner
+            translate([-snug - rim_t, -snug - rim_t, 0]) cube([guide_l + snug + rim_t, guide_l + snug + rim_t, under + t + rim_up]);
+            translate([-snug, -snug, -1]) cube([guide_l + 1, guide_l + 1, 20]);
+        }
     }
 }
 
