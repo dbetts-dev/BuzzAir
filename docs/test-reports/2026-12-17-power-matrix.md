@@ -1,4 +1,4 @@
-# Power matrix, Dec 17, 2026 (boards #31 and #32)
+# Power matrix, Dec 17, 2026 (boards #31, #32, #14, #16)
 
 Board #31 (controller 1, S3 SuperMini, MAC D4:05:92:49:8F:34) on its
 700 mAh cell through the AirMeter (#17, fw 3.0.1), USB unplugged.
@@ -164,3 +164,54 @@ the normal clock.
 - radio_off took 9 s to rejoin (S3: 3-4 s).
 
 Raw: `power-matrix-#14-2026-12-17-1457.csv` on Dave's laptop.
+
+## Board #16, Seeed XIAO ESP32-C5 (4:42-5:20 PM ET)
+
+Controller 11 (MAC 10:BD:A3:CE:82:E4), `controller_c5` build, cell
+through the meter to the BAT pads at ~3.85 V (DVM: BAT+ 3.85 V, 3V3
+3.29 V, no loss in the battery path). No battery divider on this build.
+
+On fw 1.5.2 the first light sleep with Wi-Fi running (light_25, then
+light_10 on a retry) killed the radio: it kept sleeping and waking
+(~19 mA, floor ~13 mA) but never sent again, and after the hold it sat
+at a flat ~62 mA until RST. Fw 1.5.3 makes the C5 stop Wi-Fi around
+every light sleep, which fixes it; on the C5 the plain and `wifioff`
+light steps are now the same thing. Once it hung, the USB port also
+stopped answering: flash needed BOOT+RST download mode.
+
+| Step | fw | Avg mA | vs normal | Peak | Min | Sleeps (refused, early, % asleep) |
+| --- | --- | --- | --- | --- | --- | --- |
+| baseline | 1.5.2 | 83.25 | 0 | 231 | 74.5 | |
+| led_off / led_white | 1.5.2 | 82.36 / 83.54 | ~0 / +1.2 | 197 | 74.5 | |
+| cpu_160 / cpu_240 | 1.5.2 | 85.37 / 85.80 | +2.1 / +2.6 | 268 | 74.2 | |
+| tx_8dbm / tx_2dbm | 1.5.2 | 83.05 / 83.00 | ~0 | 199 / 124 | 74.9 | |
+| sensors_off / hello_60s | 1.5.2 | 82.99 / 83.05 | ~0 | 200 / 89 | 75.0 | |
+| ps_50 / ps_25 / ps_10 | 1.5.2 | 54.21 / 39.29 / 30.74 | −29 / −44 / −53 | ~200 | 23.7 | |
+| light_10 | 1.5.3 | 9.61 | −73.6 | 201 | −0.2 | 73 (0, 0, 88 %) |
+| light_10_wifioff | 1.5.3 | 9.47 | −73.8 | 203 | −0.3 | 73 (0, 0, 88 %) |
+| light_5_2s | 1.5.3 | 4.70 | −78.6 | 188 | −0.2 | 19 (0, 0, 94 %) |
+| light_5_2s_wifioff | 1.5.3 | 4.69 | −78.6 | 187 | −0.3 | 19 (0, 0, 94 %) |
+| radio_off | 1.5.2 | 25.15 | −58.1 | 27 | 23.8 | |
+| deep_sleep | 1.5.2 | −0.07 (meter offset) | −83.3 | 0 | −0.6 | |
+
+Not run: light_25, light_10_ledoff, light_10_ps (duplicates on the C5).
+
+## Three-board comparison (mA)
+
+| | XIAO C5 (#16) | XIAO C3 (#14) | S3 SuperMini (#32) |
+| --- | --- | --- | --- |
+| Always listening | 83.3 | 79.9 | 103.6 |
+| Power save 10 % | 30.7 | 25.2 | 41.2 |
+| Awake, radio off | 25.2 | 18.8 | 32.8 |
+| Light sleep 10 %, Wi-Fi off (0.5 s arm) | 9.5 | 9.0 | 13.5 |
+| Light sleep 2 s, Wi-Fi off | 4.7 | 4.5 | 7.3 |
+| Deep sleep | ~0 | ~0 | 0.57 |
+
+- Sleeping with Wi-Fi off between listens, the two XIAOs are even and
+  about a third below the S3 SuperMini.
+- Awake, the C3 is cheapest; the C5 costs ~6 mA more with the radio off.
+- The XIAOs feed the regulator straight from the cell; the S3 SuperMini
+  loses 0.3-0.8 V in its B+ diode first.
+
+Raw: `power-matrix-#16-2026-12-17-{1642,1655,1658,1716}` on Dave's laptop
+(1658 = the 1.5.2 hang).
