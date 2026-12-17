@@ -100,3 +100,23 @@ From 1.5.1 the controller reports its light-sleep counts by radio.
   Wi-Fi left on. Next step: light_5_2s_wifioff (added to the plan).
 
 Raw: `power-matrix-#32-2026-12-17-1125.csv` on Dave's laptop.
+
+## Board #32, fw 1.5.2 (12:10 PM ET): Wi-Fi off between listens
+
+| Step | Avg mA | vs normal | Peak | Min | Sleeps (refused, early, % asleep) |
+| --- | --- | --- | --- | --- | --- |
+| baseline | 102.47 | 0 | 240 | 99.0 | |
+| light_10_wifioff (50 ms / 500 ms) | 13.52 | −88.95 | 195 | 2.1 | 73 (0, 0, 89 %) |
+| light_5_2s (100 ms / 2 s, Wi-Fi on) | 19.16 | −83.31 | 247 | 4.2 | not reported |
+| light_5_2s_wifioff (100 ms / 2 s) | 7.30 | −95.17 | 192 | 1.7 | 19 (0, 0, 94 %) |
+| radio_off | 32.83 | −69.64 | 40 | 31.3 | |
+
+- 1.5.2's channel fix works: the Wi-Fi-off step reports and rejoins.
+- Within Dave's 0.5 s arm budget, Wi-Fi off between 50 ms listens gives
+  13.5 mA (7.6x less than normal). 2 s cycles reach 7.3 mA but would
+  delay arming up to 2 s.
+- One end-of-step report was lost (light_5_2s), so the radio report is
+  best-effort. Rejoins took 3-4 s this run (1 s before), baseline
+  included. `buzzair-meter.local` failed to resolve once; use the IP.
+
+Raw: `power-matrix-#32-2026-12-17-1210.csv` on Dave's laptop.
