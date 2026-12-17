@@ -61,6 +61,8 @@ DEFAULT_PLAN = [
     {"name": "light_10_wifioff", "radio": "light", "interval_ms": 500,
      "window_ms": 50, "light_wifi_off": True},
     {"name": "light_5_2s", "radio": "light", "interval_ms": 2000, "window_ms": 100},
+    {"name": "light_5_2s_wifioff", "radio": "light", "interval_ms": 2000,
+     "window_ms": 100, "light_wifi_off": True},
     {"name": "radio_off", "radio": "off"},
     {"name": "deep_sleep", "radio": "deep"},
 ]

@@ -1,4 +1,4 @@
-# Power matrix, Dec 17, 2026 (board #31)
+# Power matrix, Dec 17, 2026 (boards #31 and #32)
 
 Board #31 (controller 1, S3 SuperMini, MAC D4:05:92:49:8F:34) on its
 700 mAh cell through the AirMeter (#17, fw 3.0.1), USB unplugged.
@@ -52,3 +52,51 @@ read fix (de92168) and checked against the meter's own history.
 
 On Dave's laptop (not committed): `power-matrix-#31-2026-12-17-0929.csv`
 (steps 1-10), `-0949.csv` (steps 11-17), `-0928.csv` (baseline check).
+
+## Board #32, fw 1.5.1 (11:25 AM ET)
+
+#31 stopped running on its cell at 10:23 AM: the B+ to 5V diode had
+failed (1.61 V across it on the cell, 5V and 3V3 rails at 2.67 V). #32
+(controller 2) took over; its diode drops 0.83 V while running, which
+is far above a healthy Schottky's ~0.3 V. No step browned out at 4.03 V.
+From 1.5.1 the controller reports its light-sleep counts by radio.
+
+| Step | Avg mA | vs normal | Peak | Min | Sleeps (refused, early, % asleep) |
+| --- | --- | --- | --- | --- | --- |
+| baseline | 103.64 | 0 | 202 | 99.9 | |
+| led_off | 103.06 | −0.58 | 201 | 99.7 | |
+| led_white | 109.41 | +5.77 | 205 | 105.5 | |
+| cpu_160 | 108.38 | +4.74 | 208 | 105.3 | |
+| cpu_240 | 115.52 | +11.88 | 216 | 113.0 | |
+| tx_8dbm | 103.52 | −0.12 | 160 | 101.1 | |
+| tx_2dbm | 103.25 | −0.39 | 134 | 99.2 | |
+| sensors_off | 103.10 | −0.54 | 202 | 100.6 | |
+| hello_60s | 103.06 | −0.58 | 110 | 100.6 | |
+| ps_50 | 69.69 | −33.95 | 200 | 36.0 | |
+| ps_25 | 51.97 | −51.67 | 195 | 34.2 | |
+| ps_10 | 41.23 | −62.41 | 193 | 33.0 | |
+| light_25 | 43.54 | −60.10 | 196 | 18.2 | 74 (0, 0, 75 %) |
+| light_10 | 32.40 | −71.24 | 192 | 17.1 | 74 (0, 0, 90 %) |
+| light_10_ledoff | 32.24 | −71.40 | 193 | 17.4 | 74 (0, 0, 90 %) |
+| light_10_ps | 32.64 | −71.00 | 181 | 18.0 | 74 (0, 0, 90 %) |
+| light_10_wifioff | 13.54 | −90.10 | 241 | 1.9 | not reported |
+| light_5_2s | 19.68 | −83.96 | 190 | 6.3 | 19 (0, 0, 95 %) |
+| radio_off | 32.73 | −70.91 | 40 | 31.2 | |
+| deep_sleep | 0.57 | −103.07 | 1 | 0.0 | |
+
+- #32 runs ~10 mA above #31, but every difference matches within
+  ~1 mA (CPU 240 +11.9 vs +11.6, LED white +5.8 vs +6.0, light_10 32.4
+  vs 32.4, radio off 32.7 vs 31.8, deep sleep 0.57 vs 0.56).
+- **Light sleep works:** every sleep taken, none refused or cut short,
+  time asleep exactly as asked.
+- **The light-sleep floor is the radio kept powered through the sleep:**
+  ~17-18 mA with Wi-Fi left started, 1.9 mA with Wi-Fi stopped for each
+  sleep. Modem sleep on (light_10_ps) changes nothing.
+- light_10_wifioff sent no report and took 4 s to come back: restarting
+  Wi-Fi put the radio back on its default channel, so its listening
+  windows (and the report) were on the wrong channel. Fixed in 1.5.2
+  (returns to the Hive's channel); its mA figure is still a fair cost.
+- Longer sleeps (100 ms every 2 s) bring the floor to 6.3 mA even with
+  Wi-Fi left on. Next step: light_5_2s_wifioff (added to the plan).
+
+Raw: `power-matrix-#32-2026-12-17-1125.csv` on Dave's laptop.

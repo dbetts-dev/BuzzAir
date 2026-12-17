@@ -167,7 +167,12 @@ static void light_sleep_once(uint32_t ms, bool wifi_off) {
   }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000ULL);
-  if (wifi_off) esp_wifi_stop();
+  uint8_t ch = 0;
+  wifi_second_chan_t ch2;
+  if (wifi_off) {
+    esp_wifi_get_channel(&ch, &ch2);
+    esp_wifi_stop();
+  }
   const int64_t t0 = esp_timer_get_time();
   if (esp_light_sleep_start() == ESP_OK) {
     const int64_t slept = esp_timer_get_time() - t0;
@@ -177,7 +182,12 @@ static void light_sleep_once(uint32_t ms, bool wifi_off) {
   } else {
     light_rejects++;
   }
-  if (wifi_off) esp_wifi_start();
+  if (wifi_off) {
+    esp_wifi_start();
+    // A restart puts the radio back on its default channel: return to
+    // the Hive's, or the window listens on the wrong one (fw 1.5.2).
+    if (ch) esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  }
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
   for (gpio_num_t g : pins) {
