@@ -120,3 +120,47 @@ Raw: `power-matrix-#32-2026-12-17-1125.csv` on Dave's laptop.
   included. `buzzair-meter.local` failed to resolve once; use the IP.
 
 Raw: `power-matrix-#32-2026-12-17-1210.csv` on Dave's laptop.
+
+## Board #14, Seeed XIAO ESP32-C3 (2:58 PM ET)
+
+Controller 10, `controller` build fw 1.5.2, cell through the meter to
+the BAT pads at ~3.90 V. No user LED and no battery divider on this
+build. 240 MHz is above the C3's maximum (160), so cpu_240 stayed at
+the normal clock.
+
+| Step | Avg mA | vs normal | Peak | Min | Sleeps (refused, early, % asleep) |
+| --- | --- | --- | --- | --- | --- |
+| baseline | 79.86 | 0 | 220 | 74.6 | |
+| led_off / led_white | 80.08 / 80.06 | ~0 | 215 | 74.2 | |
+| cpu_160 | 83.28 | +3.42 | 219 | 77.5 | |
+| cpu_240 (not supported) | 80.18 | +0.32 | 216 | 74.6 | |
+| tx_8dbm / tx_2dbm | 80.17 / 80.38 | ~0 | 142 / 114 | 74.4 | |
+| sensors_off / hello_60s | 80.39 / 80.26 | ~0 | 214 / 84 | 74.6 | |
+| ps_50 / ps_25 / ps_10 | 49.70 / 34.26 / 25.15 | −30 / −46 / −55 | ~200 | 18.2 | |
+| light_25 / light_10 | 37.68 / 28.44 | −42 / −51 | 219 | 18.0 | 74 (0, 0, 75 / 90 %) |
+| light_10_ps | 28.74 | −51.13 | 210 | 18.2 | 74 (0, 0, 90 %) |
+| light_10_wifioff | 9.01 | −70.86 | 218 | −0.1 | 73 (0, 0, 89 %) |
+| light_5_2s | 17.70 | −62.16 | 219 | 4.8 | 19 (0, 0, 95 %) |
+| light_5_2s_wifioff | 4.49 | −75.38 | 223 | −0.2 | 19 (0, 0, 94 %) |
+| radio_off | 18.77 | −61.09 | 20 | 18.0 | |
+| deep_sleep | −0.04 (meter offset) | −79.9 | 0 | −0.5 | |
+
+## Board comparison so far (fw 1.5.2)
+
+| | XIAO C3 (#14) | S3 SuperMini (#32) | C3 lower by |
+| --- | --- | --- | --- |
+| Always listening | 79.9 | 103.6 | 23 % |
+| Awake, radio off | 18.8 | 32.8 | 43 % |
+| Light sleep 10 %, radio on | 28.4 | 32.4 | 12 % |
+| Light sleep 10 %, Wi-Fi off (0.5 s arm) | 9.0 | 13.5 | 33 % |
+| Light sleep 2 s, Wi-Fi off | 4.5 | 7.3 | 38 % |
+| Deep sleep | ~0 (under 0.1) | 0.57 | — |
+
+- The XIAO C3 is lower at every level; the biggest gaps are the awake
+  CPU and the board's sleep overhead.
+- With Wi-Fi off between listens its floor is ~0, so the average is
+  almost all wake windows plus the radio restart: shortening the
+  window (listening just for the Hive's beacon) is the main lever.
+- radio_off took 9 s to rejoin (S3: 3-4 s).
+
+Raw: `power-matrix-#14-2026-12-17-1457.csv` on Dave's laptop.
