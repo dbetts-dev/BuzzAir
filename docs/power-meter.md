@@ -195,3 +195,35 @@ Run each for a few minutes and note `avg10_mA` in each state:
 Then repeat on each firmware change (80 MHz CPU, dimmer LED, radio
 power save between rounds, sleep with no Hive) to see what each one
 actually saves.
+
+## Baseline every controller
+
+`tools/controller_baseline.py` measures one controller after another on
+the same cell and meter, with almost no typing. It reads the #17 meter
+over Wi-Fi and the BuzzAir console (Hive Bridge page or the laptop
+console) for presses, arming and each controller's own report.
+
+```
+py tools\controller_baseline.py --console http://<bridge or console address>
+```
+
+Close any open console page first: the console feeds one live stream.
+
+For each board:
+
+1. Put the cell (through the meter) on the controller; its USB unplugged.
+2. Wait until its LED blinks in step with the others.
+3. Press its game button.
+
+The script then does the rest (about 80 s): finds the board from the
+press (number from `tools/console_tags.json`), waits 10 s, logs 45 s
+idle, arms every controller for 20 s, resets, and reads the controller's
+fw, reported battery, temperature and signal. It adds a row to
+`docs/test-reports/baseline-<time>.csv`, prints the table so far, beeps,
+and waits for the next board. Ctrl+C ends it.
+
+Columns: idle mA (average, peak, minimum), armed mA, the cell at the
+meter, the battery the board reports and the gap between the two (about
+0.7–0.9 V on #30 and #31: a power loss between B+ and the board), chip
+temperature and signal. Times can be changed with `--settle`, `--idle`
+and `--armed`. Each window is also marked on the meter's graph.
