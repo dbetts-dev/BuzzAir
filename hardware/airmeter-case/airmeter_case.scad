@@ -9,7 +9,7 @@
 // [DATASHEET] maker's page. [GUESS] not measured yet: check with calipers and change here.
 
 $fn = 40;
-part = "assembly";      // base | lid | assembly | exploded
+part = "assembly";      // base | lid | assembly | exploded | lid_inplace | mock (viewer)
 
 // ---------- Seeed XIAO ESP32-C5 ----------
 x_l = 21.0; x_w = 17.8;          // [DATASHEET]
@@ -157,6 +157,8 @@ module mock() inside() {
 }
 
 if (part == "base") base();
+else if (part == "lid_inplace") lid();
+else if (part == "mock") mock();
 else if (part == "lid") translate([0, 0, base_h + lid_t]) rotate([180, 0, 0]) lid();   // print top face down
 else if (part == "exploded") { base(); mock(); translate([0, 0, 16]) color("#ddd") lid(); }
 else { base(); mock(); color("#ddd", 0.35) lid(); }
