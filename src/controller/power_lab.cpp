@@ -159,6 +159,12 @@ static void apply(const PowerPacket &p, const PowerLabHooks &h) {
 // (level wake-up); their edge interrupt is paused meanwhile so the
 // level setting can't fire it over and over.
 static void light_sleep_once(uint32_t ms, bool wifi_off) {
+#ifdef BUZZAIR_C5
+  // The C5 core (IDF 6.1, PM off) loses the radio after a light sleep
+  // with Wi-Fi left running: no TX ever again until a reset (#16,
+  // Dec 17). Stopping Wi-Fi around each sleep avoids it (fw 1.5.3).
+  wifi_off = true;
+#endif
   const gpio_num_t pins[] = {(gpio_num_t)BUTTON_PIN,
                              (gpio_num_t)CUSTOMER_BUTTON_PIN};
   for (gpio_num_t g : pins) {
