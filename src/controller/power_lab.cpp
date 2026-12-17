@@ -5,6 +5,7 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_sleep.h>
+#include <esp_timer.h>
 #include <driver/gpio.h>
 
 #include "config.h"
@@ -20,7 +21,8 @@ static PowerPacket cur;
 static uint32_t started_ms = 0;
 static uint32_t awake_since_ms = 0;
 static int8_t normal_tx_qdbm = 0;
-static uint32_t light_sleeps = 0, light_rejects = 0;
+static uint32_t light_sleeps = 0, light_rejects = 0, light_early = 0;
+static uint64_t light_slept_us = 0;
 
 void power_lab_on_recv(const uint8_t *data, int len, const uint8_t *my_mac) {
   if (len < (int)sizeof(PowerPacket) || rx_new) return;
@@ -72,9 +74,28 @@ static void radio_full() {
 }
 
 // Back to normal. Radio off cannot be undone cleanly in place: restart.
+// The counts go back by radio (USB serial is dead after a light sleep).
+static void send_report() {
+  PowerReportPacket r{};
+  r.type = PKT_POWER_REPORT;
+  r.seq = cur.seq;
+  r.radio = cur.radio;
+  r.held_ms = millis() - started_ms;
+  r.sleeps = light_sleeps;
+  r.rejected = light_rejects;
+  r.early = light_early;
+  r.slept_ms = (uint32_t)(light_slept_us / 1000);
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  for (int i = 0; i < 2; i++) {
+    esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&r), sizeof(r));
+    delay(15);
+  }
+}
+
 static void revert(const char *why) {
-  Serial.printf("[power] back to normal (%s), light sleeps=%lu rejected=%lu\n",
-                why, (unsigned long)light_sleeps, (unsigned long)light_rejects);
+  Serial.printf("[power] back to normal (%s), light sleeps=%lu rejected=%lu early=%lu\n",
+                why, (unsigned long)light_sleeps, (unsigned long)light_rejects,
+                (unsigned long)light_early);
   if (cur.radio == POWER_RADIO_OFF) {
     Serial.flush();
     esp_restart();
@@ -83,6 +104,7 @@ static void revert(const char *why) {
   radio_full();
   if (cur.tx_qdbm) esp_wifi_set_max_tx_power(normal_tx_qdbm);
   if (cur.cpu_mhz) setCpuFrequencyMhz(CONTROLLER_CPU_MHZ);
+  send_report();
 }
 
 static void apply(const PowerPacket &p, const PowerLabHooks &h) {
@@ -91,7 +113,8 @@ static void apply(const PowerPacket &p, const PowerLabHooks &h) {
   cur = p;
   active = true;
   started_ms = awake_since_ms = millis();
-  light_sleeps = light_rejects = 0;
+  light_sleeps = light_rejects = light_early = 0;
+  light_slept_us = 0;
   Serial.printf("[power] radio=%s interval=%u window=%u cpu=%u tx=%u led=%u "
                 "hello=%u flags=%u for %u s\n",
                 radio_name(p.radio), p.interval_ms, p.window_ms, p.cpu_mhz,
@@ -110,6 +133,9 @@ static void apply(const PowerPacket &p, const PowerLabHooks &h) {
     case POWER_RADIO_PS:
       radio_power_save(p.interval_ms ? p.interval_ms : 500,
                        p.window_ms ? p.window_ms : 100);
+      break;
+    case POWER_RADIO_LIGHT:
+      if (p.flags & POWER_FLAG_LIGHT_PS) esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
       break;
     case POWER_RADIO_OFF:
       esp_wifi_stop();
@@ -132,7 +158,7 @@ static void apply(const PowerPacket &p, const PowerLabHooks &h) {
 // listening window. The buttons wake it
 // (level wake-up); their edge interrupt is paused meanwhile so the
 // level setting can't fire it over and over.
-static void light_sleep_once(uint32_t ms) {
+static void light_sleep_once(uint32_t ms, bool wifi_off) {
   const gpio_num_t pins[] = {(gpio_num_t)BUTTON_PIN,
                              (gpio_num_t)CUSTOMER_BUTTON_PIN};
   for (gpio_num_t g : pins) {
@@ -141,7 +167,17 @@ static void light_sleep_once(uint32_t ms) {
   }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000ULL);
-  if (esp_light_sleep_start() == ESP_OK) light_sleeps++; else light_rejects++;
+  if (wifi_off) esp_wifi_stop();
+  const int64_t t0 = esp_timer_get_time();
+  if (esp_light_sleep_start() == ESP_OK) {
+    const int64_t slept = esp_timer_get_time() - t0;
+    light_sleeps++;
+    light_slept_us += slept;
+    if (slept < (int64_t)ms * 900) light_early++;
+  } else {
+    light_rejects++;
+  }
+  if (wifi_off) esp_wifi_start();
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
   for (gpio_num_t g : pins) {
@@ -171,7 +207,7 @@ void power_lab_tick(const PowerLabHooks &h) {
     const uint16_t interval = cur.interval_ms ? cur.interval_ms : 500;
     const uint16_t window = cur.window_ms ? cur.window_ms : 100;
     if (window < interval && millis() - awake_since_ms >= window) {
-      light_sleep_once(interval - window);
+      light_sleep_once(interval - window, cur.flags & POWER_FLAG_LIGHT_WIFI_OFF);
       awake_since_ms = millis();
     }
   }

@@ -72,7 +72,13 @@
 //                               controller takes a test setting for
 //                               hold_s, then goes back to normal by
 //                               itself. radio: on, ps, light, off,
-//                               deep; led: game, off, white. Omitted
+//                               deep; led: game, off, white.
+//                               light_ps / light_wifi_off: light
+//                               sleep with modem sleep on / Wi-Fi
+//                               stopped per sleep. The controller
+//                               reports {"buzzair":"power_done",
+//                               "sleeps","rejected","early",
+//                               "slept_ms",...} at the end. Omitted
 //                               fields stay as they are. hold_s 0 =
 //                               back to normal now. See packet.h
 //                               PowerPacket, tools/power_matrix.py.
@@ -366,6 +372,11 @@ static uint32_t host_sent = 0, host_rx = 0, host_too_big = 0;
 static uint8_t host_mode = HOST_MODE_PARTY;
 static uint32_t host_refused = 0;  // game lines from a host not in party mode
 
+// Power lab report from a controller (packet.h PowerReportPacket).
+static PowerReportPacket power_report_rx;
+static uint8_t power_report_mac[6];
+static volatile bool power_report_pending = false;
+
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the Hive clock — first thing, before any work.
@@ -407,6 +418,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       memcpy(&ota_q[oq_head], data, sizeof(OtaStatusPacket));
       oq_head = next;
     }
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_POWER_REPORT && len >= (int)sizeof(PowerReportPacket)) {
+    if (power_report_pending) return;  // sent twice; one is enough
+    portENTER_CRITICAL(&q_mux);
+    memcpy(&power_report_rx, data, sizeof(PowerReportPacket));
+    memcpy(power_report_mac, info->src_addr, 6);
+    power_report_pending = true;
     portEXIT_CRITICAL(&q_mux);
     return;
   }
@@ -1781,6 +1801,8 @@ static void power_command(JsonDocument &in) {
   p.hello_s = in["hello_s"] | 0;
   if (!(in["sensors"] | true)) p.flags |= POWER_FLAG_NO_SENSORS;
   if (in["marker"] | false) p.flags |= POWER_FLAG_MARKER;
+  if (in["light_ps"] | false) p.flags |= POWER_FLAG_LIGHT_PS;
+  if (in["light_wifi_off"] | false) p.flags |= POWER_FLAG_LIGHT_WIFI_OFF;
   // 3x, 20 ms apart, like the OTA session packets; the controller acts
   // once per seq. Bench only, so the short block is fine.
   for (int i = 0; i < 3; i++) {
@@ -2140,7 +2162,40 @@ static void strip_command(JsonDocument &in) {
   send_line(ack);
 }
 
+static void power_report_tick() {
+  if (!power_report_pending) return;
+  static uint16_t last_seq = 0;
+  static uint8_t last_mac[6];
+  PowerReportPacket r;
+  uint8_t mac[6];
+  portENTER_CRITICAL(&q_mux);
+  r = power_report_rx;
+  memcpy(mac, power_report_mac, 6);
+  power_report_pending = false;
+  portEXIT_CRITICAL(&q_mux);
+  if (r.seq == last_seq && memcmp(mac, last_mac, 6) == 0) return;  // the repeat
+  last_seq = r.seq;
+  memcpy(last_mac, mac, 6);
+  JsonDocument doc;
+  doc["buzzair"] = "power_done";
+  char m[18];
+  mac_to_str(mac, m, sizeof(m));
+  doc["mac"] = m;
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (memcmp(labels[i], mac, 6) == 0) { doc["id"] = String(i + 1); break; }
+  }
+  doc["seq"] = r.seq;
+  doc["radio"] = r.radio;
+  doc["held_ms"] = r.held_ms;
+  doc["sleeps"] = r.sleeps;
+  doc["rejected"] = r.rejected;
+  doc["early"] = r.early;
+  doc["slept_ms"] = r.slept_ms;
+  send_line(doc);
+}
+
 static void strip_tick() {
+  power_report_tick();
   if (strip_hello_pending) {
     StripHelloPacket h;
     portENTER_CRITICAL(&q_mux);

@@ -31,6 +31,7 @@ inline constexpr uint8_t PKT_HOST_LINE = 16;
 inline constexpr uint8_t PKT_HOST_ROSTER = 17;
 // Bench power tests (fw 1.5.0): see PowerPacket.
 inline constexpr uint8_t PKT_POWER = 18;
+inline constexpr uint8_t PKT_POWER_REPORT = 19;  // fw 1.5.1, see PowerReportPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -479,6 +480,9 @@ inline constexpr uint8_t POWER_LED_OFF = 1;
 inline constexpr uint8_t POWER_LED_WHITE = 2;  // full brightness white
 inline constexpr uint8_t POWER_FLAG_NO_SENSORS = 1;  // no battery/temp reads
 inline constexpr uint8_t POWER_FLAG_MARKER = 2;  // 200 ms white flash at the start
+// Light sleep variants (fw 1.5.1), to find what keeps its floor up:
+inline constexpr uint8_t POWER_FLAG_LIGHT_PS = 4;  // modem sleep on during the step
+inline constexpr uint8_t POWER_FLAG_LIGHT_WIFI_OFF = 8;  // Wi-Fi stopped for each sleep
 struct PowerPacket {
   uint8_t type;  // PKT_POWER
   uint16_t seq;
@@ -492,5 +496,21 @@ struct PowerPacket {
   uint8_t led;     // POWER_LED_*
   uint8_t hello_s;
   uint8_t flags;   // POWER_FLAG_*
+} __attribute__((packed));
+
+// Controller -> Hive, broadcast once when a test setting ends (fw
+// 1.5.1). USB serial goes dead after the S3's first light sleep, so the
+// counts come back by radio. The Hive prints {"buzzair":"power_done",...}.
+// early: sleeps that ended before 90 % of the time asked (a wake-up
+// other than the timer).
+struct PowerReportPacket {
+  uint8_t type;  // PKT_POWER_REPORT
+  uint16_t seq;  // the PowerPacket's
+  uint8_t radio;
+  uint32_t held_ms;
+  uint32_t sleeps;
+  uint32_t rejected;
+  uint32_t early;
+  uint32_t slept_ms;  // total time in light sleep
 } __attribute__((packed));
 

@@ -256,6 +256,13 @@ CPU 160 / 240 MHz, transmit power 8 / 2 dBm, sensors off, HELLO every
 between 25 / 10 % windows, radio off, deep sleep. About 13 minutes.
 Results: `docs/test-reports/power-matrix-<board>-<time>.csv` and `.md`.
 
+From fw 1.5.1 the controller reports its light-sleep counts by radio at
+the end of each step (sleeps, refused, ended early, % of the step
+asleep): USB serial on the S3 goes dead after the first light sleep.
+Three diagnostic steps look for what holds the light-sleep floor up:
+`light_10_ps` (modem sleep on), `light_10_wifioff` (Wi-Fi stopped for
+each sleep) and `light_5_2s` (100 ms awake every 2 s).
+
 Bench only: in the power-save and light-sleep steps the controller can
 miss the game state, which is what these steps are measuring.
 Light sleep in the Arduino build is done by hand (no automatic light

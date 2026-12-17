@@ -16,7 +16,9 @@ step, then waits for the controller to be back before the next step.
 A plan file is a JSON list of steps: {"name": "...", ...settings}, with
 the settings of the Hive's "power" command (see src/buzzair_hive/main.cpp):
 radio (on, ps, light, off, deep), interval_ms, window_ms, cpu_mhz,
-tx_dbm, led (game, off, white), hello_s, sensors (false = off).
+tx_dbm, led (game, off, white), hello_s, sensors (false = off),
+light_ps, light_wifi_off (light-sleep variants). From fw 1.5.1 the
+controller reports its light-sleep counts at the end of each step.
 
 Writes docs/test-reports/power-matrix-<board>-<time>.csv and .md.
 Close any console page while this runs (the Bridge feeds one stream).
@@ -25,6 +27,7 @@ import argparse
 import csv
 import json
 import os
+import queue
 import sys
 import time
 
@@ -51,6 +54,13 @@ DEFAULT_PLAN = [
     {"name": "light_10", "radio": "light", "interval_ms": 500, "window_ms": 50},
     {"name": "light_10_ledoff", "radio": "light", "interval_ms": 500,
      "window_ms": 50, "led": "off", "sensors": False},
+    # What holds the light-sleep floor up (fw 1.5.1): modem sleep on,
+    # Wi-Fi stopped for each sleep, and longer sleeps.
+    {"name": "light_10_ps", "radio": "light", "interval_ms": 500,
+     "window_ms": 50, "light_ps": True},
+    {"name": "light_10_wifioff", "radio": "light", "interval_ms": 500,
+     "window_ms": 50, "light_wifi_off": True},
+    {"name": "light_5_2s", "radio": "light", "interval_ms": 2000, "window_ms": 100},
     {"name": "radio_off", "radio": "off"},
     {"name": "deep_sleep", "radio": "deep"},
 ]
@@ -61,7 +71,43 @@ REBOOTS = ("off", "deep")
 
 FIELDS = ["time", "board", "id", "mac", "fw", "step", "settings", "avg_ma",
           "vs_baseline_ma", "peak_ma", "min_ma", "cell_v", "samples",
-          "back_s", "rssi", "temp_c"]
+          "back_s", "rssi", "temp_c", "sleeps", "rejected", "early", "slept_pct"]
+
+
+class LabConsole(Console):
+    """The console, plus the controller's end-of-step report (fw 1.5.1)."""
+
+    def __init__(self, url):
+        self.reports = queue.Queue()
+        super().__init__(url)
+
+    def take(self, text, replay):
+        super().take(text, replay)
+        if replay:
+            return
+        try:
+            events = json.loads(text)
+        except ValueError:
+            return
+        for ev in events if isinstance(events, list) else [events]:
+            try:
+                obj = json.loads(ev["line"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if isinstance(obj, dict) and obj.get("buzzair") == "power_done":
+                self.reports.put(obj)
+
+    def report(self, cid, timeout):
+        """The power_done report for controller cid, or {}."""
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                r = self.reports.get(timeout=max(0.1, end - time.time()))
+            except queue.Empty:
+                break
+            if str(r.get("id")) == str(cid):
+                return r
+        return {}
 
 
 def settings_of(step):
@@ -80,13 +126,16 @@ def wait_alive(console, cid, timeout):
 
 
 def md_table(rows):
-    out = ["| Step | Settings | Avg mA | vs baseline | Peak mA | Min mA | Cell V | Back after |",
-           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    out = ["| Step | Settings | Avg mA | vs baseline | Peak mA | Min mA | Cell V | Back after | Sleeps (refused, early, % asleep) |",
+           "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows:
-        out.append("| %s | `%s` | %s | %s | %s | %s | %s | %s |" % (
+        sl = ""
+        if r["sleeps"] != "" and (r["sleeps"] or r["rejected"]):
+            sl = "%s (%s, %s, %s %%)" % (r["sleeps"], r["rejected"], r["early"], r["slept_pct"])
+        out.append("| %s | `%s` | %s | %s | %s | %s | %s | %s | %s |" % (
             r["step"], r["settings"], r["avg_ma"], r["vs_baseline_ma"],
             r["peak_ma"], r["min_ma"], r["cell_v"],
-            (r["back_s"] + " s") if r["back_s"] else "not back"))
+            (r["back_s"] + " s") if r["back_s"] else "not back", sl))
     return "\n".join(out)
 
 
@@ -119,7 +168,7 @@ def main():
         sys.exit("--console and --id are needed (or --list)")
 
     meter = Meter(a.meter)
-    console = Console(a.console)
+    console = LabConsole(a.console)
     for _ in range(20):
         if meter.ok:
             break
@@ -158,6 +207,8 @@ def main():
             cmd = dict(st, buzzair="power", id=a.id, hold_s=hold, marker=True)
             print("%-18s %s" % (step["name"], json.dumps(st)))
             meter.mark(step["name"])
+            while not console.reports.empty():  # an old step's report
+                console.reports.get()
             if not console.send(cmd):
                 print("  could not send; stopping")
                 break
@@ -169,8 +220,10 @@ def main():
                 console.send({"buzzair": "power", "id": a.id, "hold_s": 0})
             # Back on the Hive: wait out the hold, then up to a scan.
             time.sleep(max(0, hold - a.settle - a.measure) + (1 if not reboots else 0))
+            rep = {} if reboots else console.report(a.id, 5)
             back_s, c = wait_alive(console, a.id, 60 if reboots else 30)
             c = c or {}
+            held = rep.get("held_ms") or 0
             avg = w["ma"] if w else None
             if step["name"] == "baseline" and avg is not None:
                 baseline = avg
@@ -187,6 +240,10 @@ def main():
                 "samples": w["n"] if w else 0,
                 "back_s": "" if back_s is None else "%.0f" % back_s,
                 "rssi": c.get("rssi", ""), "temp_c": c.get("temp_c", ""),
+                "sleeps": rep.get("sleeps", ""), "rejected": rep.get("rejected", ""),
+                "early": rep.get("early", ""),
+                "slept_pct": "%.0f" % (100.0 * rep["slept_ms"] / held)
+                             if held and "slept_ms" in rep else "",
             }
             out.writerow(row)
             f.flush()
