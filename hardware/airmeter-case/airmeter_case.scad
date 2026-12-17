@@ -39,6 +39,11 @@ clamp = 0.3;                     // how much the lid tab squeezes the lead
 
 // ---------- case ----------
 fit = 0.4; wall = 2.0; floor_t = 1.6; lid_t = 1.8; r_out = 3.0;
+snug = 0.15;                     // board-to-pocket clearance per side (snug, not tight)
+rim_t = 1.2; rim_up = 1.0;       // pocket walls: thickness, height above the board top
+ledge = 1.2;                     // ledge ring under the board edge
+notch_w = 7.0;                   // lift notch: room for a fingertip or small screwdriver
+stemma_w = 8.0;                  // gap for a STEMMA QT plug in the INA228 pocket
 lip_h = 2.0; lip_t = 1.0; lip_gap = 0.2;
 close = "snap";                 // snap | screws
 boss_d = 5.0; pilot_d = 1.7; screw_d = 2.3; head_d = 4.2;   // screws: 4 x M2 x 16 self-tapping
@@ -55,10 +60,10 @@ base_h = floor_t + in_h;
 echo(str("AirMeter outside: ", out_l, " x ", out_w, " x ", base_h + lid_t, " mm"));
 
 // inner floor corner = origin for layout below
-x0 = fit;                                        // XIAO starts at the USB wall
+x0 = snug;                                       // XIAO starts at the USB wall
 xy0 = (in_w - x_w)/2;
 i0 = x0 + x_l + gap_xi;                          // INA228 X start
-iy0 = fit;                                       // INA228 against the -Y wall
+iy0 = snug;                                      // INA228 against the -Y wall
 boss_xy = [[boss_d/2, boss_d/2], [in_l - boss_d/2, boss_d/2],
            [boss_d/2, in_w - boss_d/2], [in_l - boss_d/2, in_w - boss_d/2]];
 
@@ -79,19 +84,25 @@ module base() {
                     for (p = boss_xy) translate([p[0] - boss_d/2, p[1] - (p[1] < in_w/2 ? boss_d/2 : 0), 0])
                         cube([boss_d, boss_d/2, in_h - lip_gap]);
                 }
-                // XIAO: two ledges under its short edges + a back stop
-                for (xx = [x0, x0 + x_l - 2.5]) translate([xx, xy0 + 1, 0]) cube([2.5, x_w - 2, x_under]);
-                translate([x0 + x_l + fit, xy0 + 2, 0]) cube([1.2, x_w - 4, x_under + x_t + 1.0]);
-                // XIAO side guides
-                for (yy = [xy0 - fit - 1.2, xy0 + x_w + fit]) translate([x0 + 4, yy, 0]) cube([x_l - 8, 1.2, x_under + x_t + 1.0]);
-                // INA228: corner ledges + a fence on the open sides
-                for (xx = [i0, i0 + i_l - 3], yy = [iy0, iy0 + i_w - 3]) translate([xx, yy, 0]) cube([3, 3, i_under]);
-                // L-shaped corner guides only, so both STEMMA QT sockets on the short edges stay free
-                for (cx = [0, 1], cy = [0, 1]) translate([i0 + cx*i_l, iy0 + cy*i_w, 0]) mirror([cx, 0, 0]) mirror([0, cy, 0])
-                    difference() {
-                        translate([-fit - 1.2, -fit - 1.2, 0]) cube([4 + fit + 1.2, 4 + fit + 1.2, i_under + i_t + 1]);
-                        translate([-fit, -fit, i_under]) cube([5, 5, 5]);
-                    }
+                // XIAO pocket: snug walls on 3 sides (the USB end is the case wall), a ledge ring under
+                // the board's edge, and a lift notch at the far end
+                difference() {
+                    translate([x0 - 0.01, xy0 - snug - rim_t, 0])
+                        cube([x_l + snug + rim_t, x_w + 2*(snug + rim_t), x_under + x_t + rim_up]);
+                    translate([x0 - 1, xy0 - snug, x_under]) cube([x_l + snug + 1, x_w + 2*snug, 10]);
+                    translate([x0 + ledge, xy0 + ledge, -1]) cube([x_l - 2*ledge, x_w - 2*ledge, 20]);
+                    translate([x0 + x_l - 2, xy0 + x_w/2 - notch_w/2, -1]) cube([10, notch_w, 20]);
+                }
+                // INA228 pocket: the -Y case wall plus snug walls on the other 3 sides, open in the
+                // middle of both short edges for the STEMMA QT plugs; the +X opening is also the lift notch
+                difference() {
+                    translate([i0 - snug - rim_t, 0, 0])
+                        cube([i_l + 2*(snug + rim_t), iy0 + i_w + snug + rim_t, i_under + i_t + rim_up]);
+                    translate([i0 - snug, -1, i_under]) cube([i_l + 2*snug, iy0 + i_w + snug + 1, 10]);
+                    translate([i0 + ledge, iy0 + ledge, -1]) cube([i_l - 2*ledge, i_w - 2*ledge, 20]);
+                    for (ex = [i0 - 5, i0 + i_l - 2]) translate([ex, iy0 + i_w/2 - stemma_w/2, i_under]) cube([7, stemma_w, 20]);
+                    translate([i0 + i_l - 2, iy0 + i_w/2 - stemma_w/2, -1]) cube([7, stemma_w, 20]);
+                }
                 // zip-tie anchors for the leads
                 for (y = lead_y) translate([in_l - 7, in_w/2 + y - lead_w/2 - 1, 0])
                     difference() { cube([4, lead_w + 2, 3.2]); translate([-0.1, 1.5, -0.1]) cube([4.2, lead_w - 1, 1.8]); }

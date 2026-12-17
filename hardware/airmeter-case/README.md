@@ -7,7 +7,20 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v3 (current draft, not printed)
+## v4 (current draft, not printed)
+
+- Each board sits in a snug pocket: 0.15 mm clearance per side, walls
+  1.2 mm thick rising 1 mm above the board top, and a ledge ring under
+  the board's edge (so parts and pads underneath stay clear).
+- XIAO: walls on 3 sides (the USB end is the case wall), 7 mm lift
+  notch in the far-end wall to get a fingertip or small screwdriver
+  under the board.
+- INA228: the long case wall on one side, pocket walls on the other 3,
+  8 mm gaps in the middle of both short ends for the STEMMA QT plugs; the
+  gap toward the leads goes down to the floor and doubles as the lift
+  notch.
+
+## v3 (superseded)
 
 - Each lead hole takes 4 x 22 AWG wires side by side (a JST SM 2-pin
   pigtail and an Adafruit JST PH battery pigtail in parallel), so the
