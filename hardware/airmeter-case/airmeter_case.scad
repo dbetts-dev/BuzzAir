@@ -24,7 +24,7 @@ usb_stick = 1.0;                 // [GUESS] receptacle sticks out past the PCB e
 i_l = 25.8; i_w = 20.2;          // [DATASHEET] 1.0 x 0.8 in, long side along X
 i_t = 1.6;
 i_under = 3.0;                   // room under the board (header pins or wires)
-tb_h = 8.5;                      // [GUESS] terminal block above the PCB (5832 is 10.1 tall overall)
+tb_h = 8.6;                      // [MEASURED] Dave, Dec 16: terminal block top above the PCB top
 gap_xi = 8.0;                    // between the boards: STEMMA QT plug + bend
 splice_l = 12.0;                 // lead end: splices (each hole's 2 pigtails joined, minus wires + meter GND)
 wire_lane = 8.0;                 // +Y side of the INA228: wires into the terminal block

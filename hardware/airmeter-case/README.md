@@ -7,7 +7,13 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v4 (current draft, not printed)
+## v5 (current draft, not printed)
+
+- Terminal block height measured by Dave: 8.6 mm above the PCB top
+  (`tb_h`, was a guess of 8.5). Still 1.5 mm under the lid; case
+  71.6 x 33 x 18.1 mm.
+
+## v4 (superseded)
 
 - Each board sits in a snug pocket: 0.15 mm clearance per side, walls
   1.2 mm thick rising 1 mm above the board top, and a ledge ring under
