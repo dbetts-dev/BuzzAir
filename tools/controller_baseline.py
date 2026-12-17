@@ -70,7 +70,7 @@ class Meter:
                     # it from the start leaves now() minutes behind, so a
                     # step would be measured on old data (Dec 17).
                     self.epoch = d["epoch"]
-                    self.next = 1 << 31  # the meter clamps this to its newest
+                    self.next = 2**31 - 1  # the meter clamps this to its newest
                     continue
                 data = d["data"]
                 with self.lock:
@@ -80,7 +80,7 @@ class Meter:
                                           data["v"][i]))
                     del self.rows[:-6000]  # 10 min is plenty
                 self.next = d["next"]
-                self.ok = True
+                self.ok = bool(self.rows)  # at least one live reading
                 if d.get("more"):
                     continue
             except (OSError, ValueError, KeyError) as e:
