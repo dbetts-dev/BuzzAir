@@ -1,7 +1,7 @@
 // AirMeter case v1: base + lid
 // Board #17 (Seeed XIAO ESP32-C5, meter fw 3.x) + Adafruit 5832 INA228 breakout.
 // IN lead (from the cell) and OUT lead (to the controller's B+/B-) leave the far end through
-// clamped notches; USB-C at the near end.
+// open notches (zip-tie anchors inside take the pull); USB-C at the near end.
 //
 // Units: mm. Seen from the top: +X from the USB end toward the lead end, +Y toward the
 // INA228's terminal block, Z = 0 at the bottom of the base.
@@ -39,7 +39,7 @@ lead_n = 4;                       // wires per hole: JST SM pair + Adafruit JST 
 lead_w = lead_n*wire_d + 0.4;    // hole width
 lead_h = wire_d + 0.1;           // hole height
 lead_y = [-7, 7];                // OUT, IN
-clamp = 0.3;                     // how much the lid tab squeezes the lead
+clamp = 0.3;                     // (v1-v7 only: lid tabs squeezed the lead; removed in v8)
 
 // ---------- case ----------
 fit = 0.4; wall = 2.0; floor_t = 1.6; lid_t = 1.8; r_out = 3.0;
@@ -52,7 +52,7 @@ lip_h = 2.0; lip_t = 1.0; lip_gap = 0.2;
 close = "snap";                 // snap | screws
 boss_d = 5.0; pilot_d = 1.7; screw_d = 2.3; head_d = 4.2;   // screws: 4 x M2 x 16 self-tapping
 // snap: 4 springy tabs hang from the lid inside the long walls; a hook on each clicks into a
-// groove in the wall. Lift the lid from the pry notch in the middle of the +Y rim.
+// groove in the wall. No pry notch (v8).
 snap_x = [13, 61];               // tab centres along X (clear of the boards and anchors)
 snap_w = 8; snap_t = 1.2; snap_len = 9; snap_hook = 0.7; snap_gap = 0.15;
 
@@ -117,12 +117,11 @@ module base() {
         }
         // screw pilots
         if (close == "screws") inside() for (p = boss_xy) translate([p[0], p[1], 2]) cylinder(d = pilot_d, h = in_h);
-        // snap grooves in the long walls, and a pry notch in the +Y rim
+        // snap grooves in the long walls
         if (close == "snap") inside() {
             for (cx = snap_x, side = [0, 1]) translate([cx, side*in_w, 0]) mirror([0, side, 0])
                 translate([-snap_w/2 - 0.5, -(snap_gap + snap_hook + 0.3), in_h - snap_len + 0.9])
                     cube([snap_w + 1, snap_gap + snap_hook + 0.3 + 0.01, 1.6]);
-            translate([in_l/2 - 5, in_w - 0.5, in_h - lip_h - 1.2]) cube([10, wall + 1, 5]);
         }
         // USB-C
         translate([-0.1, wall + xy0 + x_w/2 - usb_w/2, floor_t + x_under + x_t + usb_z - usb_h/2])
@@ -153,9 +152,6 @@ module lid() {
                 translate([wall - lip_t, wall - lip_t, z0 - lip_h]) rbox(in_l + 2*lip_t, in_w + 2*lip_t, lip_h, max(0.5, r_out - wall + lip_t));
                 translate([wall, wall, z0 - lip_h - 0.1]) rbox(in_l, in_w, lip_h + 0.2, max(0.5, r_out - wall));
             }
-            // lead clamp tabs fill the notch down onto the lead
-            for (y = lead_y) translate([out_l - wall, out_w/2 + y - lead_w/2 + 0.15, z0 - lip_h - clamp])
-                cube([wall, lead_w - 0.3, lip_h + clamp + 0.01]);
             // snap tabs with an outward hook near the bottom (lead-in ramp below, catch above)
             if (close == "snap") inside() for (cx = snap_x, side = [0, 1]) translate([cx, side*in_w, 0]) mirror([0, side, 0])
                 translate([-snap_w/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(snap_w)
@@ -175,8 +171,10 @@ module lid() {
             translate([0, 0, in_h - 1]) cylinder(d = screw_d, h = 10);
             translate([0, 0, in_h + lid_t - 1.2]) cylinder(d1 = screw_d, d2 = head_d, h = 1.21);
         }
-        // FPC antenna pocket on the underside, over the wire lane
-        inside() translate([i0 - 2, in_w - 13, in_h - 0.01]) cube([38, 12, 0.5]);
+        // v8: no clamp tabs; the lid's lip is cut away over each lead hole too, so each hole is
+        // open from its floor to the underside of the lid (lead_h + lip_h tall)
+        for (y = lead_y) translate([out_l - wall - lip_t - lip_gap - 0.1, out_w/2 + y - lead_w/2, z0 - lip_h - 0.1])
+            cube([wall + lip_t + lip_gap + 0.2, lead_w, lip_h + 0.1]);
         // top labels
         translate([out_l/2 - 4, out_w/2, z0 + lid_t - 0.6]) linear_extrude(1)
             text("AirMeter", size = 6.5, halign = "center", valign = "center", font = "Liberation Sans:style=Bold");

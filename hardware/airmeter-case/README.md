@@ -7,7 +7,16 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v7 (current draft, not printed)
+## v8 (current draft, not printed)
+
+Dave's notes from looking over v7 (Dec 17):
+- Lid flat inside: antenna pocket removed.
+- Bigger lead holes: the lid's clamp tabs are gone and its lip is cut
+  away over each hole, so each hole is 7.2 x 3.8 mm, open from its floor
+  to the underside of the lid. The zip-tie anchors inside take the pull.
+- No pry notch in the base's long wall.
+
+## v7 (superseded, printed by Dave Dec 17 for a fit test)
 
 - INA228 from Adafruit's fab print (Dave): board 25.4 x 20.32 mm (was
   25.8 x 20.2 from the store listing), two locating pegs (2.1 mm) through
