@@ -7,7 +7,19 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v1 (draft, not printed)
+## v2 (current draft, not printed)
+
+- Snap-on lid, no screws: four springy tabs (8 mm wide, 1.2 mm thick,
+  9 mm long) hang from the lid just inside the long walls, and a 0.7 mm
+  hook on each clicks into a groove in the wall. A notch in the middle of
+  one long rim takes a fingernail or small screwdriver to lift the lid.
+  `close = "screws"` in the .scad brings back the v1 screw version.
+- Lid hold-down pins stop at the lid (in v1 they poked through the top).
+- 1.5 mm clearance over the INA228 terminal block (was 0.8), so the case
+  is 71.6 x 33 x 18 mm.
+- 3D viewer: `viewer.html` (open in a browser).
+
+## v1 (superseded)
 
 - Outside 71.6 x 33 x 17.3 mm. Base + flat lid, 4 x M2 x 16 self-tapping
   screws from the top (countersunk).

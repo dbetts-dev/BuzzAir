@@ -38,11 +38,16 @@ clamp = 0.3;                     // how much the lid tab squeezes the lead
 // ---------- case ----------
 fit = 0.4; wall = 2.0; floor_t = 1.6; lid_t = 1.8; r_out = 3.0;
 lip_h = 2.0; lip_t = 1.0; lip_gap = 0.2;
-boss_d = 5.0; pilot_d = 1.7; screw_d = 2.3; head_d = 4.2;   // 4 x M2 x 16 self-tapping
+close = "snap";                 // snap | screws
+boss_d = 5.0; pilot_d = 1.7; screw_d = 2.3; head_d = 4.2;   // screws: 4 x M2 x 16 self-tapping
+// snap: 4 springy tabs hang from the lid inside the long walls; a hook on each clicks into a
+// groove in the wall. Lift the lid from the pry notch in the middle of the +Y rim.
+snap_x = [13, 61];               // tab centres along X (clear of the boards and anchors)
+snap_w = 8; snap_t = 1.2; snap_len = 9; snap_hook = 0.7; snap_gap = 0.15;
 
 in_l = x_l + gap_xi + i_l + splice_l + 2*fit;
 in_w = max(x_w, i_w + wire_lane) + 2*fit;
-in_h = max(x_under + x_t + x_parts, i_under + i_t + tb_h) + 0.8;
+in_h = max(x_under + x_t + x_parts, i_under + i_t + tb_h) + 1.5;   // 1.5 mm over the terminal block
 out_l = in_l + 2*wall; out_w = in_w + 2*wall;
 base_h = floor_t + in_h;
 echo(str("AirMeter outside: ", out_l, " x ", out_w, " x ", base_h + lid_t, " mm"));
@@ -67,9 +72,11 @@ module base() {
             }
             inside() {
                 // screw bosses
-                for (p = boss_xy) translate([p[0], p[1], 0]) cylinder(d = boss_d, h = in_h - lip_gap);
-                for (p = boss_xy) translate([p[0] - boss_d/2, p[1] - (p[1] < in_w/2 ? boss_d/2 : 0), 0])
-                    cube([boss_d, boss_d/2, in_h - lip_gap]);
+                if (close == "screws") {
+                    for (p = boss_xy) translate([p[0], p[1], 0]) cylinder(d = boss_d, h = in_h - lip_gap);
+                    for (p = boss_xy) translate([p[0] - boss_d/2, p[1] - (p[1] < in_w/2 ? boss_d/2 : 0), 0])
+                        cube([boss_d, boss_d/2, in_h - lip_gap]);
+                }
                 // XIAO: two ledges under its short edges + a back stop
                 for (xx = [x0, x0 + x_l - 2.5]) translate([xx, xy0 + 1, 0]) cube([2.5, x_w - 2, x_under]);
                 translate([x0 + x_l + fit, xy0 + 2, 0]) cube([1.2, x_w - 4, x_under + x_t + 1.0]);
@@ -89,7 +96,14 @@ module base() {
             }
         }
         // screw pilots
-        inside() for (p = boss_xy) translate([p[0], p[1], 2]) cylinder(d = pilot_d, h = in_h);
+        if (close == "screws") inside() for (p = boss_xy) translate([p[0], p[1], 2]) cylinder(d = pilot_d, h = in_h);
+        // snap grooves in the long walls, and a pry notch in the +Y rim
+        if (close == "snap") inside() {
+            for (cx = snap_x, side = [0, 1]) translate([cx, side*in_w, 0]) mirror([0, side, 0])
+                translate([-snap_w/2 - 0.5, -(snap_gap + snap_hook + 0.3), in_h - snap_len + 0.9])
+                    cube([snap_w + 1, snap_gap + snap_hook + 0.3 + 0.01, 1.6]);
+            translate([in_l/2 - 5, in_w - 0.5, in_h - lip_h - 1.2]) cube([10, wall + 1, 5]);
+        }
         // USB-C
         translate([-0.1, wall + xy0 + x_w/2 - usb_w/2, floor_t + x_under + x_t + usb_z - usb_h/2])
             cube([wall + 0.2, usb_w, usb_h]);
@@ -122,6 +136,12 @@ module lid() {
             // lead clamp tabs fill the notch down onto the lead
             for (y = lead_y) translate([out_l - wall, out_w/2 + y - lead_w/2 + 0.15, z0 - lip_h - clamp])
                 cube([wall, lead_w - 0.3, lip_h + clamp + 0.01]);
+            // snap tabs with an outward hook near the bottom (lead-in ramp below, catch above)
+            if (close == "snap") inside() for (cx = snap_x, side = [0, 1]) translate([cx, side*in_w, 0]) mirror([0, side, 0])
+                translate([-snap_w/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(snap_w)
+                    polygon([[snap_gap, in_h + 0.01], [snap_gap + snap_t, in_h + 0.01], [snap_gap + snap_t, in_h - snap_len],
+                             [snap_gap, in_h - snap_len], [-snap_hook + snap_gap, in_h - snap_len + 1.4],
+                             [-snap_hook + snap_gap, in_h - snap_len + 2.0], [snap_gap, in_h - snap_len + 2.4]]);
             inside() {
                 // hold-down pins: XIAO far corners, INA228 corners on the -Y side
                 for (p = [[x0 + x_l - 1.5, xy0 + 1.5], [x0 + x_l - 1.5, xy0 + x_w - 1.5]])
@@ -131,7 +151,7 @@ module lid() {
             }
         }
         // countersunk screw holes
-        inside() for (p = boss_xy) translate([p[0], p[1], 0]) {
+        if (close == "screws") inside() for (p = boss_xy) translate([p[0], p[1], 0]) {
             translate([0, 0, in_h - 1]) cylinder(d = screw_d, h = 10);
             translate([0, 0, in_h + lid_t - 1.2]) cylinder(d1 = screw_d, d2 = head_d, h = 1.21);
         }
