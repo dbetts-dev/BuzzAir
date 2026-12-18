@@ -136,7 +136,7 @@ does with the wired Pico. Behind it:
 
 Controller LEDs:
 
-| State | S3 (RGB, brightness 80/255) | C3 (blue only) |
+| State | S3 (RGB, brightness 40/255 since fw 1.4.0) | C3 (blue only) |
 | --- | --- | --- |
 | Idle | slow-blink blue | slow blink |
 | Armed | solid white | solid |
@@ -144,6 +144,12 @@ Controller LEDs:
 | Winner | fast-blink green | fast blink |
 | Someone else won | off | off |
 | Idle, LED show running (laptop, not in a game) | the show's effect | its brightness |
+| Hive lost, searching (fw 1.4.3) | amber double blink every 2 s | double blink |
+| Hive lost, sleeping within a minute (battery only) | red blink every second | blink every second |
+| Going to sleep (10 min with no Hive, on battery) | three quick red flashes, then dark | — |
+
+On battery, a controller that hears no Hive for 10 minutes sleeps
+(fw 1.4.0) at about 0.4 mA; BOOT or the GPIO4 game button wakes it.
 
 Blinks are in step on every controller, whenever each was powered on
 (fw 0.12.0): they run on BuzzAirHive's clock, sent in every beacon. A
