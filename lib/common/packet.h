@@ -408,7 +408,9 @@ enum : uint8_t {
   OTA_ERR_IMAGE = 5,      // not an ESP32 image, wrong chip or board
   OTA_ERR_FLASH = 6       // flash write or erase failed
 };
-inline constexpr int16_t OTA_MIN_BATTERY_MV = 3700;
+// An update cut short by a brownout never boots the new slot; the old firmware
+// keeps running, so the floor only has to cover the ~40 s download.
+inline constexpr int16_t OTA_MIN_BATTERY_MV = 3500;
 
 // Hive -> controllers, broadcast (3x). only_mac all zero = everyone.
 struct OtaBeginPacket {
