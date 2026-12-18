@@ -53,6 +53,13 @@ inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
 // for this long, an S3 controller deep-sleeps until a button press.
 inline constexpr uint32_t CONTROLLER_CPU_MHZ = 80;
 inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
+// Asleep for no Hive (fw 1.6.0): wake this often, listen this long on
+// the Hive's last channel, and give up timer wakes after this many
+// (2 min x 120 = 4 h; then a button press only). ~1.5 s awake per
+// 2 min averages roughly 1 mA.
+inline constexpr uint32_t NO_HIVE_RECHECK_MS = 2UL * 60UL * 1000UL;
+inline constexpr uint32_t NO_HIVE_RECHECK_LISTEN_MS = 1200;
+inline constexpr uint16_t NO_HIVE_RECHECK_MAX = 120;
 // Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the reported cell stays
 // under this for LOW_BATTERY_HOLD_MS while idle. Reported = rail + the
 // assumed diode drop, so with a Schottky on B+ to 5V the true cell is

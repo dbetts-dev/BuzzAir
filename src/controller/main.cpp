@@ -1085,17 +1085,17 @@ static void scan_for_host() {
   }
 }
 
-// No Hive for NO_HIVE_SLEEP_MS, on battery: the radio would otherwise
-// re-scan at full power until the cell is flat (a controller left
-// switched on drains overnight). Deep sleep; either game button (BOOT
-// GPIO0 or GPIO4, both RTC pins on the S3) wakes it, and it boots as
-// from power-on. S3 only: the C3/C5 test boards have no battery sense,
-// so they can't tell battery from USB and never sleep.
 // Deep sleep until a game button (or RST) wakes it; boots as from
 // power-on. flashes = red blinks first ("going to sleep"); 0 after a
 // brownout, where lighting the LED could brown it out again.
-static void enter_deep_sleep(const char *why, uint8_t flashes) {
+// recheck = also wake every NO_HIVE_RECHECK_MS to listen for the Hive.
+RTC_DATA_ATTR static uint8_t rtc_channel = 0;      // Hive's last channel
+RTC_DATA_ATTR static uint16_t rtc_rechecks = 0;    // timer wakes so far
+static void enter_deep_sleep(const char *why, uint8_t flashes,
+                             bool recheck = false) {
   Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
+  rtc_channel = espnow_channel;
+  if (recheck) esp_sleep_enable_timer_wakeup((uint64_t)NO_HIVE_RECHECK_MS * 1000ULL);
   Serial.flush();
   for (uint8_t i = 0; i < flashes; i++) {
 #ifdef BUZZAIR_S3
@@ -1170,29 +1170,56 @@ static void low_battery_check(int16_t battery_mv) {
 }
 #endif
 
-#ifdef BUZZAIR_S3
-static void no_hive_sleep_check(int16_t battery_mv) {
-  static uint32_t on_usb_ms = 0;
-  if (battery_mv == BATTERY_MV_NOT_PRESENT) {  // USB: never sleep
-    on_usb_ms = millis();
+// No Hive for NO_HIVE_SLEEP_MS: deep sleep (fw 1.6.0: any power source,
+// so a controller left on a charger or with the Hive off stops too;
+// before, S3 on battery only). A computer on the USB data lines keeps it
+// awake for bench work and flashing; a charger or power bank does not.
+// It then wakes every NO_HIVE_RECHECK_MS to listen briefly for the
+// Hive (quick_hive_check), so it rejoins on its own when the Hive is
+// back; a button press wakes it at once.
+static void no_hive_sleep_check() {
+  static uint32_t awake_since_ms = 0;
+  if (Serial.isPlugged()) {  // USB SOFs: a computer, not a charger
+    awake_since_ms = millis();
     ms_to_sleep = -1;
     return;
   }
   const uint32_t now = millis();
-  // Count from whichever came last: the last beacon, or leaving USB.
-  const uint32_t since = (int32_t)(last_hive_heard_ms - on_usb_ms) > 0
-                             ? last_hive_heard_ms : on_usb_ms;
+  // Count from whichever came last: the last beacon, or the computer.
+  const uint32_t since = (int32_t)(last_hive_heard_ms - awake_since_ms) > 0
+                             ? last_hive_heard_ms : awake_since_ms;
   ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)(now - since);
   if (ms_to_sleep < 0) ms_to_sleep = 0;
   if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
   if (button_down()) return;  // a held button would wake it at once
 
   char why[40];
-  snprintf(why, sizeof(why), "no Hive for %u min on battery",
+  snprintf(why, sizeof(why), "no Hive for %u min",
            (unsigned)(NO_HIVE_SLEEP_MS / 60000));
-  enter_deep_sleep(why, 3);
+  rtc_rechecks = 0;
+  enter_deep_sleep(why, 3, true);
 }
-#endif
+
+// After a recheck timer wake: listen on the Hive's last channel for
+// NO_HIVE_RECHECK_LISTEN_MS, LED dark. Heard: carry on as a normal boot.
+// Not heard: straight back to sleep, until NO_HIVE_RECHECK_MAX wakes;
+// after that only a button press wakes it.
+static void quick_hive_check() {
+  if (rtc_channel) espnow_channel = rtc_channel;
+  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
+  beacon_seen = false;
+  const uint32_t t0 = millis();
+  while (millis() - t0 < NO_HIVE_RECHECK_LISTEN_MS && !beacon_seen) delay(10);
+  if (beacon_seen) {
+    rtc_rechecks = 0;
+    espnow_channel = beacon_channel_seen;
+    esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
+    Serial.printf("[power] recheck: Hive back on ch=%u\n", espnow_channel);
+    return;
+  }
+  rtc_rechecks++;
+  enter_deep_sleep("recheck: no Hive", 0, rtc_rechecks < NO_HIVE_RECHECK_MAX);
+}
 
 // --- Power lab hooks (power_lab.h) ------------------------------------
 static void lab_led_white(bool on) {
@@ -1339,7 +1366,11 @@ void setup() {
     Serial.println("[buzzair] FATAL: broadcast peer add failed");
   }
 
-  scan_for_host();
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
+    quick_hive_check();  // returns only if the Hive is back
+  } else {
+    scan_for_host();
+  }
   Serial.printf("[buzzair] MAC=%s channel=%u boot_id=%u\n", mac_str,
                 espnow_channel, boot_id);
   update_host_peer();  // Hive heard during the scan
@@ -1409,9 +1440,7 @@ void loop() {
       batt_ms = millis();  // the ADC read is not for every pass
       batt = read_battery_mv();
       if (!power_lab_active()) {
-#ifdef BUZZAIR_S3
-        no_hive_sleep_check(batt);
-#endif
+        no_hive_sleep_check();
 #if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
         low_battery_check(batt);
 #endif
