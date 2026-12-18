@@ -1227,31 +1227,50 @@ static void nap_check() {
   enter_deep_sleep("Hive says nap", 1, true);
 }
 
-// After a recheck timer wake: listen on the Hive's last channel for
-// NO_HIVE_RECHECK_LISTEN_MS, LED dark. Heard: carry on as a normal boot.
-// Not heard: straight back to sleep, until NO_HIVE_RECHECK_MAX wakes;
-// after that only a button press wakes it.
-static void quick_hive_check() {
-  if (rtc_channel) espnow_channel = rtc_channel;
-  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
-  beacon_seen = false;
+// After a recheck timer wake, LED dark: listen on the Hive's last
+// channel, then on one more channel from a rotating list, each for just
+// over one beacon interval. Heard: carry on as a normal boot. Not heard:
+// straight back to sleep, until NO_HIVE_RECHECK_MAX wakes; after that
+// only a button press wakes it.
+// The second channel matters (Dec 18): a unit powered up while the Hive
+// was off never learned its channel and slept on the default (6) while
+// the Hive came back on 11, so it never heard it. The Hive's auto
+// channel can also move at a Hive reboot. Rotating finds it within
+// three rechecks on 1/6/11, 13 at most.
+RTC_DATA_ATTR static uint8_t rtc_scan_idx = 0;
+static bool recheck_listen(uint8_t ch) {
+  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
   const uint32_t t0 = millis();
   while (millis() - t0 < NO_HIVE_RECHECK_LISTEN_MS && !beacon_seen) delay(10);
+  return beacon_seen;
+}
+
+static void quick_hive_check() {
+  static const uint8_t chans[] = {1, 6, 11, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13};
+  const uint8_t n = sizeof(chans);
+  if (rtc_channel) espnow_channel = rtc_channel;
+  uint8_t other = chans[rtc_scan_idx++ % n];
+  if (other == espnow_channel) other = chans[rtc_scan_idx++ % n];
+  beacon_seen = false;
+  if (!recheck_listen(espnow_channel)) recheck_listen(other);
   if (beacon_seen && hive_nap) {
     // The Hive is there and still says nap: keep napping. Recheck with
     // no limit while it is heard (the 4 h cap is for a Hive that's gone).
     rtc_rechecks = 0;
+    rtc_scan_idx = 0;
     espnow_channel = beacon_channel_seen;  // kept for the next recheck
     enter_deep_sleep("recheck: Hive says nap", 0, true);
   }
   if (beacon_seen) {
     rtc_rechecks = 0;
+    rtc_scan_idx = 0;
     espnow_channel = beacon_channel_seen;
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
     Serial.printf("[power] recheck: Hive back on ch=%u\n", espnow_channel);
     return;
   }
   rtc_rechecks++;
+  esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);  // stays the "last" one
   enter_deep_sleep("recheck: no Hive", 0, rtc_rechecks < NO_HIVE_RECHECK_MAX);
 }
 
