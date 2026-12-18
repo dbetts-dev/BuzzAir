@@ -148,6 +148,8 @@ def main():
     ap.add_argument("--console", help="BuzzAir console URL (Hive Bridge page or laptop console)")
     ap.add_argument("--meter", default="http://buzzair-meter.local",
                     help="the AirMeter (default http://buzzair-meter.local)")
+    ap.add_argument("--meter-channel", default="a", choices=["a", "b"],
+                    help="which INA228 the controller is on: a (0x40) or b (0x41, fw 3.1+)")
     ap.add_argument("--id", help="controller number on the Hive (\"1\"..\"20\")")
     ap.add_argument("--plan", help="JSON plan file (default: the built-in plan)")
     ap.add_argument("--only", help="comma-separated step names to run")
@@ -170,7 +172,7 @@ def main():
     if not a.console or not a.id:
         sys.exit("--console and --id are needed (or --list)")
 
-    meter = Meter(a.meter)
+    meter = Meter(a.meter, a.meter_channel)
     console = LabConsole(a.console)
     for _ in range(20):
         if meter.ok:

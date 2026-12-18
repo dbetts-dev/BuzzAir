@@ -27,8 +27,8 @@ const char MARK[] = "BuzzAirImage:hive/" HIVE_BOARD ";";
 // Built when needed from pieces, so this text is not in the Hive's own
 // image (a Hive image must not pass as a controller image).
 char CTL_MARK[40];
-// What a staged image is for: 0 controllers, 1 BuzzLight (classic
-// ESP32), 2 BuzzTouch (ESP32-C5). The marks are built from pieces at
+// What a staged image is for: 0 S3 controllers, 1 BuzzLight (classic
+// ESP32), 2 BuzzTouch (ESP32-C5), 3/4 XIAO C3/C5 controllers. The marks are built from pieces at
 // begin(), like CTL_MARK.
 struct StageKind {
   const char *name, *mark_dir, *mark_board, *label;
@@ -38,6 +38,11 @@ const StageKind KINDS[] = {
     {"controller", "controller/", "s3;", "controller", 9},
     {"buzzlight", "buzzlight/", "esp32;", "BuzzLight", 0},
     {"buzztouch", "buzztouch/", "esp32c5;", "BuzzTouch", 23},
+    // XIAO controllers (fw 1.6.0): stage with "for":"controller_c3" /
+    // "controller_c5", then start ota_ctl as for the S3 (no target).
+    // Appended so stored stg_kind indexes keep their meaning.
+    {"controller_c3", "controller/", "c3;", "C3 controller", 5},
+    {"controller_c5", "controller/", "c5;", "C5 controller", 23},
 };
 uint8_t stage_kind = 0;
 

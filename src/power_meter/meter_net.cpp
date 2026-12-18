@@ -305,9 +305,12 @@ void handle_data() {
   buf = "{\"epoch\":" + String(ep) + ",\"from\":" + String(since) + ",\"next\":" +
         String(since + n) + ",\"more\":" + ((since + n < end) ? "true" : "false") +
         ",\"live\":true,\"data\":{";
-  static const char *names[] = {"t", "ma", "peak", "min", "v", "mw", "mah", "mwh"};
+  // Channel B's fields ("ma2" ...) only once a second INA228 was seen.
+  static const char *names[] = {"t",   "ma",   "peak", "min",  "v",    "mw",   "mah", "mwh",
+                                "ma2", "peak2", "min2", "v2", "mw2", "mah2", "mwh2"};
+  const int n_fields = store_has_b() ? 15 : 8;
   static MeterRec chunk[48];
-  for (int f = 0; f < 8; f++) {
+  for (int f = 0; f < n_fields; f++) {
     buf += (f ? ",\"" : "\"");
     buf += names[f];
     buf += "\":[";
@@ -327,6 +330,13 @@ void handle_data() {
           case 5: send_num(buf, r.ma * r.v, 1); break;
           case 6: send_num(buf, r.mah, 4); break;
           case 7: send_num(buf, r.mwh, 4); break;
+          case 8: send_num(buf, r.ma2, 2); break;
+          case 9: send_num(buf, r.peak2, 1); break;
+          case 10: send_num(buf, r.mn2, 1); break;
+          case 11: send_num(buf, r.v2, 3); break;
+          case 12: send_num(buf, r.ma2 * r.v2, 1); break;
+          case 13: send_num(buf, r.mah2, 4); break;
+          case 14: send_num(buf, r.mwh2, 4); break;
         }
       }
       done += got;
@@ -357,6 +367,7 @@ void handle_data() {
   buf += "],\"status\":{\"source\":\"Bench Meter " + src +
          "\",\"connected\":true,\"receiving\":" + (end > 0 ? "true" : "false") +
          ",\"recording\":false,\"clock\":\"meter\","
+         "\"channels\":" + String(store_has_b() ? 2 : 1) + ","
          "\"columns\":[\"t_s\",\"mA\",\"peak_mA\",\"V\",\"avg10_mA\",\"peak10_mA\",\"mAh\",\"min_mA\",\"mW\",\"mWh\"],"
          "\"caps\":{\"csv\":true,\"setup\":true,\"device\":true},\"info\":" +
          info_json() + "}}";
@@ -373,22 +384,33 @@ void handle_csv() {
                     "attachment; filename=\"bench-meter-" + String(millis() / 1000) + ".csv\"");
   server.send(200, "text/csv", "");
   String buf = "# BuzzAir Bench Meter fw " + String(METER_FW) + "\n# info," +
-               meter_info_kv() + "\nt_s,mA,peak_mA,min_mA,V,mW,mAh,mWh\n";
+               meter_info_kv() + "\nt_s,mA,peak_mA,min_mA,V,mW,mAh,mWh";
+  const bool has_b = store_has_b();
+  buf += has_b ? ",B_mA,B_peak_mA,B_min_mA,B_V,B_mW,B_mAh,B_mWh\n" : "\n";
   static MeterMark marks[64];
   uint32_t nm = store_marks(marks, 64);
   for (uint32_t i = 0; i < nm; i++)
     buf += "# mark," + String(marks[i].t, 2) + "," + String(marks[i].label) + "\n";
   static MeterRec chunk[48];
   uint32_t at = first;
-  char line[120];
+  char line[220];
   while (at < end) {
     uint32_t got = store_copy(at, chunk, 48);
     if (!got) break;
     for (uint32_t i = 0; i < got; i++) {
       const MeterRec &r = chunk[i];
-      snprintf(line, sizeof(line), "%.2f,%.2f,%.1f,%.1f,%.3f,%.1f,%.4f,%.4f\n", r.t,
+      snprintf(line, sizeof(line), "%.2f,%.2f,%.1f,%.1f,%.3f,%.1f,%.4f,%.4f", r.t,
                r.ma, r.peak, r.mn, r.v, r.ma * r.v, r.mah, r.mwh);
       buf += line;
+      if (has_b) {
+        if (isnan(r.ma2)) buf += ",,,,,,,";
+        else {
+          snprintf(line, sizeof(line), ",%.2f,%.1f,%.1f,%.3f,%.1f,%.4f,%.4f", r.ma2, r.peak2,
+                   r.mn2, r.v2, r.ma2 * r.v2, r.mah2, r.mwh2);
+          buf += line;
+        }
+      }
+      buf += "\n";
     }
     at += got;
     if (buf.length() > 2000) { server.sendContent(buf); buf = ""; }

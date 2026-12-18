@@ -31,11 +31,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "power_console.html")
 REPORTS = os.path.normpath(os.path.join(HERE, "..", "docs", "test-reports"))
 # Fields kept per sample, in this order, for the page.
-FIELDS = ("t", "ma", "peak", "min", "v", "mw", "mah", "mwh")
+FIELDS = ("t", "ma", "peak", "min", "v", "mw", "mah", "mwh",
+          # channel B, a second INA228 at 0x41 (meter fw 3.1+)
+          "ma2", "peak2", "min2", "v2", "mw2", "mah2", "mwh2")
 CSV_NAMES = {"t_s": "t", "mA": "ma", "peak_mA": "peak", "min_mA": "min",
-             "V": "v", "mW": "mw", "mAh": "mah", "mWh": "mwh"}
+             "V": "v", "mW": "mw", "mAh": "mah", "mWh": "mwh",
+             "B_mA": "ma2", "B_peak_mA": "peak2", "B_min_mA": "min2",
+             "B_V": "v2", "B_mW": "mw2", "B_mAh": "mah2", "B_mWh": "mwh2"}
 # Meter CSV headers by column count (fw 2.x, fw 1.x).
 KNOWN_HEADERS = {
+    19: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh,B_mA,B_peak_mA,"
+        "B_V,B_avg10_mA,B_peak10_mA,B_mAh,B_min_mA,B_mW,B_mWh",
     10: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh",
     7: "t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh",
 }
@@ -173,6 +179,8 @@ class Store:
                 row["mwh"] += self.mwh_off
             if row.get("mw") is None and row.get("v") is not None:
                 row["mw"] = row["ma"] * row["v"]
+            if row.get("mw2") is None and None not in (row.get("ma2"), row.get("v2")):
+                row["mw2"] = row["ma2"] * row["v2"]
             self.last_t = row["t"]
             for f in FIELDS:
                 self.cols[f].append(row.get(f))
@@ -238,6 +246,12 @@ class Store:
             start = max(since - self.base, 0)
             end = min(len(self.cols["t"]), start + MAX_SEND)
             data = {f: self.cols[f][start:end] for f in FIELDS}
+            # Channel B's fields only when there is a channel B.
+            has_b = any(x is not None for x in self.cols["ma2"])
+            if not has_b:
+                for f in FIELDS:
+                    if f.endswith("2"):
+                        del data[f]
             return {
                 "epoch": self.epoch,
                 "from": self.base + start,

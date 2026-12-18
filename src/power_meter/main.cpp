@@ -3,7 +3,7 @@
 // Board #17, a XIAO ESP32-C5 (env power_meter_c5), a spare S3 SuperMini
 // (env power_meter_s3sm) or a XIAO C3
 // (env power_meter_c3) reads an Adafruit 5832 INA228 breakout
-// (15 mOhm shunt, I2C 0x40) placed in series with a controller's
+// (15 mOhm shunt, I2C 0x40; a second one at 0x41 = channel B) placed in series with a controller's
 // battery, and prints CSV over USB. Wiring and use: docs/power-meter.md.
 //
 // Output, one line every 100 ms (or 10 ms in fast mode):
@@ -37,6 +37,14 @@
 // mAh and mWh columns come from the chip's own accumulators, so they
 // are exact whatever the read timing.
 //
+// Fw 3.1: a second INA228 with its address jumper A0 closed (0x41),
+// daisy-chained on the same STEMMA QT bus, is channel B: two cells
+// metered at once (say an S3 next to a XIAO). It is found at start-up
+// or when plugged in later; while it is there, every line carries ten
+// more columns with the same names prefixed "B_" (B_mA, B_peak_mA, B_V,
+// ...). Without it the output is exactly as before. Channel A (0x40)
+// must be there for any lines at all.
+//
 // Fw 3.0: the meter also runs on its own, like the Hive Bridge
 // (meter_net.cpp): its own setup network and Wi-Fi setup page, the
 // Power Console served from the board, CSV download and firmware
@@ -58,7 +66,6 @@
 #define METER_SCL 9
 #endif
 
-static constexpr uint8_t INA_ADDR = 0x40;
 static constexpr float SHUNT_OHMS = 0.015f;
 // ADC range 1 (+/-40.96 mV) / 15 mOhm = 2.73 A full scale: plenty for
 // one controller (TX bursts are a few hundred mA) and 4x the
@@ -69,8 +76,6 @@ static constexpr uint32_t LINE_MS_FAST = 10;
 static uint32_t line_period_ms = LINE_MS_STD;
 static constexpr uint32_t WINDOW_MS = 10000;
 
-static Adafruit_INA228 ina;
-static bool ina_ok = false;
 static bool lines_on = true;
 
 struct Stats {
@@ -88,17 +93,32 @@ struct Stats {
   void clear() { *this = Stats(); }
 };
 
-static Stats line_stats, window_stats;  // filled by the sampler task
+// One INA228. Channel A (0x40) is the meter as it always was; channel B
+// (0x41, A0 jumper closed) is optional.
+struct Channel {
+  const char *name;
+  uint8_t addr;
+  Adafruit_INA228 ina;
+  volatile bool ok = false;
+  Stats line, window;               // filled by the sampler task
+  volatile uint32_t conv = 0;       // conversions read
+  volatile uint32_t late = 0;       // read without the ready flag
+  uint32_t last_us = 0;             // sampler: last read
+  float charge0 = 0, energy0 = 0;   // accumulators at the last reset
+  float avg10 = NAN, peak10 = NAN;  // last full 10 s window
+  float die_c = NAN;
+  uint32_t conv_s = 0, late10 = 0;  // last 10 s window
+  Channel(const char *n, uint8_t a) : name(n), addr(a) {}
+};
+
+static Channel chans[2] = {Channel("A", 0x40), Channel("B", 0x41)};
+static Channel &A = chans[0];
+static Channel &B = chans[1];
+
 static portMUX_TYPE stats_mux = portMUX_INITIALIZER_UNLOCKED;
-static volatile uint32_t conv_count = 0;   // conversions read
-static volatile uint32_t late_count = 0;   // read without the ready flag
 volatile bool sampler_run = false;  // also paused by OTA
-static float last_avg10 = NAN, last_peak10 = NAN;
 static uint32_t t0_ms = 0, line_ms = 0, window_ms = 0;
-static float charge0_c = 0;  // accumulator values at the last reset
-static float energy0_j = 0;
-static float last_die_c = NAN;       // for the info line, from the 10 s read
-static uint32_t last_conv_s = 0, last_late = 0;
+static bool header_has_b = false;   // what the last header line said
 
 float meter_now_s() { return (millis() - t0_ms) / 1000.0f; }
 
@@ -106,106 +126,133 @@ float meter_now_s() { return (millis() - t0_ms) / 1000.0f; }
 // transactions (set the pointer, then read), so without it the sampler
 // task could cut in between and the loop would read the wrong register
 // (fw 2.0.0 printed V=52428.8 and wild mAh/mWh about 1 line in 5).
+// Both INA228s share the bus, so one lock covers both.
 static SemaphoreHandle_t ina_lock;
 struct InaLock {
   InaLock() { xSemaphoreTake(ina_lock, portMAX_DELAY); }
   ~InaLock() { xSemaphoreGive(ina_lock); }
 };
 
-static bool ina_begin() {
+// Does anything answer at addr? A bare address probe, so a missing
+// channel B costs one NACK and no library state.
+static bool present(uint8_t addr) {
   InaLock hold;
-  if (!ina.begin(INA_ADDR, &Wire)) return false;
-  ina.setShunt(SHUNT_OHMS, MAX_AMPS);
-  ina.setADCRange(1);  // also rescales the shunt calibration
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
+
+static bool ina_begin(Channel &c) {
+  if (!present(c.addr)) return false;
+  InaLock hold;
+  if (!c.ina.begin(c.addr, &Wire)) return false;
+  c.ina.setShunt(SHUNT_OHMS, MAX_AMPS);
+  c.ina.setADCRange(1);  // also rescales the shunt calibration
   // Shunt 280 us + bus 150 us, 4-sample average: a fresh reading
   // about every 1.7 ms, so peak_mA sees most radio bursts.
-  ina.setCurrentConversionTime(INA228_TIME_280_us);
-  ina.setVoltageConversionTime(INA228_TIME_150_us);
-  ina.setAveragingCount(INA228_COUNT_4);
-  ina.setMode(INA228_MODE_CONT_BUS_SHUNT);
+  c.ina.setCurrentConversionTime(INA228_TIME_280_us);
+  c.ina.setVoltageConversionTime(INA228_TIME_150_us);
+  c.ina.setAveragingCount(INA228_COUNT_4);
+  c.ina.setMode(INA228_MODE_CONT_BUS_SHUNT);
   // Latch the flags so reading DIAG_ALRT clears conversion-ready: each
   // conversion then shows up exactly once.
-  ina.setAlertLatch(INA2XX_ALERT_LATCH_ENABLED);
-  ina.resetAccumulators();
+  c.ina.setAlertLatch(INA2XX_ALERT_LATCH_ENABLED);
+  c.ina.resetAccumulators();
+  c.charge0 = c.energy0 = 0;
+  c.last_us = micros();
   return true;
 }
 
-// Sampler task: wait for each conversion, read it, add it to the stats.
+// Sampler task: read each new conversion of each channel once.
 static void sampler_task(void *) {
-  uint32_t last_us = micros();
   for (;;) {
     if (!sampler_run) {
       vTaskDelay(pdMS_TO_TICKS(50));
-      last_us = micros();
+      for (Channel &c : chans) c.last_us = micros();
       continue;
     }
-    // A conversion takes ~1.7 ms: sleep one tick, then poll the flag.
+    // A conversion takes ~1.7 ms; checking every tick (1 ms) reads
+    // each one before the next replaces it.
     vTaskDelay(1);
-    bool ready = false;
-    for (;;) {
+    for (Channel &c : chans) {
+      if (!c.ok) continue;
+      bool ready;
       {
         InaLock hold;
-        ready = ina.conversionReady();
+        ready = c.ina.conversionReady();
       }
-      if (ready || micros() - last_us > 6000) break;  // no flag: read anyway
+      if (!ready && micros() - c.last_us <= 6000) continue;  // no flag: read anyway
+      float ma;
+      {
+        InaLock hold;
+        ma = c.ina.readCurrent();
+      }
+      c.last_us = micros();
+      portENTER_CRITICAL(&stats_mux);
+      c.line.add(ma);
+      c.window.add(ma);
+      portEXIT_CRITICAL(&stats_mux);
+      c.conv = c.conv + 1;
+      if (!ready) c.late = c.late + 1;
     }
-    float ma;
-    {
-      InaLock hold;
-      ma = ina.readCurrent();
-    }
-    last_us = micros();
-    portENTER_CRITICAL(&stats_mux);
-    line_stats.add(ma);
-    window_stats.add(ma);
-    portEXIT_CRITICAL(&stats_mux);
-    conv_count = conv_count + 1;
-    if (!ready) late_count = late_count + 1;
+  }
+}
+
+static void zero_channel(Channel &c) {
+  portENTER_CRITICAL(&stats_mux);
+  c.line.clear();
+  c.window.clear();
+  portEXIT_CRITICAL(&stats_mux);
+  c.conv = c.late = 0;
+  c.avg10 = c.peak10 = NAN;
+  if (c.ok) {
+    InaLock hold;
+    c.charge0 = c.ina.readCharge();
+    c.energy0 = c.ina.readEnergy();
+  } else {
+    c.charge0 = c.energy0 = 0;
   }
 }
 
 static void reset_counters() {
   t0_ms = line_ms = window_ms = millis();
-  portENTER_CRITICAL(&stats_mux);
-  line_stats.clear();
-  window_stats.clear();
-  portEXIT_CRITICAL(&stats_mux);
-  conv_count = 0;
-  late_count = 0;
-  last_avg10 = last_peak10 = NAN;
-  if (ina_ok) {
-    InaLock hold;
-    charge0_c = ina.readCharge();
-    energy0_j = ina.readEnergy();
-  } else {
-    charge0_c = energy0_j = 0;
-  }
-  store_clear();
+  for (Channel &c : chans) zero_channel(c);
+  store_clear(B.ok);
   meter_note("reset: time, mAh and mWh back to 0");
 }
 
+static const char *COLS = "mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh";
+
 static void print_header() {
-  Serial.println("t_s,mA,peak_mA,V,avg10_mA,peak10_mA,mAh,min_mA,mW,mWh");
+  header_has_b = B.ok;
+  Serial.printf("t_s,%s", COLS);
+  if (header_has_b) {
+    // Same columns again, each prefixed "B_".
+    String b = String(",") + COLS;
+    b.replace(",", ",B_");
+    Serial.print(b);
+  }
+  Serial.println();
 }
 
 // key=value pairs for the "# info" line and the web page's status.
 String meter_info_kv() {
-  char buf[256];
+  char buf[320];
   snprintf(buf, sizeof(buf),
-           "fw=%s,chip=%s,ina=%d,addr=0x%02X,shunt_mohm=%.1f,full_scale_A=%.2f,"
-           "line_ms=%lu,lines=%d,temp_C=%.1f,conv_s=%lu,late=%lu,history=%lu,psram_kb=%lu,",
-           METER_FW, ESP.getChipModel(), ina_ok ? 1 : 0, INA_ADDR,
+           "fw=%s,chip=%s,ina=%d,addr=0x%02X,ina_b=%d,addr_b=0x%02X,shunt_mohm=%.1f,"
+           "full_scale_A=%.2f,line_ms=%lu,lines=%d,temp_C=%.1f,conv_s=%lu,late=%lu,"
+           "conv_s_b=%lu,late_b=%lu,history=%lu,psram_kb=%lu,",
+           METER_FW, ESP.getChipModel(), A.ok ? 1 : 0, A.addr, B.ok ? 1 : 0, B.addr,
            SHUNT_OHMS * 1000.0f, MAX_AMPS, (unsigned long)line_period_ms,
-           lines_on ? 1 : 0, last_die_c, (unsigned long)last_conv_s,
-           (unsigned long)last_late, (unsigned long)store_capacity(),
-           (unsigned long)(ESP.getPsramSize() / 1024));
+           lines_on ? 1 : 0, A.die_c, (unsigned long)A.conv_s, (unsigned long)A.late10,
+           (unsigned long)B.conv_s, (unsigned long)B.late10,
+           (unsigned long)store_capacity(), (unsigned long)(ESP.getPsramSize() / 1024));
   return String(buf) + net_info();
 }
 
 static void print_info() {
-  if (ina_ok) {
+  if (A.ok) {
     InaLock hold;
-    last_die_c = ina.readDieTemp();
+    A.die_c = A.ina.readDieTemp();
   }
   Serial.printf("# info,%s\n", meter_info_kv().c_str());
 }
@@ -221,7 +268,7 @@ static void handle_cmd(int c) {
       line_period_ms = (c == 'f') ? LINE_MS_FAST : LINE_MS_STD;
       line_ms = millis();
       portENTER_CRITICAL(&stats_mux);
-      line_stats.clear();
+      for (Channel &ch : chans) ch.line.clear();
       portEXIT_CRITICAL(&stats_mux);
       print_info();
       break;
@@ -232,113 +279,176 @@ static void handle_cmd(int c) {
   }
 }
 
+// Find channels that were plugged in, drop ones that went away.
+static void check_channels() {
+  for (Channel &c : chans) {
+    if (c.ok) {
+      if (!present(c.addr)) {
+        c.ok = false;
+        meter_note("channel %s: INA228 at 0x%02X lost", c.name, c.addr);
+        if (&c == &A) sampler_run = false;
+      }
+      continue;
+    }
+    if (ina_begin(c)) {
+      zero_channel(c);  // its mAh start from when it was found
+      c.ok = true;
+      meter_note("channel %s: INA228 found at 0x%02X", c.name, c.addr);
+      if (&c == &A) {
+        reset_counters();
+        sampler_run = true;
+      } else {
+        store_note_b();
+      }
+    }
+  }
+  if (A.ok && B.ok != header_has_b) print_header();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1500);  // let the USB serial port appear
   ina_lock = xSemaphoreCreateMutex();
   Wire.begin(METER_SDA, METER_SCL, 400000);
-  Serial.printf("# BuzzAir power meter %s, INA228 at 0x%02X, SDA=%d SCL=%d\n",
-                METER_FW, INA_ADDR, METER_SDA, METER_SCL);
-  ina_ok = ina_begin();
-  if (!ina_ok) {
-    Serial.println("# ERROR: no INA228 found. Check the STEMMA QT cable, "
+  Serial.printf("# BuzzAir power meter %s, INA228 A at 0x%02X, B at 0x%02X, SDA=%d SCL=%d\n",
+                METER_FW, A.addr, B.addr, METER_SDA, METER_SCL);
+  for (Channel &c : chans) c.ok = ina_begin(c);
+  if (!A.ok) {
+    Serial.println("# ERROR: no INA228 found at 0x40. Check the STEMMA QT cable, "
                    "SDA/SCL pins and address.");
   }
+  if (B.ok) Serial.println("# channel B: INA228 found at 0x41");
   store_begin();
   reset_counters();
   // Priority above loop() (1), so printing never delays a reading.
   xTaskCreate(sampler_task, "ina_sampler", 4096, nullptr, 5, nullptr);
-  sampler_run = ina_ok;
+  sampler_run = A.ok;
   net_begin();  // its own task: Wi-Fi, setup page, web console, OTA
   print_info();
   print_header();
 }
 
+// Line values for one channel. False if it had no readings.
+struct LineVals {
+  float ma, peak, low, v, mah, mwh;
+};
+static bool take_line(Channel &c, LineVals *o) {
+  portENTER_CRITICAL(&stats_mux);
+  Stats ls = c.line;
+  c.line.clear();
+  portEXIT_CRITICAL(&stats_mux);
+  if (!c.ok || !ls.n) return false;
+  float charge, energy;
+  {
+    InaLock hold;
+    o->v = c.ina.readBusVoltage();
+    charge = c.ina.readCharge();
+    energy = c.ina.readEnergy();
+  }
+  o->mah = (charge - c.charge0) / 3.6f;   // C -> mAh
+  // The INA228 energy register is unsigned: while the cell charges
+  // (negative mA) mWh still counts up.
+  o->mwh = (energy - c.energy0) / 3.6f;  // J -> mWh
+  o->ma = ls.avg();
+  o->peak = ls.peak;
+  o->low = ls.low;
+  return true;
+}
+
+static void print_cols(Channel &c, bool have, const LineVals &l) {
+  if (!have) {
+    Serial.print(",,,,,,,,");  // nine empty columns
+    return;
+  }
+  Serial.printf("%.2f,%.1f,%.3f,", l.ma, l.peak, l.v);
+  if (isnan(c.avg10)) Serial.print(",,");
+  else Serial.printf("%.2f,%.1f,", c.avg10, c.peak10);
+  Serial.printf("%.4f,%.1f,%.1f,%.4f", l.mah, l.low, l.ma * l.v, l.mwh);
+}
+
 void loop() {
   while (Serial.available()) handle_cmd(Serial.read());
-  char c;
-  while (store_take_cmd(&c)) handle_cmd(c);
+  char cmd;
+  while (store_take_cmd(&cmd)) handle_cmd(cmd);
   if (net_busy()) {  // firmware update coming in: readings paused
     vTaskDelay(10);
     return;
   }
 
-  if (!ina_ok) {
-    static uint32_t retry_ms = 0;
-    if (millis() - retry_ms > 2000) {
-      retry_ms = millis();
-      ina_ok = ina_begin();
-      if (ina_ok) {
-        meter_note("INA228 found");
-        reset_counters();
-        sampler_run = true;
-        print_header();
-      }
-    }
+  static uint32_t probe_ms = 0;
+  if (millis() - probe_ms > (A.ok ? 5000u : 2000u)) {
+    probe_ms = millis();
+    check_channels();
+  }
+  if (!A.ok) {
+    vTaskDelay(10);
     return;
   }
 
   uint32_t now = millis();
   if (now - window_ms >= WINDOW_MS) {
     window_ms += WINDOW_MS;
-    portENTER_CRITICAL(&stats_mux);
-    Stats w = window_stats;
-    window_stats.clear();
-    uint32_t conv = conv_count, late = late_count;
-    conv_count = 0;
-    late_count = 0;
-    portEXIT_CRITICAL(&stats_mux);
-    last_avg10 = w.avg();
-    last_peak10 = w.peak;
-    float charge, bus_v, die;
-    {
-      InaLock hold;
-      charge = ina.readCharge();
-      bus_v = ina.readBusVoltage();
-      die = ina.readDieTemp();
+    char part[2][170];
+    for (int i = 0; i < 2; i++) {
+      Channel &c = chans[i];
+      part[i][0] = 0;
+      portENTER_CRITICAL(&stats_mux);
+      Stats w = c.window;
+      c.window.clear();
+      uint32_t conv = c.conv, late = c.late;
+      c.conv = 0;
+      c.late = 0;
+      portEXIT_CRITICAL(&stats_mux);
+      if (!c.ok) continue;
+      c.avg10 = w.n ? w.avg() : NAN;
+      c.peak10 = w.n ? w.peak : NAN;
+      float charge, bus_v, die;
+      {
+        InaLock hold;
+        charge = c.ina.readCharge();
+        bus_v = c.ina.readBusVoltage();
+        die = c.ina.readDieTemp();
+      }
+      c.die_c = die;
+      c.conv_s = conv / 10;
+      c.late10 = late;
+      snprintf(part[i], sizeof(part[i]),
+               "%savg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, %.3f V, die %.1f C, "
+               "%lu conv/s, %lu late",
+               i ? " | B: " : "", w.avg(), w.peak, w.low, (charge - c.charge0) / 3.6f, bus_v,
+               die, (unsigned long)(conv / 10), (unsigned long)late);
     }
-    float mah = (charge - charge0_c) / 3.6f;
-    last_die_c = die;
-    last_conv_s = conv / 10;
-    last_late = late;
-    meter_note("10s: avg %.2f mA, peak %.1f mA, min %.1f mA, %.3f mAh, "
-               "%.3f V, die %.1f C, %lu conv/s, %lu late",
-               last_avg10, last_peak10, w.low, mah, bus_v, die,
-               (unsigned long)(conv / 10), (unsigned long)late);
+    meter_note("10s: %s%s", part[0], part[1]);
   }
   if (now - line_ms >= line_period_ms) {
     line_ms += line_period_ms;
     // More than a line behind (e.g. after setup's start-up delay): skip
     // ahead instead of printing a burst of lines with the same time.
     if (now - line_ms >= line_period_ms) line_ms = now;
-    portENTER_CRITICAL(&stats_mux);
-    Stats ls = line_stats;
-    line_stats.clear();
-    portEXIT_CRITICAL(&stats_mux);
-    if (ls.n) {
-      float v, charge, energy;
-      {
-        InaLock hold;
-        v = ina.readBusVoltage();
-        charge = ina.readCharge();
-        energy = ina.readEnergy();
-      }
-      float mah = (charge - charge0_c) / 3.6f;   // C -> mAh
-      // The INA228 energy register is unsigned: while the cell charges
-      // (negative mA) mWh still counts up.
-      float mwh = (energy - energy0_j) / 3.6f;  // J -> mWh
-      float line_ma = ls.avg();
+    LineVals la, lb;
+    bool ha = take_line(A, &la);
+    bool hb = take_line(B, &lb);
+    if (ha) {
       float t_s = (now - t0_ms) / 1000.0f;
-      store_add({t_s, line_ma, ls.peak, ls.low, v, mah, mwh});
-      if (lines_on) {
-      Serial.printf("%.2f,%.2f,%.1f,%.3f,", (now - t0_ms) / 1000.0, line_ma,
-                    ls.peak, v);
-      if (isnan(last_avg10)) {
-        Serial.print(",,");
-      } else {
-        Serial.printf("%.2f,%.1f,", last_avg10, last_peak10);
+      MeterRec r = {t_s, la.ma, la.peak, la.low, la.v, la.mah, la.mwh,
+                    NAN, NAN, NAN, NAN, NAN, NAN};
+      if (hb) {
+        r.ma2 = lb.ma;
+        r.peak2 = lb.peak;
+        r.mn2 = lb.low;
+        r.v2 = lb.v;
+        r.mah2 = lb.mah;
+        r.mwh2 = lb.mwh;
       }
-      Serial.printf("%.4f,%.1f,%.1f,%.4f\n", mah, ls.low, line_ma * v, mwh);
+      store_add(r);
+      if (lines_on) {
+        Serial.printf("%.2f,", (now - t0_ms) / 1000.0);
+        print_cols(A, true, la);
+        if (header_has_b) {
+          Serial.print(',');
+          print_cols(B, hb, lb);
+        }
+        Serial.println();
       }
     }
   }

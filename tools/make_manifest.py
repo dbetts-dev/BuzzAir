@@ -30,6 +30,13 @@ IMAGES = {
                           r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
     "controller/s3": ("controller_s3", "lib/common/config.h",
                       r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    # XIAO controllers (fw 1.6.0): same receiver, own image tags
+    # ("BuzzAirImage:controller/c3" / "controller/c5"), so radio
+    # updates work once the Hive is given the matching image.
+    "controller/c3": ("controller", "lib/common/config.h",
+                      r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    "controller/c5": ("controller_c5", "lib/common/config.h",
+                      r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
     "buzzlight/esp32": ("buzzlight", "lib/common/config.h",
                         r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
     "buzztouch/firebeetle-c5": ("buzztouch_c5", "platformio.ini",

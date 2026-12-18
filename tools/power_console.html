@@ -117,6 +117,9 @@ td .bar2{display:inline-block;height:6px;border-radius:3px;background:var(--cur)
   </div>
   <span class="grow"></span>
   <div class="keys">
+    <div class="seg" id="chans" role="group" aria-label="Channel" style="display:none" title="Two INA228s: A at 0x40, B at 0x41">
+      <button data-ch="A" class="on">A</button><button data-ch="B">B</button>
+    </div>
     <div class="seg" role="group" aria-label="Line rate">
       <button data-rate="s" class="on" title="One line every 100 ms">100 ms</button>
       <button data-rate="f" title="One line every 10 ms: radio bursts in detail">10 ms</button>
@@ -176,8 +179,8 @@ td .bar2{display:inline-block;height:6px;border-radius:3px;background:var(--cur)
         <input id="markName" placeholder="label, Enter" aria-label="Mark label">
       </div>
     </div>
-    <div class="trace" style="--c:var(--cur)"><div class="tag"><b>CH1 current</b><span id="iDiv"></span></div><canvas id="cvI" aria-label="Current trace"></canvas></div>
-    <div class="trace" style="--c:var(--volt)"><div class="tag"><b>CH2 voltage</b><span id="vDiv"></span></div><canvas id="cvV" aria-label="Voltage trace"></canvas></div>
+    <div class="trace" style="--c:var(--cur)"><div class="tag"><b id="tagI">CH1 current</b><span id="iDiv"></span></div><canvas id="cvI" aria-label="Current trace"></canvas></div>
+    <div class="trace" style="--c:var(--volt)"><div class="tag"><b id="tagV">CH2 voltage</b><span id="vDiv"></span></div><canvas id="cvV" aria-label="Voltage trace"></canvas></div>
     <p class="hint">Line = average, band = lowest to highest reading in each step. Hover to read, drag to measure, scroll to zoom. <kbd>Space</kbd> hold, <kbd>Esc</kbd> clear, <kbd>M</kbd> mark, <kbd>←</kbd><kbd>→</kbd> move while held.</p>
   </section>
 
@@ -214,10 +217,21 @@ const C = {cur:css('--cur'), band:css('--curband'), volt:css('--volt'), mark:css
 const SIM = !!(window.BENCH_SIM || /[?&]sim\b/.test(location.search) || location.hash === '#sim' || location.protocol === 'file:');
 
 // ---- data ----------------------------------------------------------------
-const D = {t:[], ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+// Channel A, and channel B (a second INA228 at 0x41, meter fw 3.1+) on
+// the same time axis. D is whichever channel the page shows.
+const DA = {t:[], ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+const DB = {t:DA.t, ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+let D = DA, chan = 'A', hasB = false;
+try { if (localStorage.getItem('bzp.chan') === 'B') chan = 'B'; } catch(e){}
 let marks = [], next = 0, epoch = -1, live = true, status = {}, logLines = [];
 let paused = false, span = 120, viewEnd = null, scaleMode = 'peak', sel = null, hoverT = null;
-function resetData(){ for (const k in D) D[k].length = 0; sel = null; viewEnd = null; }
+function resetData(){ for (const k in DA) DA[k].length = 0; for (const k in DB) DB[k].length = 0; sel = null; viewEnd = null; }
+function setChan(c){ chan = c; try { localStorage.setItem('bzp.chan', c); } catch(e){} useChan(); draw(); }
+function useChan(){ D = (chan==='B' && hasB) ? DB : DA;
+  document.querySelectorAll('[data-ch]').forEach(b=>b.classList.toggle('on', b.dataset.ch===(D===DB?'B':'A')));
+  $('chans').style.display = hasB ? '' : 'none';
+  const nm = hasB ? `Cell ${D===DB?'B':'A'} ` : 'CH1 ';
+  $('tagI').textContent = nm + 'current'; $('tagV').textContent = (hasB ? nm : 'CH2 ') + 'voltage'; }
 
 async function poll(){
   let again = 400;
@@ -225,7 +239,14 @@ async function poll(){
     const r = await fetch(`/api/data?since=${next}&epoch=${epoch}`, {cache:'no-store'});
     const j = await r.json();
     if (j.epoch !== epoch){ resetData(); epoch = j.epoch; }
-    for (const k in D){ const a = j.data[k]; if (a) for (let i=0;i<a.length;i++) D[k].push(a[i]); }
+    const n0 = DA.t.length;
+    for (const k in DA){ const a = j.data[k]; if (a) for (let i=0;i<a.length;i++) DA[k].push(a[i]); }
+    if (j.data.ma2 && !hasB){ hasB = true; }
+    for (const k in DB){ if (k==='t') continue; const a = j.data[k+'2'];
+      // Keep B's arrays as long as the time axis, with gaps where it had no B.
+      const col = DB[k]; while (col.length < n0) col.push(null);
+      if (a) for (let i=0;i<a.length;i++) col.push(a[i]); while (col.length < DA.t.length) col.push(null); }
+    useChan();
     next = j.next; marks = j.marks; live = j.live; status = j.status; logLines = j.log;
     if (j.more) again = 0;
     if (!live && D.t.length && !poll.once){ setSpan(0); poll.once = true; }
@@ -386,7 +407,11 @@ function readouts(i0, i1){
   $('rPavg').textContent = fP(s.mw).join(' ');
   const inf = status.info || {};
   $('rTemp').textContent = inf.temp_C && inf.temp_C!=='nan' ? (+inf.temp_C).toFixed(1)+' °C' : '–';
-  $('rConv').textContent = inf.conv_s && inf.conv_s!=='0' ? inf.conv_s+'/s' : '–';
+  const cs = D===DB ? inf.conv_s_b : inf.conv_s;
+  $('rConv').textContent = cs && cs!=='0' ? cs+'/s' : '–';
+  if (hasB){ const La = DA.ma.length-1, Lb = DB.ma.length-1;
+    document.querySelector('[data-ch=A]').textContent = 'A ' + fIs(DA.ma[La]);
+    document.querySelector('[data-ch=B]').textContent = 'B ' + fIs(DB.ma[Lb]); }
   setBig('rMah', [nf(D.mah[L], Math.abs(D.mah[L])<10?3:1),'mAh']); setBig('rMwh', [nf(D.mwh[L], Math.abs(D.mwh[L])<10?2:0),'mWh']);
   $('rRun').textContent = s.avg<0 ? 'charging' : fmtH(capMah()/s.avg);
   $('rTime').textContent = fmtT(D.t[L]); $('rLines').textContent = `${n.toLocaleString()} lines`;
@@ -540,6 +565,7 @@ document.querySelectorAll('#spans button').forEach(b=>b.onclick=()=>setSpan(+b.d
 document.querySelectorAll('#scales button').forEach(b=>b.onclick=()=>{ scaleMode=b.dataset.scale; document.querySelectorAll('#scales button').forEach(x=>x.classList.toggle('on', x===b)); draw(); });
 document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>post('/api/cmd',{c:b.dataset.rate}));
 $('btnPause').onclick = () => setPaused(!paused);
+document.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>setChan(b.dataset.ch));
 $('btnReset').onclick = async () => { if (status.recording) await post('/api/record',{on:false}); await post('/api/cmd',{c:'r'}); };
 $('btnRec').onclick = () => post('/api/record', {on: !status.recording, label: $('runName').value || 'run'});
 async function mark(label){ const m = await post('/api/mark', {label}); if (!SIM) marks.push(m); draw(); }
@@ -586,6 +612,7 @@ const SCEN = [
   {id:'low', name:'Low battery', note:'Cell near empty: voltage sags on every burst, and every 25 s a brownout resets the controller.'},
 ];
 const sim = (() => {
+  let mahB = 0, mwhB = 0, ocvB = 3.80;
   let t = 0, period = 0.1, mah = 0, mwh = 0, ocv = 3.70, scen = 'idle', seq = null, die = 27.5, pressAt = 0, lastBrown = -99;
   const R = 0.45, CONV = 0.00172, logs = [];
   const note = s => { logs.push([t, s]); if (logs.length > 60) logs.shift(); };
@@ -618,7 +645,12 @@ const sim = (() => {
     const v = base - avg*r/1000 + (rnd()-.5)*0.002;
     mah += avg*period/3600; mwh += Math.abs(avg*v)*period/3600;
     die += ((scen==='sleep'?24:27.5) - die)*0.002;
-    D.t.push(t); D.ma.push(avg); D.peak.push(pk); D.min.push(lo); D.v.push(v); D.mw.push(avg*v); D.mah.push(mah); D.mwh.push(mwh);
+    DA.t.push(t); DA.ma.push(avg); DA.peak.push(pk); DA.min.push(lo); DA.v.push(v); DA.mw.push(avg*v); DA.mah.push(mah); DA.mwh.push(mwh);
+    // Channel B: a second, leaner controller (a XIAO) on the other INA228.
+    const b = avg*0.8 + (rnd()-.5)*1.5, vb = ocvB - b*0.3/1000 + (rnd()-.5)*0.002;
+    mahB += b*period/3600; mwhB += Math.abs(b*vb)*period/3600; ocvB = Math.max(3.30, ocvB - b*period/3600/700*0.9);
+    DB.ma.push(b); DB.peak.push(pk*0.8); DB.min.push(lo*0.8); DB.v.push(vb); DB.mw.push(b*vb); DB.mah.push(mahB); DB.mwh.push(mwhB);
+    if (!hasB){ hasB = true; useChan(); }
     if (scen==='low' && (t%25) > 20 && t - lastBrown > 20){ lastBrown = t; note('controller brownout: reset under a burst near 3.3 V'); }
     if (Math.abs(t/10 - Math.round(t/10)) < 1e-6 && t > 1){ const s0 = stats(lowerBound(D.t, t-10), D.t.length) || {};
       note(`10s: avg ${nf(s0.avg,2)} mA, peak ${nf(s0.peak,1)} mA, min ${nf(s0.min,1)} mA, ${nf(mah,3)} mAh, ${nf(v,3)} V, die ${die.toFixed(1)} C, ${579+Math.round(rnd()*3)} conv/s, 0 late`); }
@@ -638,7 +670,7 @@ const sim = (() => {
   function statusObj(){
     return {source:'simulated meter', connected:true, receiving:true, recording:false, clock:'meter',
       columns:['t_s','mA','peak_mA','V','avg10_mA','peak10_mA','mAh','min_mA','mW','mWh'], caps:{csv:false, setup:false, device:true},
-      info:{fw:'3.0.0', chip:'ESP32-C5, simulated', ina:'1', line_ms: period===0.01?'10':'100', temp_C: die.toFixed(1), conv_s: '581', late:'0',
+      info:{fw:'3.1.0', chip:'ESP32-C5, simulated', ina:'1', line_ms: period===0.01?'10':'100', temp_C: die.toFixed(1), conv_s: '581', late:'0', ina_b:'1', conv_s_b:'580',
         wifi:'on', ip:'192.168.1.57', rssi:'-54', band:'5G', net:'home', host:'buzzair-meter.local'}};
   }
   function prefill(){
@@ -664,7 +696,7 @@ const sim = (() => {
     },
     post(url, body){
       if (url==='/api/cmd'){
-        if (body.c==='r'){ resetData(); marks = []; t = 0; mah = 0; mwh = 0; note('reset: time, mAh and mWh back to 0'); marks.push({t:0, label:nameOf(scen)}); }
+        if (body.c==='r'){ resetData(); marks = []; t = 0; mah = 0; mwh = 0; mahB = 0; mwhB = 0; note('reset: time, mAh and mWh back to 0'); marks.push({t:0, label:nameOf(scen)}); }
         else if (body.c==='f' || body.c==='s'){ period = body.c==='f' ? 0.01 : 0.1; note(`line period ${Math.round(period*1000)} ms`); }
       } else if (url==='/api/mark'){ const m = {t, label: body.label || 'mark'}; marks.push(m); return Promise.resolve(m); }
       return Promise.resolve({ok:true});

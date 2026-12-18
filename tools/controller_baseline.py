@@ -49,10 +49,12 @@ def post_json(url, obj, timeout=5):
 
 
 class Meter:
-    """Follows the #17 meter's 100 ms history over Wi-Fi (fw 3.x /api/data)."""
+    """Follows the #17 meter's 100 ms history over Wi-Fi (fw 3.x /api/data).
+    channel "b" reads the second INA228 (0x41, meter fw 3.1+)."""
 
-    def __init__(self, url):
+    def __init__(self, url, channel="a"):
         self.url = url.rstrip("/")
+        self.sfx = "2" if str(channel).lower() == "b" else ""
         self.rows = []  # (t, ma, peak, min, v)
         self.lock = threading.Lock()
         self.epoch, self.next = -1, 0
@@ -73,11 +75,14 @@ class Meter:
                     self.next = 2**31 - 1  # the meter clamps this to its newest
                     continue
                 data = d["data"]
+                x = self.sfx
+                if "ma" + x not in data:
+                    raise KeyError("meter has no channel B")
                 with self.lock:
                     for i in range(len(data["t"])):
-                        self.rows.append((data["t"][i], data["ma"][i],
-                                          data["peak"][i], data["min"][i],
-                                          data["v"][i]))
+                        self.rows.append((data["t"][i], data["ma" + x][i],
+                                          data["peak" + x][i], data["min" + x][i],
+                                          data["v" + x][i]))
                     del self.rows[:-6000]  # 10 min is plenty
                 self.next = d["next"]
                 self.ok = bool(self.rows)  # at least one live reading
@@ -101,7 +106,7 @@ class Meter:
 
     def window(self, t0, t1):
         with self.lock:
-            rows = [r for r in self.rows if t0 <= r[0] < t1 and r[1] is not None]
+            rows = [r for r in self.rows if t0 <= r[0] < t1 and None not in r]
         if not rows:
             return None
         return {"ma": sum(r[1] for r in rows) / len(rows),

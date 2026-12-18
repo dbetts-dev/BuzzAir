@@ -1920,10 +1920,13 @@ static void handle_buzzair_cmd(JsonDocument &in) {
       } else if (bt && !host_here) {
         doc["ok"] = false; doc["error"] = "no BuzzTouch on the air";
         ok = false;
-      } else if (strcmp(staged, want)) {
+      } else if (strcmp(staged, want) &&
+                 !(!bl && !bt && !strncmp(staged, "controller", 10))) {
+        // Any controller image (S3, C3, C5) goes out with no target;
+        // each controller refuses an image for another chip.
         doc["ok"] = false;
         doc["error"] = String("the staged image is for ") + staged + ", not " + want +
-                       ": start it with target " + (strcmp(staged, "controller") ? staged : "(none)");
+                       ": start it with target " + (strncmp(staged, "controller", 10) ? staged : "(none)");
         ok = false;
       } else if (bl || bt) {
         char m[18];
