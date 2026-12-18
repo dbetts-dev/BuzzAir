@@ -6,19 +6,20 @@ PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
 screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
 exported from it. 3D viewer: `viewer/index.html`.
 
-## v7 (current, not yet printed)
+## v8 (current, not yet printed)
 
-![exploded](BuzzTouch_v7_render_exploded.png)
+![exploded](BuzzTouch_v8_render_exploded.png)
+![tray](BuzzTouch_v8_render_tray_inside.png)
 
 **100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
 pin-header end (antenna at the top corner, USB-C out of the bottom edge),
-the battery lies beside it at the top-left. Display at the top, 5 mm strip
+the battery stands upright beside it, right of the left screw columns. Display at the top, 5 mm strip
 below it.
 
 | Part | Print | Hardware |
 | --- | --- | --- |
-| `BuzzTouch_Bezel_v7.stl` (10.5 mm deep) | face down, no supports | |
-| `BuzzTouch_Tray_v7.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
+| `BuzzTouch_Bezel_v8.stl` (10.5 mm deep) | face down, no supports | |
+| `BuzzTouch_Tray_v8.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
 
 - Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
   pin-header end (v2's window fitted well on #21). Posts on the display's
@@ -26,8 +27,8 @@ below it.
 - Tray: tongue nests inside the bezel's thinned rim. Four columns sit on the
   display's holes; 4 screws from the back go through the columns and the
   display into the bezel posts, so one set of screws clamps the display and
-  closes the case (symmetric 90 x 50 pattern on the back). The battery lies
-  between the columns on the left, the FireBeetle between rails on the
+  closes the case (symmetric 90 x 50 pattern on the back). The battery stands
+  upright right of the left columns, the FireBeetle between rails on the
   right (captive between floor and display). USB-C opening in the bottom wall.
 - Both parts have a 0.6 mm 45° chamfer on the edge that sits on the bed
   (less elephant's foot); nothing is engraved on a bed face.
@@ -35,16 +36,19 @@ below it.
   side walls; counterbores are 1 mm deep (the floor is 1.6).
 - USB-C opening hugs the receptacle (9.4 x 3.7) with a 12.6 x 6.6 recess
   outside, leaving 0.8 mm of wall so the plug seats fully.
-- FireBeetle pocket: full-length rails, 0.15 mm per side, an end stop, and
-  two small bumps per rail that the board clicks under. Battery ribs at
-  0.3 mm per side (tape it down).
+- FireBeetle pocket: full-length rails, 0.25 mm per side, an end stop, no
+  bumps. The left rail has a 13 mm notch for the board's battery plug
+  (8.5-21.5 mm from the USB end).
+- Battery: upright (59.75 along the case height), 6 mm walls on both long
+  sides at 0.3 mm per side, case walls close the ends (tape it down). The
+  right wall is open for the bottom 14 mm so the leads reach the board's plug
+  through the 15 mm lane between battery and board.
 - No button pinholes and no power switch (Dave, Dec 15).
 
 ### Still to measure
 
 | Parameter | Now | Why |
 | --- | --- | --- |
-| `usb_off` | 0 | USB-C centre vs the FireBeetle's centre line |
 | `fb_parts` | 6.0 | tallest part on the FireBeetle (battery plug) |
 | `back_parts` | 2.0 | tallest part on the display's back |
 
@@ -64,6 +68,11 @@ below it.
 - v7: v6 printed and fitted; fixed screw columns (v6's counterbore was deeper
   than the floor, so the columns barely touched it and one broke off),
   USB-C opening hugs the connector, snug FireBeetle pocket.
+- v8: v7 tray fitted with the parts: battery stood upright (lying flat it sat
+  on the board's battery plug and could not move up past the top-left screw
+  column), 6 mm battery walls, FireBeetle bumps removed and 0.25 mm per side
+  (the board would not go in), notch for the battery plug. USB-C confirmed
+  centred.
 
-Commands: `openscad -o BuzzTouch_Bezel_v7.stl -D 'part="bezel"' buzztouch_case.scad`
+Commands: `openscad -o BuzzTouch_Bezel_v8.stl -D 'part="bezel"' buzztouch_case.scad`
 (`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).

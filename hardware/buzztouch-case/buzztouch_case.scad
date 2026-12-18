@@ -1,4 +1,4 @@
-// BuzzTouch case v7: front bezel + back tray
+// BuzzTouch case v8: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -29,12 +29,14 @@ fpc_w = 16; fpc_x = 1.5;               // [PHOTO] display ribbon at the bottom e
 // ---------- FireBeetle 2 ESP32-C5 ----------
 fb_l = 60.0; fb_w = 25.4; fb_t = 1.6;  // [DATASHEET]
 fb_parts = 6.0;                        // [GUESS] tallest part (battery plug) above the board
-usb_off = 0;                           // [GUESS] USB-C centre vs board centre, across the board
+usb_off = 0;                           // [MEASURED] Dave: centred in the v6 opening USB-C centre vs board centre, across the board
 usb_w = 9.4; usb_h = 3.7;              // hugs the receptacle (8.94 x 3.26 + 0.2 per side)
 usb_rec_w = 12.6; usb_rec_h = 6.6;     // outside recess for the plug's overmould
 usb_wall = 0.8;                        // wall left at the receptacle, so the plug seats fully
 
 // ---------- battery ----------
+// v8: the cell stands upright (59.75 along Y) so it clears the top-left screw column and leaves a
+// lane beside the board's battery plug (JST PH on the board's left edge, ~10-20 mm from the USB end).
 bat_l = 59.75; bat_w = 38.0; bat_t = 7.62;   // [MEASURED]
 
 // ---------- case ----------
@@ -46,7 +48,8 @@ post_d = 4.0;  pilot_d = 1.7;          // bezel posts take the 4 case screws
 col_d = 6.0;                           // tray columns on the display holes (merge into the side walls)
 col_foot = 9.0;                        // flared foot where each column meets the floor
 cb_d = 4.2; cb_h = 1.0;                // screw-head counterbore in the back, shallower than the floor
-fb_gap = 0.15;                         // FireBeetle clearance per side (snug)
+fb_gap = 0.25;                         // FireBeetle clearance per side (v7's 0.15 + bumps was too tight)
+jst_y0 = 8.5; jst_y1 = 21.5;           // [PHOTO] board battery plug span from the USB end: notch in the left rail
 bat_gap = 0.3;                         // battery clearance per side
 // 4 x M2 x 14 self-tapping from the back: through the tray columns and the display's own
 // holes into the bezel posts, so the same 4 screws hold the display and close the case.
@@ -113,8 +116,11 @@ module bezel_raw() {
 }
 
 // ---------------- tray ----------------
-bat_x0 = -in_l/2 + bat_gap;            // battery: left, between the screw columns
-bat_y1 = disp_cy + bat_w/2 + bat_gap;
+bat_wall_h = 6.0;                      // battery walls (v7 ribs were 3 mm)
+bat_px0 = -hole_dx/2 + col_foot/2 + 0.3;          // battery pocket: right of the left screw columns
+bat_px1 = bat_px0 + bat_w + 2*bat_gap;            // upright, 38 wide in X
+bat_py0 = -(bat_l + 2*bat_gap)/2;  bat_py1 = -bat_py0;   // 59.75 tall, centred; case walls close top/bottom
+bat_lead_gap = 14;                     // open bottom of the right wall for the leads
 fb_x1 = hole_dx/2 - col_d/2 - 0.3;     // FireBeetle pocket: right, inside the screw columns, USB-C down
 fb_x0 = fb_x1 - fb_w - 2*fb_gap;
 fb_y0 = -in_w/2 + fb_gap;              // USB end against the bottom wall
@@ -142,20 +148,16 @@ module tray_raw() {
                     translate([0, 0, inner_back - 2.5]) cylinder(d1 = col_d, d2 = col_foot, h = 2.51);
                 }
             }
-            // battery: corner ribs on the bottom edge and right end of the cell
-            translate([bat_x0, bat_y1 - bat_w - 2*bat_gap - rib_t, inner_back - 3]) cube([20, rib_t, 3.01]);
-            translate([bat_x0 + bat_l + 2*bat_gap, bat_y1 - 20, inner_back - 3]) cube([rib_t, 20, 3.01]);
-            translate([bat_x0 + bat_l + 2*bat_gap, bat_y1 - bat_w - 2*bat_gap - rib_t, inner_back - 3]) cube([rib_t, 8, 3.01]);
+            // battery: walls on both long sides (case walls close the ends), right wall open at the bottom for the leads
+            translate([bat_px0 - rib_t, -in_w/2, inner_back - bat_wall_h]) cube([rib_t, in_w, bat_wall_h + 0.01]);
+            translate([bat_px1, -in_w/2 + bat_lead_gap, inner_back - bat_wall_h]) cube([rib_t, in_w - bat_lead_gap, bat_wall_h + 0.01]);
             // FireBeetle pocket: full-length rails on both long edges, snug, and a stop at the antenna end
             translate([fb_x0 - rib_t, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
             translate([fb_x1, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
             translate([fb_x0 - rib_t, fb_y0 + fb_l + 2*fb_gap, inner_back - 3.5]) cube([fb_w + 2*fb_gap + 2*rib_t, rib_t, 3.51]);
-            // two small bumps per rail that the board's edges squeeze past and are held by
-            for (y = [fb_y0 + 12, fb_y0 + fb_l - 12]) {
-                translate([fb_x0 - 0.01, y, inner_back - fb_t - 0.45]) rotate([-90, 0, 0]) cylinder(d = 0.8, h = 4, $fn = 16);
-                translate([fb_x1 + 0.01, y, inner_back - fb_t - 0.45]) rotate([-90, 0, 0]) cylinder(d = 0.8, h = 4, $fn = 16);
-            }
         }
+        // notch in the left rail for the board's battery plug and its leads
+        translate([fb_x0 - rib_t - 1, fb_y0 + jst_y0, inner_back - 4]) cube([rib_t + 1.01, jst_y1 - jst_y0, 5]);
         // screw clearance + counterbore from the back
         disp_holes() {
             translate([0, 0, pcb_back]) cylinder(d = 2.4, h = total_d);
@@ -175,7 +177,8 @@ module mock_raw() {
     translate([0, disp_cy, pcb_z]) color("#1b5e20") rrect(pcb_l, pcb_w, pcb_t, 0.5);
     translate([glass_off_x, disp_cy, face_t]) color("#111") rrect(glass_l, glass_w, stack_t, 0.5);
     translate([aa_off_x, disp_cy + aa_off_y, face_t - 0.02]) color("#2e7dd7") rrect(aa_l, aa_w, 0.05, 0.1);
-    translate([bat_x0 + 0.3, bat_y1 - 0.3 - bat_w, inner_back - bat_t]) color("#c9ccd1") cube([bat_l, bat_w, bat_t]);
+    translate([bat_px0 + bat_gap, -bat_l/2, inner_back - bat_t]) color("#c9ccd1") cube([bat_w, bat_l, bat_t]);
+    translate([fb_x0 - 2, fb_y0 + 11, inner_back - fb_t - 4.5]) color("#eee") cube([7, 8, 4.5]);   // battery plug
     translate([fb_x0 + 0.3, fb_y0, inner_back - fb_t]) color("#222") cube([fb_w, fb_l, fb_t]);
     translate([(fb_x0 + fb_x1)/2 - 4.5, fb_y0, inner_back - fb_t - 3.2]) color("#aaa") cube([9, 7, 3.2]);
 }
