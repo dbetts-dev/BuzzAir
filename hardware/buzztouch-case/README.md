@@ -6,10 +6,10 @@ PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
 screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
 exported from it. 3D viewer: `viewer/index.html`.
 
-## v9 (current, not yet printed)
+## v10 (current, not yet printed)
 
-![exploded](BuzzTouch_v9_render_exploded.png)
-![tray](BuzzTouch_v9_render_tray_inside.png)
+![exploded](BuzzTouch_v10_render_exploded.png)
+![tray](BuzzTouch_v10_render_tray_inside.png)
 
 **100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
 pin-header end (antenna at the top corner, USB-C out of the bottom edge),
@@ -18,8 +18,8 @@ below it.
 
 | Part | Print | Hardware |
 | --- | --- | --- |
-| `BuzzTouch_Bezel_v9.stl` (10.5 mm deep) | face down, no supports | |
-| `BuzzTouch_Tray_v9.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
+| `BuzzTouch_Bezel_v10.stl` (10.5 mm deep) | face down, no supports | |
+| `BuzzTouch_Tray_v10.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
 
 - Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
   pin-header end (v2's window fitted well on #21). Posts on the display's
@@ -75,6 +75,9 @@ below it.
   centred.
 - v9: Dave: battery back to flat, top against the screw column (it fits),
   BOOT and RST notches. Keeps v8's taller walls and looser bump-free pocket.
+- v10: the right screw columns' flared feet stuck 1.2 mm into the FireBeetle
+  pocket at the floor (found when Dave asked); feet trimmed flush with the
+  pocket, checked by intersecting the tray with both pockets (empty).
 
-Commands: `openscad -o BuzzTouch_Bezel_v9.stl -D 'part="bezel"' buzztouch_case.scad`
+Commands: `openscad -o BuzzTouch_Bezel_v10.stl -D 'part="bezel"' buzztouch_case.scad`
 (`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).

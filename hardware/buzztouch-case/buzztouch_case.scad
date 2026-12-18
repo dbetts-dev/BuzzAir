@@ -1,4 +1,4 @@
-// BuzzTouch case v9: front bezel + back tray
+// BuzzTouch case v10: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -159,6 +159,8 @@ module tray_raw() {
             translate([fb_x1, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
             translate([fb_x0 - rib_t, fb_y0 + fb_l + 2*fb_gap, inner_back - 3.5]) cube([fb_w + 2*fb_gap + 2*rib_t, rib_t, 3.51]);
         }
+        // FireBeetle pocket stays clear (v9 fix: the right columns' flared feet stuck 1.2 mm into it)
+        translate([fb_x0, fb_y0, inner_back - 8]) cube([fb_x1 - fb_x0, fb_l + 2*fb_gap, 8.01]);
         // battery pocket stays clear (trims the top-left column's flared foot)
         translate([bat_px0 + 0.01, bat_py0, inner_back - bat_t - 1]) cube([bat_px1 - bat_px0 - 0.01, bat_py1 - bat_py0, bat_t + 1]);
         // notch in the left rail under the BOOT button and the board's battery plug
