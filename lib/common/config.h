@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.6.3";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.7.0";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -60,6 +60,10 @@ inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
 inline constexpr uint32_t NO_HIVE_RECHECK_MS = 2UL * 60UL * 1000UL;
 inline constexpr uint32_t NO_HIVE_RECHECK_LISTEN_MS = 1200;
 inline constexpr uint16_t NO_HIVE_RECHECK_MAX = 120;
+// Nap (Hive beacon flag, fw 1.7.0): after a button wake the controller
+// ignores the nap flag this long and tells the Hive in its HELLOs, so
+// the Hive can end the nap for everyone.
+inline constexpr uint32_t NAP_WAKE_GRACE_MS = 60000;
 // Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the cell stays
 // under this for LOW_BATTERY_HOLD_MS while idle: before the S3 browns
 // out (~3.1 V) and long before the cell's own cut-off (~2.5 V).

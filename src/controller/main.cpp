@@ -99,6 +99,11 @@ static int32_t ms_to_sleep = -1;
 // in any state — the Hive is a Buzz Pico replacement and the Pi's
 // judge decides. The game state then only drives the LED.
 static volatile bool forward_all = false;
+// Nap flag from the last beacon (BEACON_FLAG_NAP, Hive fw 1.7.0).
+static volatile bool hive_nap = false;
+// This boot was a button wake from deep sleep: ignore the nap flag and
+// say so in HELLOs for NAP_WAKE_GRACE_MS.
+static bool button_wake = false;
 // Last game state applied from a beacon (see BeaconPacket.state_seq).
 static bool state_applied = false;
 static uint16_t applied_state_seq = 0;
@@ -348,6 +353,7 @@ static void send_hello() {
   pkt.press_slow = press_slow;
   pkt.temp_c10 = read_temp_c10();
   pkt.reset_reason = (uint8_t)esp_reset_reason();
+  if (button_wake && millis() < NAP_WAKE_GRACE_MS) pkt.wake_flags |= HELLO_WAKE_BUTTON;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   // Unicast to a known Hive: the radio retries until it is acked, like
   // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
@@ -935,6 +941,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
   if (len < 1) return;
   if (data[0] == PKT_BEACON && len >= BEACON_V3_LEN) {
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
+    // Before beacon_seen: quick_hive_check reads both.
+    hive_nap = (b->flags & BEACON_FLAG_NAP) != 0;
     // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
     // v5 (Hive 0.12.0+): the Hive's clock, for the blink patterns.
@@ -1207,6 +1215,18 @@ static void no_hive_sleep_check() {
   enter_deep_sleep(why, 3, true);
 }
 
+// The Hive says nap (BEACON_FLAG_NAP): sleep like no-Hive sleep, one
+// red flash, recheck every NO_HIVE_RECHECK_MS. Only while idle, never
+// with a computer on USB (bench work, flashing), during a soak or OTA,
+// with the button held, or just after a button wake.
+static void nap_check() {
+  if (!hive_nap || game_state != GameState::IDLE) return;
+  if (Serial.isPlugged() || soak_active || ota_busy() || button_down()) return;
+  if (button_wake && millis() < NAP_WAKE_GRACE_MS) return;
+  rtc_rechecks = 0;
+  enter_deep_sleep("Hive says nap", 1, true);
+}
+
 // After a recheck timer wake: listen on the Hive's last channel for
 // NO_HIVE_RECHECK_LISTEN_MS, LED dark. Heard: carry on as a normal boot.
 // Not heard: straight back to sleep, until NO_HIVE_RECHECK_MAX wakes;
@@ -1217,6 +1237,13 @@ static void quick_hive_check() {
   beacon_seen = false;
   const uint32_t t0 = millis();
   while (millis() - t0 < NO_HIVE_RECHECK_LISTEN_MS && !beacon_seen) delay(10);
+  if (beacon_seen && hive_nap) {
+    // The Hive is there and still says nap: keep napping. Recheck with
+    // no limit while it is heard (the 4 h cap is for a Hive that's gone).
+    rtc_rechecks = 0;
+    espnow_channel = beacon_channel_seen;  // kept for the next recheck
+    enter_deep_sleep("recheck: Hive says nap", 0, true);
+  }
   if (beacon_seen) {
     rtc_rechecks = 0;
     espnow_channel = beacon_channel_seen;
@@ -1373,7 +1400,10 @@ void setup() {
     Serial.println("[buzzair] FATAL: broadcast peer add failed");
   }
 
-  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
+  const esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
+  button_wake = wake == ESP_SLEEP_WAKEUP_EXT1 || wake == ESP_SLEEP_WAKEUP_EXT0 ||
+                wake == ESP_SLEEP_WAKEUP_GPIO;
+  if (wake == ESP_SLEEP_WAKEUP_TIMER) {
     quick_hive_check();  // returns only if the Hive is back
   } else {
     scan_for_host();
@@ -1448,6 +1478,7 @@ void loop() {
       batt = read_battery_mv();
       if (!power_lab_active()) {
         no_hive_sleep_check();
+        nap_check();
 #if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
         low_battery_check(batt);
 #endif
