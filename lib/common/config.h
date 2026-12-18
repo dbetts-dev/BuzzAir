@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.6.1";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.6.2";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -60,16 +60,10 @@ inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
 inline constexpr uint32_t NO_HIVE_RECHECK_MS = 2UL * 60UL * 1000UL;
 inline constexpr uint32_t NO_HIVE_RECHECK_LISTEN_MS = 1200;
 inline constexpr uint16_t NO_HIVE_RECHECK_MAX = 120;
-// Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the reported cell stays
-// under this for LOW_BATTERY_HOLD_MS while idle. Reported = rail + the
-// assumed diode drop, so with a Schottky on B+ to 5V the true cell is
-// ~0.1-0.2 V higher (Dec 17: #32 read 0.2 V low): ~3.35 V true, before
-// the board browns out (~3.1 V) and long before the cell's own cut-off.
-#ifdef BUZZAIR_C5
-inline constexpr int LOW_BATTERY_MV = 3300;  // true cell voltage
-#else
-inline constexpr int LOW_BATTERY_MV = 3200;
-#endif
+// Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the cell stays
+// under this for LOW_BATTERY_HOLD_MS while idle: before the S3 browns
+// out (~3.1 V) and long before the cell's own cut-off (~2.5 V).
+inline constexpr int LOW_BATTERY_MV = 3350;
 inline constexpr uint32_t LOW_BATTERY_HOLD_MS = 60UL * 1000UL;
 // The Hive-lost LED turns to a red warning blink this long before sleep.
 inline constexpr uint32_t SLEEP_WARN_MS = 60UL * 1000UL;
@@ -138,8 +132,10 @@ inline constexpr uint8_t LED_PIN = 48;
 inline constexpr bool LED_IS_WS2812 = true;
 inline constexpr bool LED_ACTIVE_LOW = false;  // N/A for WS2812
 inline constexpr uint8_t RAIL_SENSE_PIN = 3;   // half the 5V rail
-// Typical diode drop at the radio's ~100 mA; calibrate with a meter.
-inline constexpr int BATTERY_DIODE_DROP_MV = 250;
+// B+ to 5V rail drop on battery at ~100 mA. Dec 18, #32 on the AirMeter
+// with the SS14 Schottky fitted (now on all home S3s): cell 3626 mV,
+// reported 3464 with 250 -> true drop ~410 mV (fw 1.6.2).
+inline constexpr int BATTERY_DIODE_DROP_MV = 410;
 // A rail above this is USB; a "cell" below the minimum means no
 // divider or nothing sensible to report.
 inline constexpr int RAIL_USB_MIN_MV = 4500;
