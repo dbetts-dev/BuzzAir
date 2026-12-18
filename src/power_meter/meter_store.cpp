@@ -6,6 +6,7 @@
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static MeterRec *ring = nullptr;
 static uint32_t cap = 0, count = 0, epoch = 0;
+static volatile bool has_b = false;
 
 static constexpr uint32_t MAX_MARKS = 64;
 static MeterMark marks[MAX_MARKS];
@@ -20,14 +21,15 @@ static SemaphoreHandle_t log_lock;
 static QueueHandle_t cmd_q;
 
 void store_begin() {
-  // With PSRAM: about 1.6 h of 100 ms lines. Without: about 5 min.
+  // With PSRAM: about 1.6 h of 100 ms lines (both channels, 3 MB).
+  // Without: about 3 min.
   uint32_t want = 60000;
   if (psramFound()) {
     ring = (MeterRec *)heap_caps_malloc(want * sizeof(MeterRec),
                                          MALLOC_CAP_SPIRAM);
   }
   if (!ring) {
-    want = 3000;
+    want = 1800;
     ring = (MeterRec *)malloc(want * sizeof(MeterRec));
   }
   cap = ring ? want : 0;
@@ -45,8 +47,9 @@ void store_add(const MeterRec &r) {
   portEXIT_CRITICAL(&mux);
 }
 
-void store_clear() {
+void store_clear(bool b) {
   portENTER_CRITICAL(&mux);
+  has_b = b;
   count = 0;
   n_marks = 0;
   epoch++;
@@ -54,6 +57,8 @@ void store_clear() {
 }
 
 uint32_t store_epoch() { return epoch; }
+void store_note_b() { has_b = true; }
+bool store_has_b() { return has_b; }
 
 void store_range(uint32_t *first, uint32_t *end) {
   portENTER_CRITICAL(&mux);

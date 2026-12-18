@@ -161,6 +161,44 @@ readings for the 10 s it takes). The S3/C3 meters only have 2.4 GHz:
 turn Wi-Fi off (`o`) on those while measuring radio behaviour.
 The first flash with fw 3.0 must be over USB.
 
+## Two channels: a second INA228 (fw 3.1)
+
+A second Adafruit 5832 makes the meter measure two controllers at once,
+for example an S3 next to a XIAO through the same overnight run.
+
+1. On the second board, **bridge the A0 address jumper** on the back.
+   That moves it from 0x40 to 0x41. Close its VBUS jumper too, as on
+   the first one.
+2. Daisy-chain it from the first board's spare STEMMA QT socket. One
+   cable from the meter powers both.
+3. Put it in the second controller's battery lead, wired the same way
+   (cell + to VIN+, VIN− to B+, all grounds tied).
+
+The first board (0x40) is **channel A**, and the meter needs it. The
+second (0x41) is **channel B**. The meter finds it at start-up, or
+within 5 s when it is plugged in later, and logs "channel B: INA228
+found". Each channel has its own mAh and mWh, and Reset zeroes both.
+
+- **USB lines:** with B present, each line carries ten more columns
+  with the same names prefixed `B_` (`B_mA`, `B_peak_mA`, `B_V`, ...).
+  The header line is printed again when B comes or goes. Without B,
+  the output is the same as fw 3.0.
+- **Console:** an **A | B** switch appears in the top bar, showing each
+  channel's present current. The graphs, readouts, segments and
+  measurements follow the selected channel. Marks are shared.
+- **CSV download:** adds `B_` columns.
+- **API:** `/api/data` adds `ma2`, `peak2`, `min2`, `v2`, `mw2`, `mah2`,
+  `mwh2`. The info line adds `ina_b`, `conv_s_b` and `late_b`.
+- **Scripts:** `power_matrix.py --meter-channel b`, and
+  `fleet_battery_log.py --meter-board-b #16`, which logs the board on B
+  alongside the board on A (`--meter-board`).
+
+Both chips share the bus and the sampler. Each still reads about 580
+conversions a second, shown as "Readings" in the console.
+
+The AirMeter case (v9) holds one INA228. The second board sits outside
+it on its STEMMA cable.
+
 ## Timing (fw 2.0)
 
 Readings are taken by their own high-priority task, not the main loop.

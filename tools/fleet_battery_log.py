@@ -15,6 +15,7 @@ carry on after a crash: rows are appended and the start time is kept.
 
   py tools/fleet_battery_log.py --port COM29
   py tools/fleet_battery_log.py --port COM29 --meter http://192.168.1.191 --meter-board #14
+  (add --meter-board-b #16 for a board on the meter's second INA228)
 
 Opening the port does not reset the Hive (DTR and RTS are held off).
 """
@@ -106,7 +107,9 @@ def main():
     ap.add_argument("--dead-after", type=float, default=600,
                     help="seconds unheard before a controller counts as dead")
     ap.add_argument("--meter", help="AirMeter URL, e.g. http://192.168.1.191")
-    ap.add_argument("--meter-board", help="board on the meter, e.g. #14")
+    ap.add_argument("--meter-board", help="board on the meter (channel A), e.g. #14")
+    ap.add_argument("--meter-board-b",
+                    help="board on the meter's second INA228 (channel B, fw 3.1+), e.g. #16")
     ap.add_argument("--csv", help="log file (default docs/test-reports/fleet-battery-<time>.csv)")
     a = ap.parse_args()
 
@@ -117,6 +120,7 @@ def main():
     stay_awake()
     hive = Hive(a.port)
     meter = Meter(a.meter) if a.meter else None
+    meter_b = Meter(a.meter, "b") if a.meter and a.meter_board_b else None
 
     start = time.time()
     resumed = os.path.exists(path) and os.path.getsize(path) > 0
@@ -147,6 +151,7 @@ def main():
                 continue
             misses = 0
             m = meter.now() if meter else None
+            mb = meter_b.now() if meter_b else None
             stamp = time.strftime("%Y-%m-%d %H:%M:%S")
             shown = []
             for c in st.get("controllers", []):
@@ -177,9 +182,10 @@ def main():
                            board=board, restarts=tr["restarts"])
                 if not alive:
                     row["battery_mv"] = None  # the Hive repeats the last value
-                if m and a.meter_board and board == a.meter_board:
-                    row["meter_ma"] = "%.2f" % m[1] if m[1] is not None else ""
-                    row["meter_v"] = "%.3f" % m[4] if m[4] is not None else ""
+                for mm, mboard in ((m, a.meter_board), (mb, a.meter_board_b)):
+                    if mm and mboard and board == mboard:
+                        row["meter_ma"] = "%.2f" % mm[1] if mm[1] is not None else ""
+                        row["meter_v"] = "%.3f" % mm[4] if mm[4] is not None else ""
                 out.writerow(row)
                 shown.append("%s:%s" % (cid, (row["battery_mv"] or "-") if alive else "x"))
             f.flush()

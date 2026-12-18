@@ -4,16 +4,19 @@
 #pragma once
 #include <Arduino.h>
 
-#define METER_FW "3.0.1"
+#define METER_FW "3.1.0"
 
 struct MeterRec {
   float t, ma, peak, mn, v, mah, mwh;
+  float ma2, peak2, mn2, v2, mah2, mwh2;  // channel B (0x41); NAN without it
 };
 
 void store_begin();                       // allocates the history
 uint32_t store_capacity();
 void store_add(const MeterRec &r);
-void store_clear();                       // on reset: new epoch
+void store_clear(bool has_b);             // on reset: new epoch
+void store_note_b();                      // channel B appeared
+bool store_has_b();                       // channel B seen since the reset
 uint32_t store_epoch();
 // Index range held now: [first, end). Indexes count up from the last clear.
 void store_range(uint32_t *first, uint32_t *end);
