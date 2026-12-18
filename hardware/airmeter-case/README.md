@@ -7,7 +7,7 @@ plus an Adafruit 5832 INA228 breakout.
 Parametric OpenSCAD in `airmeter_case.scad`; measured or datasheet values
 are tagged, guesses are tagged `[GUESS]`.
 
-## v9 (current draft, not printed)
+## v9 (current, printed and confirmed good by Dave Dec 17)
 
 Dave (Dec 17): the v4-v8 ledge ring and side walls sat right where the
 XIAO's castellated pins and their solder bumps are.
