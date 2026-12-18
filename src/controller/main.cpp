@@ -288,12 +288,19 @@ static int16_t read_battery_mv() {
 }
 #elif defined(BUZZAIR_C5)
 static int16_t read_battery_mv() {
-  pinMode(BAT_SENSE_EN_PIN, OUTPUT);
-  digitalWrite(BAT_SENSE_EN_PIN, HIGH);  // divider on only while reading
-  delayMicroseconds(200);
+  // The divider stays switched on while awake (~20 uA through 200k):
+  // switching it on just for the read gave nothing on #16 (1.6.0), as
+  // the filter cap behind the 100k divider needs milliseconds to settle.
+  // GPIO26 is released in deep sleep, which switches it off.
+  static bool on = false;
+  if (!on) {
+    pinMode(BAT_SENSE_EN_PIN, OUTPUT);
+    digitalWrite(BAT_SENSE_EN_PIN, HIGH);
+    on = true;
+    delay(20);
+  }
   uint32_t sum = 0;
   for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(BAT_SENSE_PIN);
-  digitalWrite(BAT_SENSE_EN_PIN, LOW);
   const int cell = (int)(sum / 16) * 2;
   return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
 }
