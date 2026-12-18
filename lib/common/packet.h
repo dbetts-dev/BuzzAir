@@ -29,6 +29,9 @@ inline constexpr uint8_t PKT_OTA_ABORT = 14;
 inline constexpr uint8_t PKT_HOST_HELLO = 15;
 inline constexpr uint8_t PKT_HOST_LINE = 16;
 inline constexpr uint8_t PKT_HOST_ROSTER = 17;
+// Bench power tests (fw 1.5.0): see PowerPacket.
+inline constexpr uint8_t PKT_POWER = 18;
+inline constexpr uint8_t PKT_POWER_REPORT = 19;  // fw 1.5.1, see PowerReportPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -448,3 +451,66 @@ struct OtaSessionPacket {
   uint8_t type;  // PKT_OTA_ACTIVATE or PKT_OTA_ABORT
   uint16_t session;
 } __attribute__((packed));
+
+// --- Power lab (fw 1.5.0, bench only) ----------------------------------
+// Hive -> one controller, broadcast 3x 20 ms apart (the controller acts
+// once per seq). Puts the controller in a test setting for hold_s
+// seconds, then it goes back to normal by itself, so a setting that
+// silences the radio still comes back. tools/power_matrix.py steps
+// through settings while reading the AirMeter. hold_s 0 = back to
+// normal now. Never on show day: the radio settings below can make a
+// controller miss the game state.
+//   radio POWER_RADIO_ON: listening all the time (normal).
+//   POWER_RADIO_PS: ESP-NOW power save: the radio listens for
+//     window_ms in every interval_ms and dozes in between.
+//   POWER_RADIO_LIGHT: awake (radio on) window_ms, then light sleep
+//     for the rest of interval_ms (CPU and radio off; a button wakes it).
+//   POWER_RADIO_OFF: Wi-Fi stopped for hold_s; restarts after.
+//   POWER_RADIO_DEEP: deep sleep for hold_s (timer or a button wakes;
+//     the controller boots as from power-on).
+// cpu_mhz 0, tx_qdbm 0 (quarter dBm, 8..84), hello_s 0: unchanged.
+// led: POWER_LED_*. flags: POWER_FLAG_*.
+inline constexpr uint8_t POWER_RADIO_ON = 0;
+inline constexpr uint8_t POWER_RADIO_PS = 1;
+inline constexpr uint8_t POWER_RADIO_LIGHT = 2;
+inline constexpr uint8_t POWER_RADIO_OFF = 3;
+inline constexpr uint8_t POWER_RADIO_DEEP = 4;
+inline constexpr uint8_t POWER_LED_GAME = 0;   // normal game LED
+inline constexpr uint8_t POWER_LED_OFF = 1;
+inline constexpr uint8_t POWER_LED_WHITE = 2;  // full brightness white
+inline constexpr uint8_t POWER_FLAG_NO_SENSORS = 1;  // no battery/temp reads
+inline constexpr uint8_t POWER_FLAG_MARKER = 2;  // 200 ms white flash at the start
+// Light sleep variants (fw 1.5.1), to find what keeps its floor up:
+inline constexpr uint8_t POWER_FLAG_LIGHT_PS = 4;  // modem sleep on during the step
+inline constexpr uint8_t POWER_FLAG_LIGHT_WIFI_OFF = 8;  // Wi-Fi stopped for each sleep
+struct PowerPacket {
+  uint8_t type;  // PKT_POWER
+  uint16_t seq;
+  uint8_t mac[6];  // the controller this is for
+  uint16_t hold_s;
+  uint8_t radio;   // POWER_RADIO_*
+  uint16_t interval_ms;
+  uint16_t window_ms;
+  uint16_t cpu_mhz;
+  uint8_t tx_qdbm;
+  uint8_t led;     // POWER_LED_*
+  uint8_t hello_s;
+  uint8_t flags;   // POWER_FLAG_*
+} __attribute__((packed));
+
+// Controller -> Hive, broadcast once when a test setting ends (fw
+// 1.5.1). USB serial goes dead after the S3's first light sleep, so the
+// counts come back by radio. The Hive prints {"buzzair":"power_done",...}.
+// early: sleeps that ended before 90 % of the time asked (a wake-up
+// other than the timer).
+struct PowerReportPacket {
+  uint8_t type;  // PKT_POWER_REPORT
+  uint16_t seq;  // the PowerPacket's
+  uint8_t radio;
+  uint32_t held_ms;
+  uint32_t sleeps;
+  uint32_t rejected;
+  uint32_t early;
+  uint32_t slept_ms;  // total time in light sleep
+} __attribute__((packed));
+

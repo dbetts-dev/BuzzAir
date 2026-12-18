@@ -23,6 +23,10 @@
 // LED shows (PKT_SHOW from BuzzAirHive, fw 0.11.0): while the game is
 // IDLE, every controller draws the same effect from a shared show
 // time and its position in the row. See packet.h ShowPacket.
+//
+// Power lab (PKT_POWER, fw 1.5.0, bench only): a test setting (radio
+// power save, light sleep, radio off, CPU clock, TX power, LED) for a
+// hold time, then back to normal. See power_lab.h.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -42,6 +46,7 @@
 #include "config.h"
 #include "packet.h"
 #include "ota.h"
+#include "power_lab.h"
 
 // --- State shared with the ISR -------------------------------------------
 // ISR does the minimum: capture micros(), set a flag. No Serial, no
@@ -959,6 +964,10 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     ota_on_recv(data, len);
     return;
   }
+  if (data[0] == PKT_POWER) {  // bench power tests (power_lab.h)
+    power_lab_on_recv(data, len, my_mac);
+    return;
+  }
   if (data[0] == PKT_SHOW && len >= (int)sizeof(ShowPacket)) {
     // Time first: the show clock is set from this instant. Drop the
     // packet if loop has not taken the last one yet (another comes
@@ -1124,6 +1133,52 @@ static void no_hive_sleep_check(int16_t battery_mv) {
 }
 #endif
 
+// --- Power lab hooks (power_lab.h) ------------------------------------
+static void lab_led_white(bool on) {
+#ifdef BUZZAIR_S3
+  rgb_led.setBrightness(255);
+  rgb_led.setPixelColor(0, on ? rgb_led.Color(255, 255, 255) : 0);
+  rgb_led.show();
+#else
+  led_level(on ? 255 : 0);
+#endif
+  led_drawn = NO_PATTERN;  // the game LED redraws after
+}
+
+static void lab_prepare_deep_sleep() {
+#ifdef BUZZAIR_S3
+  rgb_led.clear();
+  rgb_led.show();
+  // As in no_hive_sleep_check: hold the WS2812 data line low, or the
+  // board's red LED on it glows through the sleep.
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+  gpio_hold_en((gpio_num_t)LED_PIN);
+  gpio_deep_sleep_hold_en();
+#else
+  led_write(false);
+#endif
+}
+
+static const PowerLabHooks lab_hooks = {lab_led_white, lab_prepare_deep_sleep};
+
+// The power lab's LED setting, drawn once per change. True while it
+// overrides the game LED.
+static bool draw_lab_led() {
+  static uint8_t drawn = POWER_LED_GAME;
+  const uint8_t want = power_lab_led();
+  if (want == POWER_LED_GAME) {
+    if (drawn != POWER_LED_GAME) led_drawn = NO_PATTERN;  // game LED again
+    drawn = want;
+    return false;
+  }
+  if (want != drawn) {
+    drawn = want;
+    lab_led_white(want == POWER_LED_WHITE);
+  }
+  return true;
+}
+
 void setup() {
   ota_boot_check();
 #ifdef BUZZAIR_TEST_CRASH
@@ -1225,7 +1280,9 @@ void loop() {
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
     show_end("Hive silent");
   }
-  if (hive_lost() && !soak_active) {
+  if (draw_lab_led()) {
+    // power lab test: LED fixed off or white
+  } else if (hive_lost() && !soak_active && !power_lab_radio_quiet()) {
     draw_hive_lost_led();
   } else if (show_on && game_state == GameState::IDLE) {
     hive_lost_drawn = false;
@@ -1271,17 +1328,18 @@ void loop() {
     static int16_t batt = BATTERY_MV_NOT_PRESENT;
     static uint32_t batt_ms = 0;
     if (!me[0] && !me[1] && !me[5]) esp_read_mac(me, ESP_MAC_WIFI_STA);
-    if (millis() - batt_ms > 2000) {  // the ADC read is not for every pass
-      batt_ms = millis();
+    if (millis() - batt_ms > 2000 && !power_lab_sensors_off()) {
+      batt_ms = millis();  // the ADC read is not for every pass
       batt = read_battery_mv();
 #ifdef BUZZAIR_S3
-      no_hive_sleep_check(batt);
+      if (!power_lab_active()) no_hive_sleep_check(batt);
 #endif
     }
     ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
   }
   handle_test_packet();
   handle_show_packet();
+  power_lab_tick(lab_hooks);
   run_tests();
   update_host_peer();
   pump_tx();
@@ -1295,7 +1353,8 @@ void loop() {
     espnow_channel = beacon_channel_seen;
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   }
-  if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active) {
+  if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active &&
+      !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
     scan_for_host();
     last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
@@ -1316,7 +1375,8 @@ void loop() {
 #endif
 
   static uint32_t last_hello_ms = 0;
-  if (millis() - last_hello_ms > HELLO_INTERVAL_MS && in_flight < 0) {
+  if (millis() - last_hello_ms > power_lab_hello_ms(HELLO_INTERVAL_MS) &&
+      in_flight < 0) {
     last_hello_ms = millis();
     send_hello();
   }

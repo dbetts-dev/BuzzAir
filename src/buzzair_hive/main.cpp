@@ -65,6 +65,23 @@
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
 //   {"buzzair":"test","mode":"stop"}
+//   {"buzzair":"power","id":"1","hold_s":60,"radio":"ps",
+//    "interval_ms":500,"window_ms":100,"cpu_mhz":160,"tx_dbm":8,
+//    "led":"off","hello_s":15,"sensors":false,"marker":true}
+//                               bench power lab (fw 1.5.0): one
+//                               controller takes a test setting for
+//                               hold_s, then goes back to normal by
+//                               itself. radio: on, ps, light, off,
+//                               deep; led: game, off, white.
+//                               light_ps / light_wifi_off: light
+//                               sleep with modem sleep on / Wi-Fi
+//                               stopped per sleep. The controller
+//                               reports {"buzzair":"power_done",
+//                               "sleeps","rejected","early",
+//                               "slept_ms",...} at the end. Omitted
+//                               fields stay as they are. hold_s 0 =
+//                               back to normal now. See packet.h
+//                               PowerPacket, tools/power_matrix.py.
 //   {"buzzair":"show","effect":"wave","secs":60}   LED light show on
 //                               the controllers (fw 0.11.0+), game IDLE
 //                               only; effects in packet.h SHOW_NAMES,
@@ -355,6 +372,11 @@ static uint32_t host_sent = 0, host_rx = 0, host_too_big = 0;
 static uint8_t host_mode = HOST_MODE_PARTY;
 static uint32_t host_refused = 0;  // game lines from a host not in party mode
 
+// Power lab report from a controller (packet.h PowerReportPacket).
+static PowerReportPacket power_report_rx;
+static uint8_t power_report_mac[6];
+static volatile bool power_report_pending = false;
+
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the Hive clock — first thing, before any work.
@@ -396,6 +418,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       memcpy(&ota_q[oq_head], data, sizeof(OtaStatusPacket));
       oq_head = next;
     }
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_POWER_REPORT && len >= (int)sizeof(PowerReportPacket)) {
+    if (power_report_pending) return;  // sent twice; one is enough
+    portENTER_CRITICAL(&q_mux);
+    memcpy(&power_report_rx, data, sizeof(PowerReportPacket));
+    memcpy(power_report_mac, info->src_addr, 6);
+    power_report_pending = true;
     portEXIT_CRITICAL(&q_mux);
     return;
   }
@@ -1738,6 +1769,54 @@ static void set_channel_cmd(JsonDocument &in) {
   reply_channel();
 }
 
+// Bench power lab: see the command list at the top and packet.h.
+static void power_command(JsonDocument &in) {
+  const int idx = label_from_id(in["id"] | "");
+  JsonDocument doc;
+  if (idx < 0 || !is_alive((uint8_t)idx)) {
+    test_error("power: id must be an alive controller");
+    return;
+  }
+  static uint16_t power_seq = 0;
+  PowerPacket p{};
+  p.type = PKT_POWER;
+  p.seq = ++power_seq;
+  memcpy(p.mac, labels[idx], 6);
+  p.hold_s = in["hold_s"] | 60;
+  const char *radio = in["radio"] | "on";
+  p.radio = strcmp(radio, "ps") == 0      ? POWER_RADIO_PS
+            : strcmp(radio, "light") == 0 ? POWER_RADIO_LIGHT
+            : strcmp(radio, "off") == 0   ? POWER_RADIO_OFF
+            : strcmp(radio, "deep") == 0  ? POWER_RADIO_DEEP
+                                          : POWER_RADIO_ON;
+  p.interval_ms = in["interval_ms"] | 0;
+  p.window_ms = in["window_ms"] | 0;
+  p.cpu_mhz = in["cpu_mhz"] | 0;
+  const float dbm = in["tx_dbm"] | 0.0f;
+  p.tx_qdbm = dbm > 0 ? (uint8_t)constrain((int)(dbm * 4 + 0.5f), 8, 84) : 0;
+  const char *led = in["led"] | "game";
+  p.led = strcmp(led, "off") == 0     ? POWER_LED_OFF
+          : strcmp(led, "white") == 0 ? POWER_LED_WHITE
+                                      : POWER_LED_GAME;
+  p.hello_s = in["hello_s"] | 0;
+  if (!(in["sensors"] | true)) p.flags |= POWER_FLAG_NO_SENSORS;
+  if (in["marker"] | false) p.flags |= POWER_FLAG_MARKER;
+  if (in["light_ps"] | false) p.flags |= POWER_FLAG_LIGHT_PS;
+  if (in["light_wifi_off"] | false) p.flags |= POWER_FLAG_LIGHT_WIFI_OFF;
+  // 3x, 20 ms apart, like the OTA session packets; the controller acts
+  // once per seq. Bench only, so the short block is fine.
+  for (int i = 0; i < 3; i++) {
+    esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&p), sizeof(p));
+    if (i < 2) delay(20);
+  }
+  doc["buzzair"] = "power_sent";
+  doc["id"] = in["id"];
+  doc["seq"] = p.seq;
+  doc["hold_s"] = p.hold_s;
+  doc["radio"] = radio;
+  send_line(doc);
+}
+
 static void strip_command(JsonDocument &in);
 static bool strip_present();
 static void handle_buzzair_cmd(JsonDocument &in) {
@@ -1860,6 +1939,8 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "identify_hive";
     send_line(doc);
+  } else if (strcmp(cmd, "power") == 0) {
+    power_command(in);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
   } else if (strcmp(cmd, "show") == 0) {
@@ -2081,7 +2162,40 @@ static void strip_command(JsonDocument &in) {
   send_line(ack);
 }
 
+static void power_report_tick() {
+  if (!power_report_pending) return;
+  static uint16_t last_seq = 0;
+  static uint8_t last_mac[6];
+  PowerReportPacket r;
+  uint8_t mac[6];
+  portENTER_CRITICAL(&q_mux);
+  r = power_report_rx;
+  memcpy(mac, power_report_mac, 6);
+  power_report_pending = false;
+  portEXIT_CRITICAL(&q_mux);
+  if (r.seq == last_seq && memcmp(mac, last_mac, 6) == 0) return;  // the repeat
+  last_seq = r.seq;
+  memcpy(last_mac, mac, 6);
+  JsonDocument doc;
+  doc["buzzair"] = "power_done";
+  char m[18];
+  mac_to_str(mac, m, sizeof(m));
+  doc["mac"] = m;
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (memcmp(labels[i], mac, 6) == 0) { doc["id"] = String(i + 1); break; }
+  }
+  doc["seq"] = r.seq;
+  doc["radio"] = r.radio;
+  doc["held_ms"] = r.held_ms;
+  doc["sleeps"] = r.sleeps;
+  doc["rejected"] = r.rejected;
+  doc["early"] = r.early;
+  doc["slept_ms"] = r.slept_ms;
+  send_line(doc);
+}
+
 static void strip_tick() {
+  power_report_tick();
   if (strip_hello_pending) {
     StripHelloPacket h;
     portENTER_CRITICAL(&q_mux);

@@ -64,8 +64,14 @@ class Meter:
             try:
                 d = get_json("%s/api/data?since=%d&epoch=%d"
                              % (self.url, self.next, self.epoch))
-                if d["epoch"] != self.epoch:  # meter restarted or reset
+                if d["epoch"] != self.epoch:  # first read, meter restarted or reset
+                    # Start at the newest reading, not the oldest: the
+                    # meter keeps ~100 min of history, and paging through
+                    # it from the start leaves now() minutes behind, so a
+                    # step would be measured on old data (Dec 17).
                     self.epoch = d["epoch"]
+                    self.next = 2**31 - 1  # the meter clamps this to its newest
+                    continue
                 data = d["data"]
                 with self.lock:
                     for i in range(len(data["t"])):
@@ -74,7 +80,7 @@ class Meter:
                                           data["v"][i]))
                     del self.rows[:-6000]  # 10 min is plenty
                 self.next = d["next"]
-                self.ok = True
+                self.ok = bool(self.rows)  # at least one live reading
                 if d.get("more"):
                     continue
             except (OSError, ValueError, KeyError) as e:

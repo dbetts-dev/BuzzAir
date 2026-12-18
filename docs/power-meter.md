@@ -227,3 +227,44 @@ meter, the battery the board reports and the gap between the two (about
 0.7–0.9 V on #30 and #31: a power loss between B+ and the board), chip
 temperature and signal. Times can be changed with `--settle`, `--idle`
 and `--armed`. Each window is also marked on the meter's graph.
+
+## Power lab: one controller through test settings (fw 1.5.0)
+
+`tools/power_matrix.py` steps one controller through test settings and
+measures each with the meter. The controller stays on its cell through
+the meter, USB unplugged; the settings go by radio. Needs the Hive and
+the controller on fw 1.5.0 or later.
+
+```
+py tools\power_matrix.py --list
+py tools\power_matrix.py --console http://<bridge> --id 1
+py tools\power_matrix.py --console http://<bridge> --id 1 --only baseline,ps_25,light_10
+```
+
+Each step is a Hive `power` command (see the command list at the top of
+`src/buzzair_hive/main.cpp` and `PowerPacket` in `lib/common/packet.h`):
+the controller flashes white for 200 ms (a marker on the meter graph),
+takes the setting for the hold time, then goes back to normal by itself.
+Radio off restarts the controller at the end; deep sleep wakes on a
+timer and boots. The script waits for the controller to be back on the
+Hive before the next step, and stops if it does not come back.
+
+The built-in plan changes one setting at a time from normal, so each
+row's "vs baseline" is that setting's cost or saving: LED off / white,
+CPU 160 / 240 MHz, transmit power 8 / 2 dBm, sensors off, HELLO every
+60 s, ESP-NOW power save with a 50 / 25 / 10 % wake window, light sleep
+between 25 / 10 % windows, radio off, deep sleep. About 13 minutes.
+Results: `docs/test-reports/power-matrix-<board>-<time>.csv` and `.md`.
+
+From fw 1.5.1 the controller reports its light-sleep counts by radio at
+the end of each step (sleeps, refused, ended early, % of the step
+asleep): USB serial on the S3 goes dead after the first light sleep.
+Three diagnostic steps look for what holds the light-sleep floor up:
+`light_10_ps` (modem sleep on), `light_10_wifioff` (Wi-Fi stopped for
+each sleep) and `light_5_2s` (100 ms awake every 2 s).
+
+Bench only: in the power-save and light-sleep steps the controller can
+miss the game state, which is what these steps are measuring.
+Light sleep in the Arduino build is done by hand (no automatic light
+sleep: power management is off in the prebuilt core); the controller's
+serial log counts light sleeps that the chip refused.

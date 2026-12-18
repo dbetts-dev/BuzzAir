@@ -1,0 +1,5 @@
+time,board,id,mac,fw,step,settings,avg_ma,vs_baseline_ma,peak_ma,min_ma,cell_v,samples,back_s,rssi,temp_c,sleeps,rejected,early,slept_pct
+2026-12-17 17:17:33,#16,11,10:BD:A3:CE:82:E4,1.5.3,light_10,"{""radio"": ""light"", ""interval_ms"": 500, ""window_ms"": 50}",9.61,,201,-0.2,3.860,296,3,-31,31.6,73,0,0,88
+2026-12-17 17:18:21,#16,11,10:BD:A3:CE:82:E4,1.5.3,light_10_wifioff,"{""radio"": ""light"", ""interval_ms"": 500, ""window_ms"": 50, ""light_wifi_off"": true}",9.47,,203,-0.3,3.861,303,3,-29,30.6,73,0,0,88
+2026-12-17 17:19:08,#16,11,10:BD:A3:CE:82:E4,1.5.3,light_5_2s,"{""radio"": ""light"", ""interval_ms"": 2000, ""window_ms"": 100}",4.70,,188,-0.2,3.863,304,3,-33,29.6,19,0,0,94
+2026-12-17 17:19:56,#16,11,10:BD:A3:CE:82:E4,1.5.3,light_5_2s_wifioff,"{""radio"": ""light"", ""interval_ms"": 2000, ""window_ms"": 100, ""light_wifi_off"": true}",4.69,,187,-0.3,3.863,299,3,-29,28.6,19,0,0,94

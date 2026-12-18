@@ -1,0 +1,2 @@
+time,board,id,mac,fw,step,settings,avg_ma,vs_baseline_ma,peak_ma,min_ma,cell_v,samples,back_s,rssi,temp_c
+2026-12-17 09:28:44,#31,1,D4:05:92:49:8F:34,1.5.0,baseline,"{""radio"": ""on""}",93.99,+0.00,192,91.2,4.042,5999,1,-57,51.6
