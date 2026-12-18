@@ -1,4 +1,4 @@
-// BuzzTouch case v6: front bezel + back tray
+// BuzzTouch case v7: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -30,7 +30,9 @@ fpc_w = 16; fpc_x = 1.5;               // [PHOTO] display ribbon at the bottom e
 fb_l = 60.0; fb_w = 25.4; fb_t = 1.6;  // [DATASHEET]
 fb_parts = 6.0;                        // [GUESS] tallest part (battery plug) above the board
 usb_off = 0;                           // [GUESS] USB-C centre vs board centre, across the board
-usb_w = 11; usb_h = 5.5;               // opening for the plug's overmould
+usb_w = 9.4; usb_h = 3.7;              // hugs the receptacle (8.94 x 3.26 + 0.2 per side)
+usb_rec_w = 12.6; usb_rec_h = 6.6;     // outside recess for the plug's overmould
+usb_wall = 0.8;                        // wall left at the receptacle, so the plug seats fully
 
 // ---------- battery ----------
 bat_l = 59.75; bat_w = 38.0; bat_t = 7.62;   // [MEASURED]
@@ -41,7 +43,11 @@ window_m = 1.0;  chamfer = 1.5;
 lip_t = 1.2;  lip_d = 3.0;  tongue_gap = 0.15;
 floor_t = 1.6;
 post_d = 4.0;  pilot_d = 1.7;          // bezel posts take the 4 case screws
-col_d = 4.4;                           // tray columns on the display holes
+col_d = 6.0;                           // tray columns on the display holes (merge into the side walls)
+col_foot = 9.0;                        // flared foot where each column meets the floor
+cb_d = 4.2; cb_h = 1.0;                // screw-head counterbore in the back, shallower than the floor
+fb_gap = 0.15;                         // FireBeetle clearance per side (snug)
+bat_gap = 0.3;                         // battery clearance per side
 // 4 x M2 x 14 self-tapping from the back: through the tray columns and the display's own
 // holes into the bezel posts, so the same 4 screws hold the display and close the case.
 rib_t = 1.2;
@@ -107,11 +113,11 @@ module bezel_raw() {
 }
 
 // ---------------- tray ----------------
-bat_x0 = -in_l/2 + 0.4;                // battery: left, between the screw columns
-bat_y1 = disp_cy + (bat_w + 0.6)/2;
-fb_x1 = hole_dx/2 - col_d/2 - 0.6;     // FireBeetle: right, inside the screw columns, USB-C down
-fb_x0 = fb_x1 - fb_w - 0.6;
-fb_y0 = -in_w/2 + 0.4;
+bat_x0 = -in_l/2 + bat_gap;            // battery: left, between the screw columns
+bat_y1 = disp_cy + bat_w/2 + bat_gap;
+fb_x1 = hole_dx/2 - col_d/2 - 0.3;     // FireBeetle pocket: right, inside the screw columns, USB-C down
+fb_x0 = fb_x1 - fb_w - 2*fb_gap;
+fb_y0 = -in_w/2 + fb_gap;              // USB end against the bottom wall
 
 module tray_raw() {
     tw = out_l - 2*lip_t - 2*tongue_gap;  ww = out_w - 2*lip_t - 2*tongue_gap;
@@ -128,24 +134,39 @@ module tray_raw() {
                 translate([0, 0, bez_d - lip_d]) rrect(in_l, in_w, lip_d + 1, 1.0);
             }
             // screw columns from the floor up to the display PCB's back (they clamp it)
-            disp_holes() translate([0, 0, pcb_back + 0.1]) cylinder(d = col_d, h = inner_back - pcb_back);
-            // battery corner ribs (bottom edge and right end of the cell)
-            translate([bat_x0, bat_y1 - bat_w - 0.6 - rib_t, inner_back - 3]) cube([20, rib_t, 3.01]);
-            translate([bat_x0 + bat_l + 0.6, bat_y1 - 20, inner_back - 3]) cube([rib_t, 20, 3.01]);
-            translate([bat_x0 + bat_l + 0.6, bat_y1 - bat_w - 0.6 - rib_t, inner_back - 3]) cube([rib_t, 8, 3.01]);
-            // FireBeetle guide rails along both long edges, and a stop at its top (antenna) end
-            translate([fb_x0 - rib_t, fb_y0 + 8, inner_back - 3]) cube([rib_t, fb_l - 16, 3.01]);
-            translate([fb_x1, fb_y0 + 8, inner_back - 3]) cube([rib_t, fb_l - 16, 3.01]);
-            translate([fb_x0 + 4, fb_y0 + fb_l + 0.6, inner_back - 3]) cube([fb_w - 8, rib_t, 3.01]);
+            // (they grow from the floor when printed back-down: a flared foot ties each to the floor)
+            intersection() {
+                translate([0, 0, bez_d - 1]) rrect(in_l, in_w, inner_back - bez_d + 1.01, 1.0);
+                disp_holes() {
+                    translate([0, 0, pcb_back + 0.1]) cylinder(d = col_d, h = inner_back - pcb_back);
+                    translate([0, 0, inner_back - 2.5]) cylinder(d1 = col_d, d2 = col_foot, h = 2.51);
+                }
+            }
+            // battery: corner ribs on the bottom edge and right end of the cell
+            translate([bat_x0, bat_y1 - bat_w - 2*bat_gap - rib_t, inner_back - 3]) cube([20, rib_t, 3.01]);
+            translate([bat_x0 + bat_l + 2*bat_gap, bat_y1 - 20, inner_back - 3]) cube([rib_t, 20, 3.01]);
+            translate([bat_x0 + bat_l + 2*bat_gap, bat_y1 - bat_w - 2*bat_gap - rib_t, inner_back - 3]) cube([rib_t, 8, 3.01]);
+            // FireBeetle pocket: full-length rails on both long edges, snug, and a stop at the antenna end
+            translate([fb_x0 - rib_t, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
+            translate([fb_x1, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
+            translate([fb_x0 - rib_t, fb_y0 + fb_l + 2*fb_gap, inner_back - 3.5]) cube([fb_w + 2*fb_gap + 2*rib_t, rib_t, 3.51]);
+            // two small bumps per rail that the board's edges squeeze past and are held by
+            for (y = [fb_y0 + 12, fb_y0 + fb_l - 12]) {
+                translate([fb_x0 - 0.01, y, inner_back - fb_t - 0.45]) rotate([-90, 0, 0]) cylinder(d = 0.8, h = 4, $fn = 16);
+                translate([fb_x1 + 0.01, y, inner_back - fb_t - 0.45]) rotate([-90, 0, 0]) cylinder(d = 0.8, h = 4, $fn = 16);
+            }
         }
         // screw clearance + counterbore from the back
         disp_holes() {
             translate([0, 0, pcb_back]) cylinder(d = 2.4, h = total_d);
-            translate([0, 0, total_d - 1.8]) cylinder(d = 4.2, h = 2);
+            translate([0, 0, total_d - cb_h]) cylinder(d = cb_d, h = 2);
         }
-        // USB-C opening in the bottom wall, centred on the board's plug
-        translate([(fb_x0 + fb_x1)/2 + usb_off, -out_w/2 - 1, inner_back - fb_t - 1.6])
-            rotate([-90, 0, 0]) linear_extrude(wall + 2) offset(1.2) offset(-1.2) square([usb_w, usb_h], center = true);
+        // USB-C: opening that hugs the receptacle, and an outside recess for the plug's
+        // overmould so only usb_wall is left between the receptacle and the outside
+        translate([(fb_x0 + fb_x1)/2 + usb_off, -out_w/2 - 1, inner_back - fb_t - 1.63]) rotate([-90, 0, 0]) {
+            linear_extrude(wall + 2) offset(1.5) offset(-1.5) square([usb_w, usb_h], center = true);
+            linear_extrude(1 + wall - usb_wall) offset(2.5) offset(-2.5) square([usb_rec_w, usb_rec_h], center = true);
+        }
     }
 }
 

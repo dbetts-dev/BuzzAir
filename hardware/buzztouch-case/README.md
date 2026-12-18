@@ -6,9 +6,9 @@ PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
 screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
 exported from it. 3D viewer: `viewer/index.html`.
 
-## v6 (current, not yet printed)
+## v7 (current, not yet printed)
 
-![exploded](BuzzTouch_v6_render_exploded.png)
+![exploded](BuzzTouch_v7_render_exploded.png)
 
 **100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
 pin-header end (antenna at the top corner, USB-C out of the bottom edge),
@@ -17,8 +17,8 @@ below it.
 
 | Part | Print | Hardware |
 | --- | --- | --- |
-| `BuzzTouch_Bezel_v6.stl` (10.5 mm deep) | face down, no supports | |
-| `BuzzTouch_Tray_v6.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
+| `BuzzTouch_Bezel_v7.stl` (10.5 mm deep) | face down, no supports | |
+| `BuzzTouch_Tray_v7.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
 
 - Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
   pin-header end (v2's window fitted well on #21). Posts on the display's
@@ -31,6 +31,13 @@ below it.
   right (captive between floor and display). USB-C opening in the bottom wall.
 - Both parts have a 0.6 mm 45° chamfer on the edge that sits on the bed
   (less elephant's foot); nothing is engraved on a bed face.
+- Screw columns are 6 mm with a flared foot on the floor and merge into the
+  side walls; counterbores are 1 mm deep (the floor is 1.6).
+- USB-C opening hugs the receptacle (9.4 x 3.7) with a 12.6 x 6.6 recess
+  outside, leaving 0.8 mm of wall so the plug seats fully.
+- FireBeetle pocket: full-length rails, 0.15 mm per side, an end stop, and
+  two small bumps per rail that the board clicks under. Battery ribs at
+  0.3 mm per side (tape it down).
 - No button pinholes and no power switch (Dave, Dec 15).
 
 ### Still to measure
@@ -54,6 +61,9 @@ below it.
 - v5: long-way hole spacing back to 90, measured centre to centre on #21.
 - v6: v5's first print failed (layers lifted and were dragged). Removed the
   engraved name from the tray's bed face, added bed-edge chamfers.
+- v7: v6 printed and fitted; fixed screw columns (v6's counterbore was deeper
+  than the floor, so the columns barely touched it and one broke off),
+  USB-C opening hugs the connector, snug FireBeetle pocket.
 
-Commands: `openscad -o BuzzTouch_Bezel_v6.stl -D 'part="bezel"' buzztouch_case.scad`
+Commands: `openscad -o BuzzTouch_Bezel_v7.stl -D 'part="bezel"' buzztouch_case.scad`
 (`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).
