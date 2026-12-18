@@ -1,4 +1,4 @@
-// BuzzTouch case v8: front bezel + back tray
+// BuzzTouch case v9: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -35,8 +35,8 @@ usb_rec_w = 12.6; usb_rec_h = 6.6;     // outside recess for the plug's overmoul
 usb_wall = 0.8;                        // wall left at the receptacle, so the plug seats fully
 
 // ---------- battery ----------
-// v8: the cell stands upright (59.75 along Y) so it clears the top-left screw column and leaves a
-// lane beside the board's battery plug (JST PH on the board's left edge, ~10-20 mm from the USB end).
+// Lies flat (59.75 along X), top edge against the top-left screw column (Dave, v9), so it sits
+// above the board's battery plug (JST PH on the board's left edge, ~10-20 mm from the USB end).
 bat_l = 59.75; bat_w = 38.0; bat_t = 7.62;   // [MEASURED]
 
 // ---------- case ----------
@@ -49,7 +49,8 @@ col_d = 6.0;                           // tray columns on the display holes (mer
 col_foot = 9.0;                        // flared foot where each column meets the floor
 cb_d = 4.2; cb_h = 1.0;                // screw-head counterbore in the back, shallower than the floor
 fb_gap = 0.25;                         // FireBeetle clearance per side (v7's 0.15 + bumps was too tight)
-jst_y0 = 8.5; jst_y1 = 21.5;           // [PHOTO] board battery plug span from the USB end: notch in the left rail
+rst_y0 = 2.0; rst_y1 = 12.0;           // [PHOTO] RST button span from the USB end: notch in the right rail
+jst_y0 = 2.0; jst_y1 = 21.5;           // [PHOTO] BOOT button (3-10 mm) + battery plug (10-20 mm) from the USB end: notch in the left rail
 bat_gap = 0.3;                         // battery clearance per side
 // 4 x M2 x 14 self-tapping from the back: through the tray columns and the display's own
 // holes into the bezel posts, so the same 4 screws hold the display and close the case.
@@ -117,10 +118,11 @@ module bezel_raw() {
 
 // ---------------- tray ----------------
 bat_wall_h = 6.0;                      // battery walls (v7 ribs were 3 mm)
-bat_px0 = -hole_dx/2 + col_foot/2 + 0.3;          // battery pocket: right of the left screw columns
-bat_px1 = bat_px0 + bat_w + 2*bat_gap;            // upright, 38 wide in X
-bat_py0 = -(bat_l + 2*bat_gap)/2;  bat_py1 = -bat_py0;   // 59.75 tall, centred; case walls close top/bottom
-bat_lead_gap = 14;                     // open bottom of the right wall for the leads
+bat_px0 = -in_l/2;                                 // battery pocket: against the left wall
+bat_px1 = bat_px0 + bat_l + 2*bat_gap;
+bat_py1 = disp_cy + hole_dy/2 - col_d/2;           // top edge against the top-left screw column
+bat_py0 = bat_py1 - bat_w - 2*bat_gap;
+bat_lead_gap = 12;                     // bottom of the right end wall left open for the leads
 fb_x1 = hole_dx/2 - col_d/2 - 0.3;     // FireBeetle pocket: right, inside the screw columns, USB-C down
 fb_x0 = fb_x1 - fb_w - 2*fb_gap;
 fb_y0 = -in_w/2 + fb_gap;              // USB end against the bottom wall
@@ -148,16 +150,21 @@ module tray_raw() {
                     translate([0, 0, inner_back - 2.5]) cylinder(d1 = col_d, d2 = col_foot, h = 2.51);
                 }
             }
-            // battery: walls on both long sides (case walls close the ends), right wall open at the bottom for the leads
-            translate([bat_px0 - rib_t, -in_w/2, inner_back - bat_wall_h]) cube([rib_t, in_w, bat_wall_h + 0.01]);
-            translate([bat_px1, -in_w/2 + bat_lead_gap, inner_back - bat_wall_h]) cube([rib_t, in_w - bat_lead_gap, bat_wall_h + 0.01]);
+            // battery: walls on top, bottom and right end (case wall on the left); right end open at the bottom for the leads
+            translate([bat_px0, bat_py1, inner_back - bat_wall_h]) cube([bat_px1 - bat_px0 + rib_t, rib_t, bat_wall_h + 0.01]);
+            translate([bat_px0, bat_py0 - rib_t, inner_back - bat_wall_h]) cube([bat_px1 - bat_px0 - 10, rib_t, bat_wall_h + 0.01]);
+            translate([bat_px1, bat_py0 + bat_lead_gap, inner_back - bat_wall_h]) cube([rib_t, bat_py1 - bat_py0 - bat_lead_gap + 0.01, bat_wall_h + 0.01]);
             // FireBeetle pocket: full-length rails on both long edges, snug, and a stop at the antenna end
             translate([fb_x0 - rib_t, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
             translate([fb_x1, fb_y0, inner_back - 3.5]) cube([rib_t, fb_l + 2*fb_gap + rib_t, 3.51]);
             translate([fb_x0 - rib_t, fb_y0 + fb_l + 2*fb_gap, inner_back - 3.5]) cube([fb_w + 2*fb_gap + 2*rib_t, rib_t, 3.51]);
         }
-        // notch in the left rail for the board's battery plug and its leads
+        // battery pocket stays clear (trims the top-left column's flared foot)
+        translate([bat_px0 + 0.01, bat_py0, inner_back - bat_t - 1]) cube([bat_px1 - bat_px0 - 0.01, bat_py1 - bat_py0, bat_t + 1]);
+        // notch in the left rail under the BOOT button and the board's battery plug
         translate([fb_x0 - rib_t - 1, fb_y0 + jst_y0, inner_back - 4]) cube([rib_t + 1.01, jst_y1 - jst_y0, 5]);
+        // notch in the right rail under the RST button
+        translate([fb_x1 - 0.01, fb_y0 + rst_y0, inner_back - 4]) cube([rib_t + 0.02, rst_y1 - rst_y0, 5]);
         // screw clearance + counterbore from the back
         disp_holes() {
             translate([0, 0, pcb_back]) cylinder(d = 2.4, h = total_d);
@@ -177,7 +184,7 @@ module mock_raw() {
     translate([0, disp_cy, pcb_z]) color("#1b5e20") rrect(pcb_l, pcb_w, pcb_t, 0.5);
     translate([glass_off_x, disp_cy, face_t]) color("#111") rrect(glass_l, glass_w, stack_t, 0.5);
     translate([aa_off_x, disp_cy + aa_off_y, face_t - 0.02]) color("#2e7dd7") rrect(aa_l, aa_w, 0.05, 0.1);
-    translate([bat_px0 + bat_gap, -bat_l/2, inner_back - bat_t]) color("#c9ccd1") cube([bat_w, bat_l, bat_t]);
+    translate([bat_px0 + bat_gap, bat_py0 + bat_gap, inner_back - bat_t]) color("#c9ccd1") cube([bat_l, bat_w, bat_t]);
     translate([fb_x0 - 2, fb_y0 + 11, inner_back - fb_t - 4.5]) color("#eee") cube([7, 8, 4.5]);   // battery plug
     translate([fb_x0 + 0.3, fb_y0, inner_back - fb_t]) color("#222") cube([fb_w, fb_l, fb_t]);
     translate([(fb_x0 + fb_x1)/2 - 4.5, fb_y0, inner_back - fb_t - 3.2]) color("#aaa") cube([9, 7, 3.2]);
@@ -189,5 +196,6 @@ if (part == "mock") out() mock_raw();
 if (part == "assembly") out() { color("#f2c230") bezel_raw(); color("#e0a800") tray_raw(); mock_raw(); }
 if (part == "exploded") out() { color("#f2c230") bezel_raw(); translate([0, 0, 30]) { color("#e0a800") tray_raw(); } translate([0, 0, 15]) mock_raw(); }
 
+echo(str("BAT pocket x ", bat_px0, "..", bat_px1, " y ", bat_py0, "..", bat_py1, "; FB x0 ", fb_x0));
 echo(str("CASE outer ", out_l, " x ", out_w, " x ", total_d, " mm; bezel depth ", bez_d,
          "; display centre y ", disp_cy, "; chin ", in_w - disp_w));
