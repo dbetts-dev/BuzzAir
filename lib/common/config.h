@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.5.3";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.6.0";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -53,6 +53,17 @@ inline constexpr uint32_t HELLO_INTERVAL_MS = 5000;
 // for this long, an S3 controller deep-sleeps until a button press.
 inline constexpr uint32_t CONTROLLER_CPU_MHZ = 80;
 inline constexpr uint32_t NO_HIVE_SLEEP_MS = 10UL * 60UL * 1000UL;
+// Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the reported cell stays
+// under this for LOW_BATTERY_HOLD_MS while idle. Reported = rail + the
+// assumed diode drop, so with a Schottky on B+ to 5V the true cell is
+// ~0.1-0.2 V higher (Dec 17: #32 read 0.2 V low): ~3.35 V true, before
+// the board browns out (~3.1 V) and long before the cell's own cut-off.
+#ifdef BUZZAIR_C5
+inline constexpr int LOW_BATTERY_MV = 3300;  // true cell voltage
+#else
+inline constexpr int LOW_BATTERY_MV = 3200;
+#endif
+inline constexpr uint32_t LOW_BATTERY_HOLD_MS = 60UL * 1000UL;
 // The Hive-lost LED turns to a red warning blink this long before sleep.
 inline constexpr uint32_t SLEEP_WARN_MS = 60UL * 1000UL;
 inline constexpr uint32_t STALE_AFTER_MS = 12000;
@@ -135,6 +146,14 @@ inline constexpr uint8_t BUTTON_PIN = 28;
 inline constexpr uint8_t LED_PIN = 27;
 inline constexpr bool LED_IS_WS2812 = false;
 inline constexpr bool LED_ACTIVE_LOW = true;
+// Battery sense (Seeed wiki, fw 1.6.0): BAT through a 100k/100k
+// divider and a load switch to GPIO6 (ADC_BAT); GPIO26 (ADC_CRL) high
+// turns the switch on. The cell feeds the regulator directly, so this
+// is the true cell voltage. USB can't be told apart: with USB in it
+// reads the charger's ~4.2 V.
+inline constexpr uint8_t BAT_SENSE_PIN = 6;
+inline constexpr uint8_t BAT_SENSE_EN_PIN = 26;
+inline constexpr int BATTERY_MIN_MV = 2800;
 #else
 // ESP32-C3 SuperMini HW-466AB.
 // (The Seeed XIAO ESP32-C3 runs this build too: BOOT is GPIO9; it has

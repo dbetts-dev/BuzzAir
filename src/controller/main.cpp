@@ -286,7 +286,20 @@ static int16_t read_battery_mv() {
   int cell = rail + BATTERY_DIODE_DROP_MV;
   return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
 }
+#elif defined(BUZZAIR_C5)
+static int16_t read_battery_mv() {
+  pinMode(BAT_SENSE_EN_PIN, OUTPUT);
+  digitalWrite(BAT_SENSE_EN_PIN, HIGH);  // divider on only while reading
+  delayMicroseconds(200);
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(BAT_SENSE_PIN);
+  digitalWrite(BAT_SENSE_EN_PIN, LOW);
+  const int cell = (int)(sum / 16) * 2;
+  return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
+}
 #else
+// XIAO C3 / C3 SuperMini: no battery sense (the XIAO C3 needs an added
+// 2 x 200k divider from BAT to A0 for it).
 static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
 #endif
 
@@ -1078,6 +1091,85 @@ static void scan_for_host() {
 // GPIO0 or GPIO4, both RTC pins on the S3) wakes it, and it boots as
 // from power-on. S3 only: the C3/C5 test boards have no battery sense,
 // so they can't tell battery from USB and never sleep.
+// Deep sleep until a game button (or RST) wakes it; boots as from
+// power-on. flashes = red blinks first ("going to sleep"); 0 after a
+// brownout, where lighting the LED could brown it out again.
+static void enter_deep_sleep(const char *why, uint8_t flashes) {
+  Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
+  Serial.flush();
+  for (uint8_t i = 0; i < flashes; i++) {
+#ifdef BUZZAIR_S3
+    led_write_rgb(255, 0, 0);
+    delay(120);
+    led_write_rgb(0, 0, 0);
+#else
+    led_level(255);
+    delay(120);
+    led_level(0);
+#endif
+    delay(120);
+  }
+  esp_now_deinit();
+  esp_wifi_stop();
+#ifdef BUZZAIR_S3
+  rgb_led.clear();
+  rgb_led.show();
+  // The board's red LED hangs on the WS2812 data line (GPIO48). Left
+  // alone in deep sleep the pin floats and the red LED glows the whole
+  // time (seen on #31, fw 1.4.0). Drive it low and hold it there.
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+  gpio_hold_en((gpio_num_t)LED_PIN);
+  gpio_deep_sleep_hold_en();
+  const uint64_t mask = (1ULL << BUTTON_PIN) | (1ULL << CUSTOMER_BUTTON_PIN);
+  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
+  // The internal pull-ups only hold in deep sleep if the RTC peripheral
+  // domain stays powered (it is off by default). BOOT has a pull-up on
+  // the board; GPIO4 has none and would float, so a press might never
+  // read low (fw 1.4.1). Costs a few uA.
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+  for (uint8_t pin : {BUTTON_PIN, CUSTOMER_BUTTON_PIN}) {
+    rtc_gpio_init((gpio_num_t)pin);
+    rtc_gpio_set_direction((gpio_num_t)pin, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pullup_en((gpio_num_t)pin);
+    rtc_gpio_pulldown_dis((gpio_num_t)pin);
+  }
+#else
+  led_write(false);
+  // C3/C5: BOOT (GPIO9/28) can't wake deep sleep; the external button
+  // on GPIO4 can, and RST always does.
+#if SOC_GPIO_SUPPORT_HP_PERIPH_PD_SLEEP_WAKEUP  // IDF 6 name
+  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(
+      1ULL << CUSTOMER_BUTTON_PIN, ESP_GPIO_WAKEUP_GPIO_LOW);
+#elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  esp_deep_sleep_enable_gpio_wakeup(1ULL << CUSTOMER_BUTTON_PIN,
+                                    ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
+#endif
+  esp_deep_sleep_start();
+}
+
+#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
+// Low battery (fw 1.6.0): the cell has no other cut-off than its own
+// protection board, which lets it run down to ~2.5 V (or lower on an
+// unprotected cell). Once the reported cell stays under
+// LOW_BATTERY_MV for LOW_BATTERY_HOLD_MS while idle, sleep instead.
+static void low_battery_check(int16_t battery_mv) {
+  static uint32_t low_since = 0;
+  if (battery_mv == BATTERY_MV_NOT_PRESENT || battery_mv >= LOW_BATTERY_MV) {
+    low_since = 0;
+    return;
+  }
+  if (!low_since) low_since = millis() | 1;
+  if (millis() - low_since < LOW_BATTERY_HOLD_MS) return;
+  if (game_state != GameState::IDLE || soak_active || ota_busy()) return;
+  if (button_down()) return;
+  char why[48];
+  snprintf(why, sizeof(why), "low battery (%d mV)", battery_mv);
+  enter_deep_sleep(why, 3);
+}
+#endif
+
 #ifdef BUZZAIR_S3
 static void no_hive_sleep_check(int16_t battery_mv) {
   static uint32_t on_usb_ms = 0;
@@ -1095,41 +1187,10 @@ static void no_hive_sleep_check(int16_t battery_mv) {
   if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
   if (button_down()) return;  // a held button would wake it at once
 
-  Serial.printf("[power] no Hive for %u min on battery: deep sleep, "
-                "press the button to wake\n",
-                (unsigned)(NO_HIVE_SLEEP_MS / 60000));
-  Serial.flush();
-  for (int i = 0; i < 3; i++) {  // "going to sleep"
-    led_write_rgb(255, 0, 0);
-    delay(120);
-    led_write_rgb(0, 0, 0);
-    delay(120);
-  }
-  rgb_led.clear();
-  rgb_led.show();
-  // The board's red LED hangs on the WS2812 data line (GPIO48). Left
-  // alone in deep sleep the pin floats and the red LED glows the whole
-  // time (seen on #31, fw 1.4.0). Drive it low and hold it there.
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
-  gpio_hold_en((gpio_num_t)LED_PIN);
-  gpio_deep_sleep_hold_en();
-  esp_now_deinit();
-  esp_wifi_stop();
-  const uint64_t mask = (1ULL << BUTTON_PIN) | (1ULL << CUSTOMER_BUTTON_PIN);
-  esp_sleep_enable_ext1_wakeup(mask, ESP_EXT1_WAKEUP_ANY_LOW);
-  // The internal pull-ups only hold in deep sleep if the RTC peripheral
-  // domain stays powered (it is off by default). BOOT has a pull-up on
-  // the board; GPIO4 has none and would float, so a press might never
-  // read low (fw 1.4.1). Costs a few uA.
-  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
-  for (uint8_t pin : {BUTTON_PIN, CUSTOMER_BUTTON_PIN}) {
-    rtc_gpio_init((gpio_num_t)pin);
-    rtc_gpio_set_direction((gpio_num_t)pin, RTC_GPIO_MODE_INPUT_ONLY);
-    rtc_gpio_pullup_en((gpio_num_t)pin);
-    rtc_gpio_pulldown_dis((gpio_num_t)pin);
-  }
-  esp_deep_sleep_start();
+  char why[40];
+  snprintf(why, sizeof(why), "no Hive for %u min on battery",
+           (unsigned)(NO_HIVE_SLEEP_MS / 60000));
+  enter_deep_sleep(why, 3);
 }
 #endif
 
@@ -1215,6 +1276,22 @@ void setup() {
                 : rr == ESP_RST_BROWNOUT ? "BROWNOUT"
                 : rr == ESP_RST_USB      ? "USB"
                                          : "other");
+
+  // Brownout on battery (fw 1.6.0): the cell is too low to run the
+  // radio. Restarting would brown out again, over and over, draining the
+  // cell past its protection cut-off (every S3 in the Dec 17 overnight
+  // run did this). Sleep until a button press instead. The S3 checks it
+  // is on battery first; the C3/C5 can't tell, and a brownout on USB is
+  // rare, so they always sleep.
+  if (rr == ESP_RST_BROWNOUT) {
+#ifdef BUZZAIR_S3
+    pinMode(RAIL_SENSE_PIN, INPUT);
+    const bool on_battery = read_battery_mv() != BATTERY_MV_NOT_PRESENT;
+#else
+    const bool on_battery = true;
+#endif
+    if (on_battery) enter_deep_sleep("brownout on battery", 0);
+  }
 
 #ifdef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
@@ -1331,9 +1408,14 @@ void loop() {
     if (millis() - batt_ms > 2000 && !power_lab_sensors_off()) {
       batt_ms = millis();  // the ADC read is not for every pass
       batt = read_battery_mv();
+      if (!power_lab_active()) {
 #ifdef BUZZAIR_S3
-      if (!power_lab_active()) no_hive_sleep_check(batt);
+        no_hive_sleep_check(batt);
 #endif
+#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
+        low_battery_check(batt);
+#endif
+      }
     }
     ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
   }
