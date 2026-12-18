@@ -1,4 +1,4 @@
-// BuzzTouch case v5: front bezel + back tray
+// BuzzTouch case v6: front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -60,6 +60,12 @@ inner_back = pcb_back + back_parts + max(bat_t + 0.4, fb_t + fb_parts + 0.4);
 total_d = inner_back + floor_t;
 
 module rrect(l, w, h, r) { translate([-l/2, -w/2, 0]) linear_extrude(h) offset(r) offset(-r) square([l, w]); }
+// rounded box with a 45° chamfer on its bottom (z = 0) edge: the edge that sits on the print bed
+bed_ch = 0.6;
+module rrect_ch(l, w, h, r, c = bed_ch) hull() {
+    rrect(l - 2*c, w - 2*c, 0.01, r - c);
+    translate([0, 0, c]) rrect(l, w, h - c, r);
+}
 module out() mirror([1, 0, 0]) children();
 
 module disp_holes() for (sx = [-1, 1], sy = [-1, 1]) translate([sx*hole_dx/2, disp_cy + sy*hole_dy/2, 0]) children();
@@ -79,7 +85,7 @@ module bezel_raw() {
     difference() {
         union() {
             difference() {
-                rrect(out_l, out_w, bez_d, corner_r);
+                rrect_ch(out_l, out_w, bez_d, corner_r);
                 translate([0, 0, face_t]) rrect(in_l, in_w, bez_d, 1.0);
                 // lap joint: outer skin only for the last lip_d, the tray's tongue goes inside
                 translate([0, 0, bez_d - lip_d]) rrect(out_l - 2*lip_t, out_w - 2*lip_t, lip_d + 1, corner_r - lip_t);
@@ -113,7 +119,7 @@ module tray_raw() {
         union() {
             // body
             difference() {
-                translate([0, 0, bez_d]) rrect(out_l, out_w, total_d - bez_d, corner_r);
+                translate([0, 0, total_d]) mirror([0, 0, 1]) rrect_ch(out_l, out_w, total_d - bez_d, corner_r);
                 translate([0, 0, bez_d - 1]) rrect(in_l, in_w, inner_back - bez_d + 1, 1.0);
             }
             // tongue into the bezel's lap
@@ -140,9 +146,6 @@ module tray_raw() {
         // USB-C opening in the bottom wall, centred on the board's plug
         translate([(fb_x0 + fb_x1)/2 + usb_off, -out_w/2 - 1, inner_back - fb_t - 1.6])
             rotate([-90, 0, 0]) linear_extrude(wall + 2) offset(1.2) offset(-1.2) square([usb_w, usb_h], center = true);
-        // name on the back
-        translate([0, 6, total_d - 0.6]) linear_extrude(1)
-            mirror([1, 0, 0]) text("BuzzTouch", size = 8, halign = "center", valign = "center", font = "DejaVu Sans:style=Bold");
     }
 }
 
