@@ -53,6 +53,7 @@
 #include "../controller/ota.h"  // the same receiver the controllers use
 #include "config.h"
 #include "packet.h"
+#include "show_xmas.h"
 
 #ifndef STRIP_PIN
 #error "Set -D STRIP_PIN to the strip's data GPIO (platformio.ini)"
@@ -449,6 +450,10 @@ static uint16_t show_default_period(uint8_t effect) {
 }
 static RGB show_color(uint8_t effect, uint32_t id, uint16_t period_ms, RGB c, bool custom,
                       uint32_t t_ms, int k, int n) {
+  if (show_is_xmas(effect)) {
+    const XmasRgb x = xmas_color(effect, id, period_ms, {c.r, c.g, c.b}, custom, t_ms, k, n);
+    return RGB{x.r, x.g, x.b};
+  }
   const uint32_t P = period_ms ? period_ms : show_default_period(effect);
   const float ph = (float)(t_ms % P) / P;
   const uint32_t cycle = t_ms / P;

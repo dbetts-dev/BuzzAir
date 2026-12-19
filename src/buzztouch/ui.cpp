@@ -935,7 +935,8 @@ bool r_strip = true;
 uint16_t r_secs = 60;
 constexpr uint16_t R_SECS[] = {30, 60, 120, 300};
 const char *const R_EFFECTS[] = {"rainbow", "wave", "chase", "bounce", "breathe", "sparkle",
-                                 "fire", "police", "fill", "strobe", "sync", "demo"};
+                                 "fire", "police", "fill", "strobe", "sync", "demo",
+                                 "christmas"};
 constexpr int R_NEFF = sizeof(R_EFFECTS) / sizeof(R_EFFECTS[0]);
 char r_log[6][48];  // the Hive's last replies, newest first
 int r_nlog = 0;
