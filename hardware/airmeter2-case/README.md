@@ -8,7 +8,7 @@ corner board holds, snap-on lid, walls and heights.
 `AirMeter2_layout_options.png`: the layouts considered (Dec 18). Dave
 picked B (in a row) with the changes below.
 
-## v1 (draft, not printed)
+## v1 (current, printed and confirmed working by Dave Dec 18)
 
 - Outside 95.1 x 30.6 x 16.1 mm. Base + snap lid (4 tabs), no screws.
 - XIAO centred on the USB-C end wall.
