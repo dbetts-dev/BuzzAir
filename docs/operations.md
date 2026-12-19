@@ -173,6 +173,24 @@ never, the default, and the setting is saved on the Hive). A controller
 with a computer on its USB never naps, so bench work and flashing are
 not affected.
 
+**Radio rest (Hive and controllers fw 1.9.0, on by default).** Between
+rounds an idle controller turns its radio off and light-sleeps, waking
+just before each of the Hive's beacons (every 0.5 s) to listen, and for
+each LED blink. Nothing looks different: the slow blink keeps going.
+What changes:
+- Arming reaches a resting controller at the next beacon, so up to
+  0.5 s after the host arms, instead of at once.
+- A press wakes it at once and goes out as soon as the radio is up
+  (a few ms), carrying its true press time as always.
+- After a press or any game change it stays fully awake for 5 s, and
+  during a round (armed or locked) it never rests.
+- The Hive allows rest only while the game is reset with no round,
+  show, test or firmware update on. Setup tab: **Radio rest between
+  rounds** turns it off for the whole room (saved on the Hive).
+- A controller with a computer on its USB never rests.
+- The Controller page shows each one's share of time with the radio
+  off, and its longest radio restart.
+
 Blinks are in step on every controller, whenever each was powered on
 (fw 0.12.0): they run on BuzzAirHive's clock, sent in every beacon. A
 controller that cannot hear the Hive blinks on its own clock, so one

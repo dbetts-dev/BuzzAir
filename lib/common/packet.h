@@ -111,7 +111,14 @@ struct HelloPacket {
   uint8_t reset_reason;  // esp_reset_reason_t of this boot
   // fw 1.7.0+. HELLO_WAKE_*; older controllers end before this (0).
   uint8_t wake_flags;
+  // fw 1.9.0+ (radio rest). Share of the time since the last HELLO spent
+  // with the radio off, in %, and the longest radio restart in that
+  // time, us. Older controllers end before these (reported as null).
+  uint8_t rest_pct;
+  uint16_t radio_up_us;
 } __attribute__((packed));
+// HELLO up to and including wake_flags (fw 1.7.0-1.8.x).
+inline constexpr size_t HELLO_V3_SIZE = offsetof(HelloPacket, rest_pct);
 // This boot came out of deep sleep by a button press (sent for the first
 // NAP_WAKE_GRACE_MS): the Hive ends a nap, so one press wakes the room.
 inline constexpr uint8_t HELLO_WAKE_BUTTON = 0x01;
@@ -192,6 +199,15 @@ inline constexpr uint8_t BEACON_FLAG_FORWARD_ALL = 0x01;
 // timeout; cleared from the console, by a game command, or by a
 // controller woken with its button (HELLO_WAKE_BUTTON).
 inline constexpr uint8_t BEACON_FLAG_NAP = 0x02;
+// Hive fw 1.9.0+: "radio rest". Idle controllers may turn their radio
+// off between beacons and wake for each one (light sleep). The Hive
+// sets it only while nothing needs the controllers at once: the game
+// reset, no round, no show, no test, no firmware update, rest enabled.
+inline constexpr uint8_t BEACON_FLAG_REST = 0x04;
+// Hive fw 1.9.0+: this beacon is one of the regular ones, sent on a
+// fixed BEACON_INTERVAL_MS grid (not a state-change repeat), so a
+// resting controller can tell when the next one comes.
+inline constexpr uint8_t BEACON_FLAG_GRID = 0x08;
 
 // Hive -> Controllers. Broadcast. Test mode: synthetic presses so the
 // radio and the ranking can be measured without anyone pressing.

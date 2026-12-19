@@ -318,6 +318,10 @@ h1{font-size:21px}
 <button class="btn" id="s-setnap">Set</button>
 </div>
 <p class="cmd" id="s-napnow">Idle = no round, no press and no game command for that long.</p>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label>Radio rest between rounds</label><p class="cmd" id="s-restnow">Needs Hive fw 1.9.0.</p></div>
+<button class="btn" id="s-rest">Turn off</button>
+</div>
 </div>
 <div class="card"><div class="row between"><h2>Survey</h2><p class="cmd" id="s-survey-at"></p></div><div id="s-survey-body"><p class="empty">No survey yet.</p></div></div>
 </div>
@@ -545,6 +549,7 @@ function inLine(o, e, live) {
     case "survey": S.survey = Object.assign({at: e.t}, o); S.surveyBusy = false; break;
     case "channel": if (live) { toast(`Channel ${o.channel}, ${o.channel_auto ? "auto" : "fixed"}`); send({buzzair: "status"}); } break;
     case "rate": if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
+    case "rest": if (S.status) S.status.rest = o.on; if (live) toast(o.on ? "Radio rest on" : "Radio rest off: controllers listen all the time"); break;
     case "nap":
       if (S.status) { S.status.nap = o.on; S.status.nap_idle_min = o.idle_min; }
       if (live && o.why !== "status") toast(o.on ? (o.why === "idle" ? `Idle ${o.idle_min} min: controllers going to sleep` : "Controllers going to sleep")
@@ -627,7 +632,7 @@ function drawChips() {
 // During a round (Pi or Hive Bridge) or when read-only, the server
 // refuses setup, tests and shows: grey those buttons out up front
 // instead of letting a tap end in a "Waiting" toast. Stops stay live.
-const GUARDED = ["m-nap", "s-setnap", "m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
+const GUARDED = ["m-nap", "s-setnap", "s-rest", "m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
   "c-identify", "c-renumber", "c-forget", "t-soak", "t-tie", "sh-start"];
 function drawHold() {
   const why = S.locked ? "Read-only console: setup, tests and shows are off." :
@@ -1120,6 +1125,11 @@ function drawSetup() {
     if (st.nap_idle_min !== undefined && document.activeElement !== $("s-napmin")) $("s-napmin").value = st.nap_idle_min;
     $("s-napnow").textContent = st.nap_idle_min === undefined ? "Needs Hive fw 1.7.0." :
       `${st.nap ? "Asleep now. " : ""}Idle = no round, no press and no game command for that long.`;
+    $("s-rest").hidden = st.rest === undefined;
+    $("s-rest").textContent = st.rest ? "Turn off" : "Turn on";
+    $("s-restnow").textContent = st.rest === undefined ? "Needs Hive fw 1.9.0." : st.rest
+      ? "On: between rounds idle controllers (fw 1.9.0) turn their radio off between beacons. Arming reaches them within 0.5 s; a press is sent at once."
+      : "Off: controllers listen all the time (more current, as before 1.9.0).";
     const bs = st.boot_scan;
     if (bs && bs.score_dbm) {
       const bar = (ch) => { const d = bs.score_dbm[ch], pct = Math.max(4, Math.min(100, (d + 100) * 1.7)); const on = String(st.channel) === ch;
@@ -1150,7 +1160,7 @@ function drawSetup() {
 const FIELDS = [
   ["Radio", [["rssi", "Signal at the Hive, dBm", (v) => v + " dBm"], ["channel", "Channel it is on"], ["press_mbps", "Rate of its last packet, Mbps"], ["hellos_lost", "HELLOs lost: it missed the Hive's beacon"], ["last_seen_ms", "Since its last packet", (v) => (v / 1000).toFixed(1) + " s"]]],
   ["Press delivery", [["presses", "Presses received"], ["lost", "Lost (must stay 0)"], ["dups", "Duplicates dropped"], ["retried", "Presses that needed a retry"], ["tx_retries", "Radio retries"], ["tx_drops", "Sends the radio gave up on"], ["tx_slow", "Slow sends"]]],
-  ["Timing and power", [["fixes", "Late-press corrections reported"], ["fixes_applied", "Corrections that moved a press"], ["round", "Round it last saw"], ["temp_c", "Chip temperature", (v) => Math.round(v) + " °C"], ["battery_mv", "Battery", (v) => v + " mV"], ["reboots", "Reboots seen"], ["reset_reason", "Last reset"], ["uptime_s", "Up for", fmtUp], ["fw", "Firmware"]]]
+  ["Timing and power", [["fixes", "Late-press corrections reported"], ["fixes_applied", "Corrections that moved a press"], ["round", "Round it last saw"], ["temp_c", "Chip temperature", (v) => Math.round(v) + " °C"], ["battery_mv", "Battery", (v) => v + " mV"], ["rest_pct", "Radio off (radio rest)", (v) => v + " %"], ["radio_up_us", "Longest radio restart", (v) => (v / 1000).toFixed(1) + " ms"], ["reboots", "Reboots seen"], ["reset_reason", "Last reset"], ["uptime_s", "Up for", fmtUp], ["fw", "Firmware"]]]
 ];
 function drawController() {
   const st = S.status, pick = $("c-pick");
@@ -1329,6 +1339,7 @@ $("auto").onchange = render;
 $("s-auto").onclick = () => send({buzzair: "set_channel", channel: "auto"});
 $("s-survey").onclick = () => { S.surveyBusy = true; send({buzzair: "survey"}); render(); };
 $("s-fix").onclick = () => confirm(`Fix BuzzAir on channel ${$("s-fixch").value}? Boot scans stop until you choose auto again.`) && send({buzzair: "set_channel", channel: +$("s-fixch").value});
+$("s-rest").onclick = () => send({buzzair: "rest", on: !(S.status && S.status.rest)});
 $("s-setnap").onclick = () => send({buzzair: "nap", idle_min: Math.max(0, Math.round(+$("s-napmin").value || 0))});
 $("s-setrate").onclick = () => send({buzzair: "set_rate", mbps: +$("s-rate").value});
 $("s-labels").onclick = () => { send({buzzair: "labels"}); send({buzzair: "status"}); };

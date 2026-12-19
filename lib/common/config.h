@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.7.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.0";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -66,6 +66,22 @@ inline constexpr uint16_t NO_HIVE_RECHECK_MAX = 120;
 // ignores the nap flag this long and tells the Hive in its HELLOs, so
 // the Hive can end the nap for everyone.
 inline constexpr uint32_t NAP_WAKE_GRACE_MS = 60000;
+// Radio rest (fw 1.9.0): with the Hive's BEACON_FLAG_REST, an idle
+// controller turns its radio off and light-sleeps between beacons,
+// waking REST_GUARD_US (+ its measured radio start time) before each
+// grid beacon and listening up to REST_LISTEN_US after it. Arming is
+// heard at the next beacon (<= BEACON_INTERVAL_MS); a press wakes it at
+// once (GPIO) and is sent with its true age, like any press.
+// REST_QUIET_MS: stay fully awake this long after a press, a game state
+// change or boot. REST_MISS_MAX beacons missed in a row: listen
+// continuously until the next grid beacon (resync).
+// Dec 17 lab (light sleep, Wi-Fi off, 10 % listen): S3 13.5 mA,
+// XIAO C3 9.0, C5 9.5, against ~95 / 80 / 83 mA listening all the time.
+inline constexpr uint32_t REST_GUARD_US = 4000;
+inline constexpr uint32_t REST_LISTEN_US = 25000;
+inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
+inline constexpr uint32_t REST_QUIET_MS = 5000;
+inline constexpr uint8_t REST_MISS_MAX = 3;
 // Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the cell stays
 // under this for LOW_BATTERY_HOLD_MS while idle: before the S3 browns
 // out (~3.1 V) and long before the cell's own cut-off (~2.5 V).

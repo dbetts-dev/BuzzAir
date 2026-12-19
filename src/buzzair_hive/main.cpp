@@ -71,6 +71,12 @@
 //                               2 min. "on":false wakes them (within
 //                               2 min). A game command or a controller
 //                               woken by its button ends the nap too.
+//   {"buzzair":"rest","on":false}  radio rest (fw 1.9.0, default on,
+//                               stored in NVS): the beacon allows idle
+//                               controllers to turn their radio off
+//                               between beacons (BEACON_FLAG_REST).
+//                               Off = they listen all the time, as
+//                               before 1.9.0. Answers {"buzzair":"rest"}
 //   {"buzzair":"nap","idle_min":30}  nap by itself after this long with
 //                               no game command or press (0 = never,
 //                               the default); stored in NVS
@@ -250,6 +256,8 @@ struct CtrlStats {
   int16_t temp_c10;      // chip temperature (fw 0.9.0+), TEMP_NOT_PRESENT = none
   uint8_t reset_reason;  // esp_reset_reason_t (fw 0.9.0+)
   uint8_t rx_rate;  // wifi_phy_rate_t code of the last press received
+  uint8_t rest_pct;      // radio-off share since its last HELLO (fw 1.9.0), 0xFF = n/a
+  uint16_t radio_up_us;  // its longest radio restart in that time
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -401,6 +409,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       p.temp_c10 = TEMP_NOT_PRESENT;
       p.reset_reason = RESET_REASON_NOT_PRESENT;
       p.wake_flags = 0;  // before fw 1.7.0
+      p.rest_pct = 0xFF;  // before fw 1.9.0
+      p.radio_up_us = 0;
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -556,6 +566,8 @@ static bool pop_hello(QueuedHello &out) {
 // Nap ("Sleep all", fw 1.7.0); the rest is by the beacon code below.
 static bool nap_on = false;
 static uint16_t nap_idle_min = 0;   // 0 = only from the console
+// Radio rest (fw 1.9.0): see BEACON_FLAG_REST and rest_now.
+static bool rest_on = true;
 static uint32_t activity_ms = 0;    // last game command or press
 static void nap_set(bool on, const char *why);  // nap, below
 
@@ -585,6 +597,8 @@ static void handle_hello(const QueuedHello &h) {
   s.round = h.pkt.round_id;
   s.temp_c10 = h.pkt.temp_c10;
   s.reset_reason = h.pkt.reset_reason;
+  s.rest_pct = h.pkt.rest_pct;
+  s.radio_up_us = h.pkt.radio_up_us;
 }
 
 // esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
@@ -1432,6 +1446,7 @@ static void send_status() {
   doc["press_rate"] = press_rate;
   doc["nap"] = nap_on;
   doc["nap_idle_min"] = nap_idle_min;
+  doc["rest"] = rest_on;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
@@ -1514,6 +1529,13 @@ static void send_status() {
     } else {
       o["temp_c"] = s.temp_c10 / 10.0;
     }
+    if (!s.hello_seq || s.rest_pct == 0xFF) {
+      o["rest_pct"] = nullptr;
+      o["radio_up_us"] = nullptr;
+    } else {
+      o["rest_pct"] = s.rest_pct;
+      o["radio_up_us"] = s.radio_up_us;
+    }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;
     } else if (s.reset_reason < sizeof(RESET_NAMES) / sizeof(RESET_NAMES[0])) {
@@ -1537,6 +1559,16 @@ static BeaconPacket beacon{};
 static uint8_t burst_left = 0;
 static uint32_t burst_next_ms = 0;
 static uint32_t last_beacon_ms = 0;
+// Regular beacons on a fixed grid (fw 1.9.0), so resting controllers
+// know when the next one comes; state-change repeats go in between and
+// don't move it.
+static uint32_t grid_next_ms = 0;
+// The Pi has a round on (armed or locked): no firmware update then.
+static bool round_on = false;
+static bool rest_now() {
+  return rest_on && beacon.cmd == CMD_RESET && !round_on && !win_open &&
+         !show_active && test_mode == TEST_STOP && !ota_ctl_active();
+}
 
 // --- Nap: "Sleep all" (fw 1.7.0) -----------------------------------------
 static void beacon_burst();
@@ -1560,11 +1592,12 @@ static void nap_set(bool on, const char *why) {
 
 static void nap_activity() { activity_ms = millis(); }
 
-static void send_beacon() {
+static void send_beacon(bool grid = false) {
   beacon.type = PKT_BEACON;
   beacon.channel = channel;
   beacon.round_id = led_round;
-  beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0);
+  beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0) |
+                 (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
   beacon.host_us = micros();  // stamp last: controllers' blink clock
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
@@ -1600,17 +1633,17 @@ static void beacon_tick() {
     send_beacon();
     burst_left--;
     burst_next_ms = millis() + STATE_BURST_GAP_MS;
-  } else if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
-    send_beacon();
+  } else if ((int32_t)(millis() - grid_next_ms) >= 0) {
+    send_beacon(true);
+    grid_next_ms += BEACON_INTERVAL_MS;
+    // Fell behind (a long block): start the grid again from now.
+    if ((int32_t)(millis() - grid_next_ms) >= 0) grid_next_ms = millis() + BEACON_INTERVAL_MS;
   }
 }
 
 // ARMED: eligible controllers solid, failed ones slow-blink. The arm
 // list only matters for the LED — forward_all controllers send every
 // press anyway, and this board drops failed ones itself.
-// The Pi has a round on (armed or locked): no firmware update then.
-static bool round_on = false;
-
 static void nap_tick() {
   if (nap_on || !nap_idle_min || !game_idle() || round_on) return;
   if (test_mode != TEST_STOP || ota_ctl_active()) return;
@@ -1862,10 +1895,14 @@ static void power_command(JsonDocument &in) {
   if (in["light_ps"] | false) p.flags |= POWER_FLAG_LIGHT_PS;
   if (in["light_wifi_off"] | false) p.flags |= POWER_FLAG_LIGHT_WIFI_OFF;
   // 3x, 20 ms apart, like the OTA session packets; the controller acts
-  // once per seq. Bench only, so the short block is fine.
-  for (int i = 0; i < 3; i++) {
+  // once per seq. Bench only, so the short block is fine. With radio
+  // rest on, spread it over just over a beacon interval (8x, 80 ms) so a
+  // resting controller (awake around each beacon) hears one.
+  const int sends = rest_on ? 8 : 3;
+  const int gap = rest_on ? 80 : 20;
+  for (int i = 0; i < sends; i++) {
     esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&p), sizeof(p));
-    if (i < 2) delay(20);
+    if (i < sends - 1) delay(gap);
   }
   doc["buzzair"] = "power_sent";
   doc["id"] = in["id"];
@@ -2019,6 +2056,16 @@ static void handle_buzzair_cmd(JsonDocument &in) {
       }
     }
     nap_report("status");
+  } else if (strcmp(cmd, "rest") == 0) {
+    if (in["on"].is<bool>()) {
+      rest_on = in["on"];
+      prefs.putBool("rest", rest_on);
+      beacon_burst();  // tell the controllers now
+    }
+    JsonDocument doc;
+    doc["buzzair"] = "rest";
+    doc["on"] = rest_on;
+    send_line(doc);
   } else if (strcmp(cmd, "power") == 0) {
     power_command(in);
   } else if (strcmp(cmd, "test") == 0) {
@@ -2580,6 +2627,7 @@ void setup() {
   channel_auto = prefs.getBool("ch_auto", true);
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
   nap_idle_min = prefs.getUShort("nap_idle", 0);
+  rest_on = prefs.getBool("rest", true);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a Hive reboot as a state change.
