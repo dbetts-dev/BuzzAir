@@ -1058,6 +1058,11 @@ static uint32_t demo_step_ms = 0, demo_next_ms = 0;
 static const uint8_t DEMO_EFFECTS[] = {
     SHOW_RAINBOW, SHOW_WAVE, SHOW_CHASE,  SHOW_BOUNCE, SHOW_BREATHE,
     SHOW_SPARKLE, SHOW_FIRE, SHOW_POLICE, SHOW_FILL,   SHOW_STROBE};
+// "christmas": the Christmas shows in turn (default 30 s each, 1 h).
+static const uint8_t XMAS_EFFECTS[] = {SHOW_CANDY,    SHOW_BULBS, SHOW_TWINKLE,
+                                       SHOW_REDGREEN, SHOW_SNOW,  SHOW_TREE};
+static const uint8_t *demo_list = DEMO_EFFECTS;
+static uint8_t demo_len = sizeof(DEMO_EFFECTS);
 // SYNC: the controllers' flash times (test presses) per flash.
 struct SyncFlash {
   bool used;
@@ -1071,6 +1076,7 @@ static uint32_t sync_flashes = 0, sync_incomplete = 0, sync_spread_max = 0;
 static uint64_t sync_spread_sum = 0;
 
 static bool game_idle();
+static bool strip_present();
 
 static void show_send() {
   show_pkt.type = PKT_SHOW;
@@ -1183,9 +1189,9 @@ static void show_tick() {
     return;
   }
   if (show_demo && (int32_t)(millis() - demo_next_ms) >= 0) {
-    demo_idx = (demo_idx + 1) % sizeof(DEMO_EFFECTS);
+    demo_idx = (demo_idx + 1) % demo_len;
     demo_next_ms = millis() + demo_step_ms;
-    show_effect(DEMO_EFFECTS[demo_idx]);
+    show_effect(demo_list[demo_idx]);
     JsonDocument doc;
     doc["buzzair"] = "show_step";
     doc["effect"] = SHOW_NAMES[show_pkt.effect];
@@ -1200,7 +1206,9 @@ static void show_tick() {
 
 // {"buzzair":"show","effect":"wave","secs":60,"period_ms":3000,
 //  "color":"#FF8000","brightness":120}; "effect":"demo" steps through
-// the effects ("step_secs", default 8); "effect":"stop".
+// the effects ("step_secs", default 8); "effect":"christmas" steps through
+// the Christmas ones (step 30 s, 1 h); "effect":"stop". "secs" up to
+// 12 h. With no controller alive, a show still plays on BuzzLight alone.
 static void show_start(JsonDocument &in) {
   const char *name = in["effect"] | "";
   if (strcmp(name, "stop") == 0) {
@@ -1212,13 +1220,15 @@ static void show_start(JsonDocument &in) {
     return;
   }
   uint8_t effect = 0;
-  const bool demo = strcmp(name, "demo") == 0;
+  const bool xmas = strcmp(name, "christmas") == 0;
+  const bool demo = xmas || strcmp(name, "demo") == 0;
   for (uint8_t e = 1; e < SHOW_EFFECTS && !demo; e++) {
     if (strcmp(name, SHOW_NAMES[e]) == 0) effect = e;
   }
   if (!demo && effect == 0) {
-    test_error("show: effect must be demo, stop, rainbow, wave, chase, bounce, "
-               "breathe, strobe, sparkle, fire, police, fill, count or sync");
+    test_error("show: effect must be demo, christmas, stop, rainbow, wave, chase, "
+               "bounce, breathe, strobe, sparkle, fire, police, fill, count, sync, "
+               "candycane, bulbs, twinkle, redgreen, snow or tree");
     return;
   }
   if (!game_idle()) {
@@ -1231,9 +1241,9 @@ static void show_start(JsonDocument &in) {
   }
   if (show_active) show_stop("replaced");
 
-  uint32_t secs = in["secs"] | (demo ? 120 : 60);
+  uint32_t secs = in["secs"] | (xmas ? 3600 : demo ? 120 : 60);
   if (secs < 1) secs = 1;
-  if (secs > 3600) secs = 3600;
+  if (secs > 43200) secs = 43200;  // 12 h, an evening of Christmas lights
   show_pkt = {};
   show_pkt.period_ms = in["period_ms"] | 0;
   show_pkt.brightness = in["brightness"] | 120;
@@ -1260,22 +1270,28 @@ static void show_start(JsonDocument &in) {
   sync_flashes = sync_incomplete = sync_spread_max = 0;
   sync_spread_sum = 0;
   show_demo = demo;
+  demo_list = xmas ? XMAS_EFFECTS : DEMO_EFFECTS;
+  demo_len = xmas ? sizeof(XMAS_EFFECTS) : sizeof(DEMO_EFFECTS);
   demo_idx = 0;
-  demo_step_ms = (uint32_t)(in["step_secs"] | 8) * 1000;
+  demo_step_ms = (uint32_t)(in["step_secs"] | (xmas ? 30 : 8)) * 1000;
   demo_next_ms = millis() + demo_step_ms;
   show_active = true;
   show_stop_left = 0;
   show_ends_ms = millis() + secs * 1000;
-  show_effect(demo ? DEMO_EFFECTS[0] : effect);
-  if (show_pkt.count == 0) {
+  show_effect(demo ? demo_list[0] : effect);
+  // No controller to play it: fine if BuzzLight does (decorations).
+  if (show_pkt.count == 0 && !(show_strip && strip_present() && effect != SHOW_COUNT &&
+                               effect != SHOW_SYNC)) {
     show_active = false;
-    test_error("show: no alive controllers (in ids)");
+    show_demo = false;
+    strip_show_update(true);
+    test_error("show: no alive controllers (in ids) and no BuzzLight");
     return;
   }
 
   JsonDocument ack;
   ack["buzzair"] = "show_started";
-  ack["effect"] = demo ? "demo" : SHOW_NAMES[effect];
+  ack["effect"] = xmas ? "christmas" : demo ? "demo" : SHOW_NAMES[effect];
   ack["show_id"] = show_id;
   ack["controllers"] = show_pkt.count;
   ack["secs"] = secs;

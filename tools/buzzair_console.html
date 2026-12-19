@@ -384,13 +384,13 @@ h1{font-size:21px}
 <div class="card">
 <h2>Options</h2>
 <div class="row" style="align-items:flex-end">
-<div class="field"><label for="sh-secs">Length, s</label><input id="sh-secs" type="number" placeholder="60 · demo 120"></div>
+<div class="field"><label for="sh-secs">Length, s</label><input id="sh-secs" type="number" placeholder="60 · demo 120 · christmas 3600"></div>
 <div class="field"><label for="sh-period">Cycle, ms</label><input id="sh-period" type="number" placeholder="effect default"></div>
 </div>
 <div class="row" style="align-items:flex-end">
 <label class="check"><input type="checkbox" id="sh-usecolor"> Own color</label>
 <input id="sh-color" type="color" value="#f2b630">
-<div class="field"><label for="sh-step">Demo step, s</label><input id="sh-step" type="number" placeholder="8"></div>
+<div class="field"><label for="sh-step">Demo step, s</label><input id="sh-step" type="number" placeholder="8 · christmas 30"></div>
 </div>
 <div class="field"><label for="sh-bri">Brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
 <div class="field"><label for="sh-ids">Row order (blank = all, by number)</label><input id="sh-ids" type="text" placeholder="1,2,3,4"></div>
@@ -1230,13 +1230,20 @@ const EFFECTS = [
   ["police", "Red and blue halves swap.", ["#ff3b3b", "#ff3b3b", "#3a3024", "#2f6bff", "#2f6bff"]],
   ["fill", "The row fills one by one.", ["#4cff91", "#4cff91", "#4cff91", "#3a3024", "#3a3024"]],
   ["count", "Each blinks its own number.", ["#f4f6ff", "#3a3024", "#4cff91", "#4cff91", "#3a3024"]],
-  ["sync", "Flash and measure timing.", ["#f4f6ff", "#3a3024", "#3a3024", "#3a3024", "#f4f6ff"]]
+  ["sync", "Flash and measure timing.", ["#f4f6ff", "#3a3024", "#3a3024", "#3a3024", "#f4f6ff"]],
+  ["christmas", "Christmas shows in turn, 30 s each, 1 h.", ["#ff3b3b", "#4cff91", "#ffd04a", "#f4f6ff", "#2f6bff"]],
+  ["candycane", "Red and white stripes roll.", ["#ff3b3b", "#f4f6ff", "#ff3b3b", "#f4f6ff", "#ff3b3b"]],
+  ["bulbs", "Colored C9 bulb string.", ["#ff3b3b", "#4cff91", "#2f6bff", "#ffb14a", "#ffd04a"]],
+  ["twinkle", "Warm-white fairy lights.", ["#ffb46a", "#3a3024", "#ffb46a", "#7a5a3a", "#ffb46a"]],
+  ["redgreen", "Red and green march along.", ["#ff3b3b", "#3a3024", "#4cff91", "#3a3024", "#ff3b3b"]],
+  ["snow", "Flakes drift over icy blue.", ["#0b2a5a", "#f4f6ff", "#0b2a5a", "#0b2a5a", "#f4f6ff"]],
+  ["tree", "Evergreen, ornaments, tinsel.", ["#1d7a2a", "#ff3b3b", "#1d7a2a", "#ffd04a", "#1d7a2a"]]
 ];
 function showMsg() {
   const m = {buzzair: "show", effect: S.effect};
   const num = (id, key) => { const v = $(id).value.trim(); if (v !== "") m[key] = +v; };
   num("sh-secs", "secs"); num("sh-period", "period_ms");
-  if (S.effect === "demo") num("sh-step", "step_secs");
+  if (S.effect === "demo" || S.effect === "christmas") num("sh-step", "step_secs");
   if ($("sh-usecolor").checked) m.color = $("sh-color").value.toUpperCase();
   if (+$("sh-bri").value !== 120) m.brightness = +$("sh-bri").value;
   const list = ids($("sh-ids").value);
