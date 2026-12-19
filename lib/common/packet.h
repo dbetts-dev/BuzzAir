@@ -109,7 +109,12 @@ struct HelloPacket {
   // as null.
   int16_t temp_c10;      // chip temperature, 0.1 degC; TEMP_NOT_PRESENT = none
   uint8_t reset_reason;  // esp_reset_reason_t of this boot
+  // fw 1.7.0+. HELLO_WAKE_*; older controllers end before this (0).
+  uint8_t wake_flags;
 } __attribute__((packed));
+// This boot came out of deep sleep by a button press (sent for the first
+// NAP_WAKE_GRACE_MS): the Hive ends a nap, so one press wakes the room.
+inline constexpr uint8_t HELLO_WAKE_BUTTON = 0x01;
 // Shortest HELLO BuzzAirHive accepts: controllers before fw 0.9.0.
 inline constexpr size_t HELLO_V1_SIZE = offsetof(HelloPacket, temp_c10);
 inline constexpr int16_t TEMP_NOT_PRESENT = INT16_MIN;
@@ -181,6 +186,12 @@ inline bool espnow_rate(uint8_t mbps, wifi_phy_mode_t &mode, wifi_phy_rate_t &ra
 // vote, exactly as with the wired Pico. The game state only drives
 // the controller LEDs.
 inline constexpr uint8_t BEACON_FLAG_FORWARD_ALL = 0x01;
+// Hive fw 1.7.0+: "nap". Every idle controller that hears it goes to
+// deep sleep and rechecks every NO_HIVE_RECHECK_MS while the flag stays
+// set. Set from the console (Sleep all) or after the Hive's idle
+// timeout; cleared from the console, by a game command, or by a
+// controller woken with its button (HELLO_WAKE_BUTTON).
+inline constexpr uint8_t BEACON_FLAG_NAP = 0x02;
 
 // Hive -> Controllers. Broadcast. Test mode: synthetic presses so the
 // radio and the ranking can be measured without anyone pressing.
