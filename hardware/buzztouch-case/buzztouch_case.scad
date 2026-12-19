@@ -1,4 +1,4 @@
-// BuzzTouch case v10: front bezel + back tray
+// BuzzTouch case v11 (snap-fit, no screws): front bezel + back tray
 // DFRobot DFR0669 3.5" touch module + FireBeetle 2 ESP32-C5 + 2000 mAh LiPo (38 x 59.75 x 7.62).
 // Layout "A": board standing upright beside the battery, both behind the screen.
 //
@@ -35,7 +35,7 @@ usb_rec_w = 12.6; usb_rec_h = 6.6;     // outside recess for the plug's overmoul
 usb_wall = 0.8;                        // wall left at the receptacle, so the plug seats fully
 
 // ---------- battery ----------
-// Lies flat (59.75 along X), top edge against the top-left screw column (Dave, v9), so it sits
+// Lies flat (59.75 along X), top edge against the top-left column (Dave, v9), so it sits
 // above the board's battery plug (JST PH on the board's left edge, ~10-20 mm from the USB end).
 bat_l = 59.75; bat_w = 38.0; bat_t = 7.62;   // [MEASURED]
 
@@ -44,16 +44,21 @@ fit = 0.35;  wall = 2.4;  face_t = 1.8;  corner_r = 5.0;
 window_m = 1.0;  chamfer = 1.5;
 lip_t = 1.2;  lip_d = 3.0;  tongue_gap = 0.15;
 floor_t = 1.6;
-post_d = 4.0;  pilot_d = 1.7;          // bezel posts take the 4 case screws
+post_d = 4.0;  pin_d = 1.8;            // bezel posts end in pins through the display's 4 holes [GUESS hole Ø2.0]
 col_d = 6.0;                           // tray columns on the display holes (merge into the side walls)
 col_foot = 9.0;                        // flared foot where each column meets the floor
-cb_d = 4.2; cb_h = 1.0;                // screw-head counterbore in the back, shallower than the floor
 fb_gap = 0.25;                         // FireBeetle clearance per side (v7's 0.15 + bumps was too tight)
 rst_y0 = 2.0; rst_y1 = 12.0;           // [PHOTO] RST button span from the USB end: notch in the right rail
 jst_y0 = 2.0; jst_y1 = 21.5;           // [PHOTO] BOOT button (3-10 mm) + battery plug (10-20 mm) from the USB end: notch in the left rail
 bat_gap = 0.3;                         // battery clearance per side
-// 4 x M2 x 14 self-tapping from the back: through the tray columns and the display's own
-// holes into the bezel posts, so the same 4 screws hold the display and close the case.
+// v11: no screws. Pins on the bezel posts locate the display, the tray columns press it from
+// behind, and 5 snap arms on the tray click into windows in the bezel's lap rim.
+snap_w = 8.0;                          // arm width
+snap_t = 1.25;                         // arm thickness (flexes inward)
+snap_hook = 0.6;                       // hook depth into the bezel window
+snap_slot = 0.4;                       // slot beside each arm
+// [rotation, position along the wall, half-size of the case across that wall]
+snaps = [[0, -30, 0], [0, -10, 0], [180, 30, 0], [180, 10, 0], [-90, -2.5, 1]];
 rib_t = 1.2;
 
 disp_l = pcb_l + 2*fit;
@@ -112,7 +117,12 @@ module bezel_raw() {
                 translate([fpc_x - fpc_w/2, -50, 0]) cube([fpc_w, 100, 50]);
             }
         }
-        disp_holes() translate([0, 0, face_t + 0.6]) cylinder(d = pilot_d, h = stack_t + 1);
+        snaps_at() snap_window();
+    }
+    // pins through the display's holes, chamfered tips
+    disp_holes() translate([0, 0, pcb_z - 0.01]) {
+        cylinder(d = pin_d, h = pcb_t + 0.8);
+        translate([0, 0, pcb_t + 0.79]) cylinder(d1 = pin_d, d2 = pin_d - 0.8, h = 0.4);
     }
 }
 
@@ -120,14 +130,37 @@ module bezel_raw() {
 bat_wall_h = 6.0;                      // battery walls (v7 ribs were 3 mm)
 bat_px0 = -in_l/2;                                 // battery pocket: against the left wall
 bat_px1 = bat_px0 + bat_l + 2*bat_gap;
-bat_py1 = disp_cy + hole_dy/2 - col_d/2;           // top edge against the top-left screw column
+bat_py1 = disp_cy + hole_dy/2 - col_d/2;           // top edge against the top-left column
 bat_py0 = bat_py1 - bat_w - 2*bat_gap;
 bat_lead_gap = 12;                     // bottom of the right end wall left open for the leads
-fb_x1 = hole_dx/2 - col_d/2 - 0.3;     // FireBeetle pocket: right, inside the screw columns, USB-C down
+fb_x1 = hole_dx/2 - col_d/2 - 0.3;     // FireBeetle pocket: right, inside the columns, USB-C down
 fb_x0 = fb_x1 - fb_w - 2*fb_gap;
 fb_y0 = -in_w/2 + fb_gap;              // USB end against the bottom wall
 
+// snap geometry in local coords: wall on +Y, arm centred on x = 0
+function snap_so(h) = h - lip_t - tongue_gap;          // tongue's outer face
+snap_tip = bez_d - lip_d + 0.3;                         // arm tip = tongue tip
+module snaps_at() for (sn = snaps) rotate([0, 0, sn[0]]) translate([sn[1], 0, 0])
+    let(h = sn[2] == 0 ? out_w/2 : out_l/2) children_with(h) children();
+module children_with(h) { $snap_h = h; children(); }
+module snap_arm() let(so = snap_so($snap_h)) {
+    translate([-snap_w/2, so - snap_t, snap_tip]) cube([snap_w, snap_t, inner_back - snap_tip + 0.01]);
+    // hook: lead-in ramp toward the tip, flat catch behind it
+    rotate([90, 0, 90]) linear_extrude(snap_w, center = true)
+        polygon([[so - 0.01, snap_tip], [so + snap_hook, snap_tip + 1.0], [so + snap_hook, snap_tip + 1.6], [so - 0.01, snap_tip + 1.6]]);
+}
+module snap_slot() let(so = snap_so($snap_h))
+    translate([-snap_w/2 - snap_slot, so - snap_t - 3, bez_d - lip_d]) cube([snap_w + 2*snap_slot, snap_t + 3 + 0.25, inner_back - (bez_d - lip_d)]);
+module snap_window() let(so = snap_so($snap_h))
+    translate([-snap_w/2 - 0.3, so + tongue_gap - 0.1, bez_d - lip_d - 0.01]) cube([snap_w + 0.6, lip_t + 1, snap_tip + 1.65 - (bez_d - lip_d)]);
+
 module tray_raw() {
+    union() {
+        difference() { tray_base(); snaps_at() snap_slot(); }
+        snaps_at() snap_arm();
+    }
+}
+module tray_base() {
     tw = out_l - 2*lip_t - 2*tongue_gap;  ww = out_w - 2*lip_t - 2*tongue_gap;
     difference() {
         union() {
@@ -141,7 +174,7 @@ module tray_raw() {
                 translate([0, 0, bez_d - lip_d + 0.3]) rrect(tw, ww, lip_d - 0.3 + 0.01, corner_r - lip_t);
                 translate([0, 0, bez_d - lip_d]) rrect(in_l, in_w, lip_d + 1, 1.0);
             }
-            // screw columns from the floor up to the display PCB's back (they clamp it)
+            // columns from the floor up to the display PCB's back (they clamp it)
             // (they grow from the floor when printed back-down: a flared foot ties each to the floor)
             intersection() {
                 translate([0, 0, bez_d - 1]) rrect(in_l, in_w, inner_back - bez_d + 1.01, 1.0);
@@ -167,11 +200,8 @@ module tray_raw() {
         translate([fb_x0 - rib_t - 1, fb_y0 + jst_y0, inner_back - 4]) cube([rib_t + 1.01, jst_y1 - jst_y0, 5]);
         // notch in the right rail under the RST button
         translate([fb_x1 - 0.01, fb_y0 + rst_y0, inner_back - 4]) cube([rib_t + 0.02, rst_y1 - rst_y0, 5]);
-        // screw clearance + counterbore from the back
-        disp_holes() {
-            translate([0, 0, pcb_back]) cylinder(d = 2.4, h = total_d);
-            translate([0, 0, total_d - cb_h]) cylinder(d = cb_d, h = 2);
-        }
+        // blind holes for the bezel pins' tips
+        disp_holes() translate([0, 0, pcb_back]) cylinder(d = pin_d + 0.6, h = 2.0);
         // USB-C: opening that hugs the receptacle, and an outside recess for the plug's
         // overmould so only usb_wall is left between the receptacle and the outside
         translate([(fb_x0 + fb_x1)/2 + usb_off, -out_w/2 - 1, inner_back - fb_t - 1.63]) rotate([-90, 0, 0]) {

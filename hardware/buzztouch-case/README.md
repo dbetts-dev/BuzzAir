@@ -6,40 +6,44 @@ PKCELL 2000 mAh LiPo (38 x 59.75 x 7.62 mm, measured). Landscape,
 screen-first. Source: parametric OpenSCAD `buzztouch_case.scad`; STLs are
 exported from it. 3D viewer: `viewer/index.html`.
 
-## v10 (current, not yet printed)
+## v11 (current, not yet printed)
 
-![exploded](BuzzTouch_v10_render_exploded.png)
-![tray](BuzzTouch_v10_render_tray_inside.png)
+![exploded](BuzzTouch_v11_render_exploded.png)
+![tray](BuzzTouch_v11_render_tray_inside.png)
 
 **100.5 x 66.5 x 18.6 mm.** Layout "A": the FireBeetle stands upright at the
 pin-header end (antenna at the top corner, USB-C out of the bottom edge),
-the battery lies flat beside it, top edge against the top-left screw column. Display at the top, 5 mm strip
+the battery lies flat beside it, top edge against the top-left column. Display at the top, 5 mm strip
 below it.
 
 | Part | Print | Hardware |
 | --- | --- | --- |
-| `BuzzTouch_Bezel_v10.stl` (10.5 mm deep) | face down, no supports | |
-| `BuzzTouch_Tray_v10.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | 4 x M2 x 14 self-tapping for the whole case |
+| `BuzzTouch_Bezel_v11.stl` (10.5 mm deep) | face down, no supports | |
+| `BuzzTouch_Tray_v11.stl` (8.1 mm + 3 mm tongue) | back face down, no supports | none: snaps together |
 
 - Bezel: window 75.4 x 51.0 with a 45° chamfer, shifted 2.2 mm toward the
   pin-header end (v2's window fitted well on #21). Posts on the display's
-  4 holes and a ledge under its bottom edge with a gap for the ribbon.
+  4 holes end in 1.8 mm pins that locate the display; a ledge under its
+  bottom edge has a gap for the ribbon. Five 8.6 x 2 mm windows in the lap
+  rim take the tray's snap hooks.
 - Tray: tongue nests inside the bezel's thinned rim. Four columns sit on the
-  display's holes; 4 screws from the back go through the columns and the
-  display into the bezel posts, so one set of screws clamps the display and
-  closes the case (symmetric 90 x 50 pattern on the back). The battery lies
+  display's holes and press it onto the bezel posts (the pin tips sit in
+  blind holes in the columns). Five snap arms (8 x 1.25 mm, ~9 mm long,
+  0.6 mm hooks with a lead-in ramp): 2 on the top wall and 2 on the bottom
+  wall over the battery, 1 on the right end wall. To open, press each hook in
+  through its window with a small screwdriver. The back is plain. The battery lies
   between the columns on the left, the FireBeetle between rails on the
   right (captive between floor and display). USB-C opening in the bottom wall.
 - Both parts have a 0.6 mm 45° chamfer on the edge that sits on the bed
   (less elephant's foot); nothing is engraved on a bed face.
-- Screw columns are 6 mm with a flared foot on the floor and merge into the
-  side walls; counterbores are 1 mm deep (the floor is 1.6).
+- Columns are 6 mm with a flared foot on the floor (trimmed where it would
+  enter the board or battery pocket) and merge into the side walls.
 - USB-C opening hugs the receptacle (9.4 x 3.7) with a 12.6 x 6.6 recess
   outside, leaving 0.8 mm of wall so the plug seats fully.
 - FireBeetle pocket: full-length rails, 0.25 mm per side, an end stop, no
   bumps. The left rail is notched 2-21.5 mm from the USB end (BOOT button and
   the board's battery plug), the right rail 2-12 mm (RST button).
-- Battery: flat, top edge against the top-left screw column, 6 mm walls on
+- Battery: flat, top edge against the top-left column, 6 mm walls on
   top, bottom and right end at 0.3 mm per side (tape it down). The bottom
   wall stops 10 mm short and the right end wall 12 mm short of the
   bottom-right corner, so the leads get out to the board's plug.
@@ -49,6 +53,7 @@ below it.
 
 | Parameter | Now | Why |
 | --- | --- | --- |
+| `pin_d` | 1.8 | display mounting hole diameter (datasheet Ø2) |
 | `fb_parts` | 6.0 | tallest part on the FireBeetle (battery plug) |
 | `back_parts` | 2.0 | tallest part on the display's back |
 
@@ -78,6 +83,9 @@ below it.
 - v10: the right screw columns' flared feet stuck 1.2 mm into the FireBeetle
   pocket at the floor (found when Dave asked); feet trimmed flush with the
   pocket, checked by intersecting the tray with both pockets (empty).
+- v11: Dave: snap together instead of screws. Bezel posts end in pins, tray
+  gets 5 snap arms into windows in the bezel's lap rim; screw holes and
+  counterbores removed. Checked: bezel and tray only touch at the joint.
 
-Commands: `openscad -o BuzzTouch_Bezel_v10.stl -D 'part="bezel"' buzztouch_case.scad`
+Commands: `openscad -o BuzzTouch_Bezel_v11.stl -D 'part="bezel"' buzztouch_case.scad`
 (`tray`, `assembly`, `exploded`, `mock` for the stand-in parts).
