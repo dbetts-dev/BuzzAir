@@ -272,18 +272,29 @@ void on_judge(JsonDocument &event) {
       event["type"] != "RESET")
     return;
   JsonObject p = event["payload"];
-  if (event["type"] == "WINDOW_STATE" && p["eligibleControllers"].is<JsonArray>()) {
-    JsonDocument eligible;
+  bool listed = p["eligibleControllers"].is<JsonArray>();
+  bool locked = p["lockedOutControllers"].is<JsonArray>();
+  if (event["type"] == "WINDOW_STATE" && (listed || locked)) {
+    // A listed window: everyone not on the list is out ([] = all out).
+    // A window for everyone: only those who buzzed early are out.
+    JsonDocument eligible, locked_out;
     eligible.set(p["eligibleControllers"]);
+    locked_out.set(p["lockedOutControllers"]);
     p.remove("eligibleControllers");
+    p.remove("lockedOutControllers");
     JsonArray failed = p["failedControllers"].to<JsonArray>();
-    if (p["earlyBuzzPenalty"].as<bool>())
-      for (int i = 1; i <= HIVE_LABELS; i++) {
-        String id(i);
-        bool may = false;
-        for (JsonVariant v : eligible.as<JsonArray>()) may |= v.as<String>() == id;
-        if (!may) failed.add(id);
+    if (p["earlyBuzzPenalty"].as<bool>()) {
+      if (listed) {
+        for (int i = 1; i <= HIVE_LABELS; i++) {
+          String id(i);
+          bool may = false;
+          for (JsonVariant v : eligible.as<JsonArray>()) may |= v.as<String>() == id;
+          if (!may) failed.add(id);
+        }
+      } else {
+        for (JsonVariant v : locked_out.as<JsonArray>()) failed.add(v.as<String>());
       }
+    }
   }
   out = "";
   serializeJson(event, out);
