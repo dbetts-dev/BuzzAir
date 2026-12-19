@@ -170,7 +170,7 @@ a white pulse spreading out from that controller.
 | --- | --- |
 | `{"buzzair":"show","effect":"demo"}` | steps through rainbow, wave, chase, bounce, breathe, sparkle, fire, police, fill and strobe, `step_secs` (8) each |
 | `{"buzzair":"show","effect":"wave","secs":60}` | one effect: `rainbow`, `wave`, `chase`, `bounce`, `breathe`, `strobe`, `sparkle`, `fire`, `police`, `fill`, `count`, `sync`, or a Christmas one below |
-| `{"buzzair":"show","effect":"christmas"}` | steps through the Christmas shows (candycane, bulbs, twinkle, redgreen, snow, tree), `step_secs` (30) each, `secs` 3600 by default (fw 1.7.0) |
+| `{"buzzair":"show","effect":"christmas"}` | steps through the Christmas shows (candycane, bulbs, twinkle, redgreen, snow, tree), `step_secs` (30) each, `secs` 3600 by default (fw 1.8.0) |
 | `{"buzzair":"show","effect":"snow","secs":14400}` | one Christmas show: `candycane`, `bulbs`, `twinkle`, `redgreen`, `snow`, `tree`; `secs` up to 43200 (12 h) for any show |
 | `{"buzzair":"show","effect":"stop"}` | ends the show; the LEDs go back to the game state |
 | `{"buzzair":"show",...,"strip":false}` | keep the BuzzLight strip dark for this show (it joins a show for all controllers by default; `"strip":true` makes a show for chosen `ids` play on it too) |

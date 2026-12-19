@@ -252,7 +252,7 @@ inline constexpr uint8_t SHOW_POLICE = 9;   // red / blue, alternate halves
 inline constexpr uint8_t SHOW_FILL = 10;    // light up one by one, flash
 inline constexpr uint8_t SHOW_COUNT = 11;   // blink own number (identify)
 inline constexpr uint8_t SHOW_SYNC = 12;    // flash + measured sync
-// Christmas shows (fw 1.7.0, drawn by lib/common/show_xmas.h). Older
+// Christmas shows (fw 1.8.0, drawn by lib/common/show_xmas.h). Older
 // controllers and BuzzLights take an effect they don't know as a stop
 // and stay dark for it.
 inline constexpr uint8_t SHOW_CANDY = 13;     // red / white stripes rolling
