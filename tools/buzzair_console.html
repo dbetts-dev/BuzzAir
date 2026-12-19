@@ -229,6 +229,7 @@ h1{font-size:21px}
 <div><h1>Monitor</h1><p class="sub" id="m-sub">Waiting for BuzzAirHive…</p></div>
 <div class="row">
 <label class="check"><input type="checkbox" id="auto" checked> Refresh every 3 s</label>
+<button class="btn" id="m-nap" title="Idle controllers deep-sleep and check every 2 min; a button press wakes them all">Sleep all</button>
 <button class="btn" id="m-identify">Identify all</button>
 <button class="btn" id="m-clear">Clear stats</button>
 <button class="btn pri" id="m-refresh">Refresh</button>
@@ -312,6 +313,11 @@ h1{font-size:21px}
 <div class="field"><label for="s-rate">Press rate, Mbps</label><select id="s-rate"><option>1</option><option>2</option><option>6</option><option>9</option><option>11</option><option selected>12</option><option>18</option><option>24</option><option>36</option><option>48</option><option>54</option></select></div>
 <button class="btn" id="s-setrate">Set rate</button>
 </div>
+<div class="row" style="align-items:flex-end">
+<div class="field"><label for="s-napmin">Sleep all after idle, minutes (0 = never)</label><input type="number" id="s-napmin" min="0" max="1440" step="5" value="0" style="width:110px"></div>
+<button class="btn" id="s-setnap">Set</button>
+</div>
+<p class="cmd" id="s-napnow">Idle = no round, no press and no game command for that long.</p>
 </div>
 <div class="card"><div class="row between"><h2>Survey</h2><p class="cmd" id="s-survey-at"></p></div><div id="s-survey-body"><p class="empty">No survey yet.</p></div></div>
 </div>
@@ -539,6 +545,11 @@ function inLine(o, e, live) {
     case "survey": S.survey = Object.assign({at: e.t}, o); S.surveyBusy = false; break;
     case "channel": if (live) { toast(`Channel ${o.channel}, ${o.channel_auto ? "auto" : "fixed"}`); send({buzzair: "status"}); } break;
     case "rate": if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
+    case "nap":
+      if (S.status) { S.status.nap = o.on; S.status.nap_idle_min = o.idle_min; }
+      if (live && o.why !== "status") toast(o.on ? (o.why === "idle" ? `Idle ${o.idle_min} min: controllers going to sleep` : "Controllers going to sleep")
+        : `Controllers waking (${o.why === "button" ? "a button was pressed" : o.why === "press" ? "a press" : o.why === "game" ? "game started" : "from the console"}), within 2 min`);
+      break;
     case "window": S.windows.unshift(Object.assign({t: e.t}, o)); S.windows.length = Math.min(S.windows.length, 100); break;
     case "health":
       if (ctrl(o.id)) ctrl(o.id).health = o.state;
@@ -616,7 +627,7 @@ function drawChips() {
 // During a round (Pi or Hive Bridge) or when read-only, the server
 // refuses setup, tests and shows: grey those buttons out up front
 // instead of letting a tap end in a "Waiting" toast. Stops stay live.
-const GUARDED = ["m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
+const GUARDED = ["m-nap", "s-setnap", "m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
   "c-identify", "c-renumber", "c-forget", "t-soak", "t-tie", "sh-start"];
 function drawHold() {
   const why = S.locked ? "Read-only console: setup, tests and shows are off." :
@@ -1057,6 +1068,8 @@ async function askBridge() {
 function drawMonitor() {
   const st = S.status;
   drawBoxes();
+  $("m-nap").textContent = st && st.nap ? "Wake all" : "Sleep all";
+  $("m-nap").hidden = !!(st && st.nap === undefined);
   $("m-sub").textContent = st ? `Status ${Math.round(Date.now() / 1000 - S.statusAt)} s ago · BuzzAirHive up ${fmtUp(st.uptime_s)}` : (S.conn ? "Asking for status…" : "Waiting for BuzzAirHive…");
   if (!st) { $("m-cards").innerHTML = ""; $("m-tiles").innerHTML = ""; }
   else {
@@ -1064,7 +1077,7 @@ function drawMonitor() {
     const bs = st.boot_scan;
     const usb = st.serial_short + st.rx_drops + st.hello_drops;
     $("m-cards").innerHTML = `
-      <div class="card"><p class="over">Fleet</p><p class="big" style="color:${alive === cs.length && cs.length ? "#4cff91" : "#ffb14a"}">${alive} / ${cs.length} alive</p><p class="cmd">ready: ${st.ready}</p></div>
+      <div class="card"><p class="over">Fleet</p><p class="big" style="color:${st.nap ? "#8fb3ff" : alive === cs.length && cs.length ? "#4cff91" : "#ffb14a"}">${st.nap ? "Asleep" : `${alive} / ${cs.length} alive`}</p><p class="cmd">${st.nap ? "Sleep all is on: wake from here, or press any button" : `ready: ${st.ready}`}</p></div>
       <div class="card"><p class="over">Channel</p><p class="big">${st.channel} ${chip(st.channel_auto ? "AUTO" : "FIXED", "#f2b630")}</p><p class="cmd">${bs ? `boot scan: was ${bs.channel_was}, chose ${bs.channel}` : "no boot scan (fixed)"}</p></div>
       <div class="card"><p class="over">Press rate</p><p class="big">${st.press_rate} Mbps</p><p class="cmd">round ${st.round}</p></div>
       <div class="card"><p class="over">USB link</p><p class="big" style="color:${usb ? "#ffb14a" : "#4cff91"}">${usb ? "Losses" : "Clean"}</p><p class="cmd">serial_short ${st.serial_short} · rx_drops ${st.rx_drops} · hello_drops ${st.hello_drops} · diag_skipped ${st.diag_skipped}</p></div>`;
@@ -1104,6 +1117,9 @@ function drawSetup() {
   const st = S.status;
   if (st) {
     $("s-chan").innerHTML = chip(`CHANNEL ${st.channel} · ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
+    if (st.nap_idle_min !== undefined && document.activeElement !== $("s-napmin")) $("s-napmin").value = st.nap_idle_min;
+    $("s-napnow").textContent = st.nap_idle_min === undefined ? "Needs Hive fw 1.7.0." :
+      `${st.nap ? "Asleep now. " : ""}Idle = no round, no press and no game command for that long.`;
     const bs = st.boot_scan;
     if (bs && bs.score_dbm) {
       const bar = (ch) => { const d = bs.score_dbm[ch], pct = Math.max(4, Math.min(100, (d + 100) * 1.7)); const on = String(st.channel) === ch;
@@ -1312,12 +1328,15 @@ $("nav").addEventListener("click", (e) => { const t = e.target.closest("button")
 $("m-tiles").addEventListener("click", (e) => { const t = e.target.closest("[data-ctrl]"); if (t) { S.sel = t.dataset.ctrl; go("controller"); } });
 $("m-refresh").onclick = () => send({buzzair: "status"});
 $("m-clear").onclick = () => confirm("Zero every counter on BuzzAirHive?") && send({buzzair: "clear_stats"});
+$("m-nap").onclick = () => { const on = !(S.status && S.status.nap);
+  if (!on || confirm("Put every idle controller to sleep? They check every 2 min; Wake all, a game command or any button press wakes them.")) send({buzzair: "nap", on}); };
 $("m-identify").onclick = () => send({buzzair: "show", effect: "count", secs: 30});
 $("auto").onchange = render;
 
 $("s-auto").onclick = () => send({buzzair: "set_channel", channel: "auto"});
 $("s-survey").onclick = () => { S.surveyBusy = true; send({buzzair: "survey"}); render(); };
 $("s-fix").onclick = () => confirm(`Fix BuzzAir on channel ${$("s-fixch").value}? Boot scans stop until you choose auto again.`) && send({buzzair: "set_channel", channel: +$("s-fixch").value});
+$("s-setnap").onclick = () => send({buzzair: "nap", idle_min: Math.max(0, Math.round(+$("s-napmin").value || 0))});
 $("s-setrate").onclick = () => send({buzzair: "set_rate", mbps: +$("s-rate").value});
 $("s-labels").onclick = () => { send({buzzair: "labels"}); send({buzzair: "status"}); };
 $("s-clearall").onclick = () => confirm("Forget every number? Controllers renumber in the order they are heard.") && send({buzzair: "clear_labels"});

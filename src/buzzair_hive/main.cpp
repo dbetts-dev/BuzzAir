@@ -65,6 +65,15 @@
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
 //   {"buzzair":"test","mode":"stop"}
+//   {"buzzair":"nap","on":true}  Sleep all (fw 1.7.0): the beacon
+//                               carries BEACON_FLAG_NAP and idle
+//                               controllers deep-sleep, rechecking every
+//                               2 min. "on":false wakes them (within
+//                               2 min). A game command or a controller
+//                               woken by its button ends the nap too.
+//   {"buzzair":"nap","idle_min":30}  nap by itself after this long with
+//                               no game command or press (0 = never,
+//                               the default); stored in NVS
 //   {"buzzair":"power","id":"1","hold_s":60,"radio":"ps",
 //    "interval_ms":500,"window_ms":100,"cpu_mhz":160,"tx_dbm":8,
 //    "led":"off","hello_s":15,"sensors":false,"marker":true}
@@ -391,6 +400,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       HelloPacket &p = hello_q[hq_head].pkt;
       p.temp_c10 = TEMP_NOT_PRESENT;
       p.reset_reason = RESET_REASON_NOT_PRESENT;
+      p.wake_flags = 0;  // before fw 1.7.0
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -543,9 +553,17 @@ static bool pop_hello(QueuedHello &out) {
   return ok;
 }
 
+// Nap ("Sleep all", fw 1.7.0); the rest is by the beacon code below.
+static bool nap_on = false;
+static uint16_t nap_idle_min = 0;   // 0 = only from the console
+static uint32_t activity_ms = 0;    // last game command or press
+static void nap_set(bool on, const char *why);  // nap, below
+
 static void handle_hello(const QueuedHello &h) {
   int label = label_for(h.pkt.mac);
   if (label < 0) return;
+  // Woken from a nap by its button: everyone wakes (controller 1.7.0+).
+  if (h.pkt.wake_flags & HELLO_WAKE_BUTTON) nap_set(false, "button");
   CtrlStats &s = stats[label];
   mark_seen((uint8_t)label, h.rssi);
   const bool was_known = s.boot_known;
@@ -1281,6 +1299,7 @@ static void show_start(JsonDocument &in) {
 }
 
 static void handle_press(const QueuedPress &q) {
+  nap_set(false, "press");  // also restarts the idle timer
   int label = label_for(q.mac);
   if (label < 0) {
     JsonDocument doc;
@@ -1427,6 +1446,8 @@ static void send_status() {
   doc["channel_auto"] = channel_auto;
   add_boot_scan(doc);
   doc["press_rate"] = press_rate;
+  doc["nap"] = nap_on;
+  doc["nap_idle_min"] = nap_idle_min;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
@@ -1533,11 +1554,33 @@ static uint8_t burst_left = 0;
 static uint32_t burst_next_ms = 0;
 static uint32_t last_beacon_ms = 0;
 
+// --- Nap: "Sleep all" (fw 1.7.0) -----------------------------------------
+static void beacon_burst();
+
+static void nap_report(const char *why) {
+  JsonDocument doc;
+  doc["buzzair"] = "nap";
+  doc["on"] = nap_on;
+  doc["why"] = why;
+  doc["idle_min"] = nap_idle_min;
+  send_line(doc);
+}
+
+static void nap_set(bool on, const char *why) {
+  activity_ms = millis();  // idle timer starts again either way
+  if (on == nap_on) return;
+  nap_on = on;
+  beacon_burst();          // tell the controllers now, not in a second
+  nap_report(why);
+}
+
+static void nap_activity() { activity_ms = millis(); }
+
 static void send_beacon() {
   beacon.type = PKT_BEACON;
   beacon.channel = channel;
   beacon.round_id = led_round;
-  beacon.flags = BEACON_FLAG_FORWARD_ALL;
+  beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0);
   beacon.press_rate = press_rate;
   beacon.host_us = micros();  // stamp last: controllers' blink clock
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
@@ -1548,12 +1591,21 @@ static void send_beacon() {
 static bool game_idle() { return beacon.cmd == CMD_RESET; }
 
 static void set_state(uint8_t cmd, const uint8_t (*macs)[6], uint8_t mac_count) {
-  if (cmd != CMD_RESET) show_stop("game");  // the game always wins
+  if (cmd != CMD_RESET) {
+    show_stop("game");  // the game always wins
+    nap_set(false, "game");
+  }
+  nap_activity();
   beacon.state_seq++;
   beacon.cmd = cmd;
   beacon.mac_count = mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : mac_count;
   memset(beacon.macs, 0, sizeof(beacon.macs));
   for (uint8_t i = 0; i < beacon.mac_count; i++) memcpy(beacon.macs[i], macs[i], 6);
+  beacon_burst();
+}
+
+// Beacon now, then twice more 20 ms apart.
+static void beacon_burst() {
   send_beacon();
   burst_left = STATE_BURST - 1;
   burst_next_ms = millis() + STATE_BURST_GAP_MS;
@@ -1574,6 +1626,12 @@ static void beacon_tick() {
 // press anyway, and this board drops failed ones itself.
 // The Pi has a round on (armed or locked): no firmware update then.
 static bool round_on = false;
+
+static void nap_tick() {
+  if (nap_on || !nap_idle_min || !game_idle() || round_on) return;
+  if (test_mode != TEST_STOP || ota_ctl_active()) return;
+  if (millis() - activity_ms >= (uint32_t)nap_idle_min * 60000UL) nap_set(true, "idle");
+}
 
 static void leds_armed() {
   round_on = true;
@@ -1958,6 +2016,25 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "identify_hive";
     send_line(doc);
+  } else if (strcmp(cmd, "nap") == 0) {
+    if (in["idle_min"].is<int>()) {
+      int m = in["idle_min"];
+      nap_idle_min = m < 0 ? 0 : (m > 1440 ? 1440 : m);
+      prefs.putUShort("nap_idle", nap_idle_min);
+      nap_activity();
+    }
+    if (in["on"].is<bool>()) {
+      bool on = in["on"];
+      if (on && (round_on || !game_idle())) {
+        test_error("nap: a round is on; reset the game first");
+        return;
+      }
+      if (on != nap_on) {
+        nap_set(on, "console");
+        return;  // nap_set reported
+      }
+    }
+    nap_report("status");
   } else if (strcmp(cmd, "power") == 0) {
     power_command(in);
   } else if (strcmp(cmd, "test") == 0) {
@@ -2518,6 +2595,7 @@ void setup() {
   channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
   channel_auto = prefs.getBool("ch_auto", true);
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
+  nap_idle_min = prefs.getUShort("nap_idle", 0);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a Hive reboot as a state change.
@@ -2595,6 +2673,7 @@ void loop() {
   strip_tick();
   host_tick();
 
+  nap_tick();
   beacon_tick();
   // Up to 1 ms idle (lets lower-priority tasks run), but a press from
   // the radio wakes us immediately.
