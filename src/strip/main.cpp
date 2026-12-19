@@ -69,6 +69,18 @@
 #define STRIP_BRIGHTNESS 102
 #endif
 // First LED of each side after "right", which starts at 0.
+// On its own (fw 1.8.0): with no Hive heard for STRIP_ALONE_MS (since
+// boot or since the Hive went), BuzzLight plays the Christmas shows by
+// itself, STRIP_ALONE_STEP_MS each, until the Hive is back. 0 = off.
+#ifndef STRIP_ALONE_XMAS
+#define STRIP_ALONE_XMAS 1
+#endif
+#ifndef STRIP_ALONE_MS
+#define STRIP_ALONE_MS 60000
+#endif
+#ifndef STRIP_ALONE_STEP_MS
+#define STRIP_ALONE_STEP_MS 30000
+#endif
 #ifndef STRIP_TOP_START
 #define STRIP_TOP_START ((36 * STRIP_LEDS + 106) / 212)
 #endif
@@ -785,6 +797,9 @@ static void hello_tick() {
 static bool have_line = false;
 static uint16_t line_boot = 0, line_seq = 0;
 
+static bool alone = false;
+static uint32_t alone_since_ms = 0;  // last time the Hive was heard (or boot)
+
 static void apply_line(const QueuedStrip &q) {
   const StripPacket &s = q.pkt;
   if (have_line && s.hive_boot == line_boot && (int16_t)(s.seq - line_seq) <= 0) return;
@@ -793,10 +808,49 @@ static void apply_line(const QueuedStrip &q) {
   line_seq = s.seq;
   JsonDocument m;
   if (deserializeJson(m, s.json, s.len)) return;
+  alone = false;  // the Hive is talking: its lines win over our own show
+  alone_since_ms = millis();
   handle_event(m, s.elapsed_ms + (millis() - q.rx_ms));
 }
 
 // --- Output -------------------------------------------------------------
+// --- On its own: Christmas shows while there is no Hive --------------
+static uint32_t alone_step_ms = 0;
+static uint8_t alone_idx = 0;
+
+static void alone_play(uint32_t now) {
+  static const uint8_t list[] = {SHOW_CANDY,    SHOW_BULBS, SHOW_TWINKLE,
+                                 SHOW_REDGREEN, SHOW_SNOW,  SHOW_TREE};
+  JsonDocument p;
+  p["effect"] = list[alone_idx % sizeof(list)];
+  p["show_id"] = (uint32_t)(esp_random() & 0xFFFF);
+  p["secs"] = 0;  // until the next step
+  fx_start("show", p.as<JsonVariantConst>(), now);
+  alone_step_ms = now;
+  Serial.printf("[strip] on its own: %s\n", SHOW_NAMES[list[alone_idx % sizeof(list)]]);
+  alone_idx++;
+}
+
+static void alone_tick(uint32_t now) {
+  if (!STRIP_ALONE_XMAS) return;
+  if (hive_heard()) {
+    alone_since_ms = now;
+    if (alone) {
+      alone = false;
+      Serial.println("[strip] Hive back, Christmas shows off");
+      game_idle();  // the Hive's next line (or hello catch-up) takes over
+    }
+    return;
+  }
+  if (!alone) {
+    if (now - alone_since_ms < STRIP_ALONE_MS) return;
+    alone = true;
+    alone_play(now);
+    return;
+  }
+  if (now - alone_step_ms >= STRIP_ALONE_STEP_MS) alone_play(now);
+}
+
 static void show(uint32_t now) {
   const RGB *src = buf;
   static RGB out[N];
@@ -813,7 +867,7 @@ static void show(uint32_t now) {
   }
   // Searching for the Hive and never told anything: LED 0 blinks dim
   // blue, so a dark strip is not mistaken for a dead one.
-  if (src == buf && !have_line && !hive_heard()) {
+  if (src == buf && !have_line && !hive_heard() && !alone) {
     memcpy(out, buf, sizeof(buf));
     out[0] = (now / 500) % 2 ? RGB{0, 0, 40} : OFF;
     src = out;
@@ -874,6 +928,7 @@ void loop() {
   uint32_t now = millis();
   if (now - last_frame >= 10) {  // ~100 frames/s at most, like the Pico's loop
     last_frame = now;
+    alone_tick(now);
     draw_frame(now);
     show(now);
   }

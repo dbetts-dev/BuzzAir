@@ -80,6 +80,7 @@ Six holiday looks, for BuzzLight and the controllers alike, drawn by one shared 
 - `{"buzzair":"show","effect":"christmas"}` plays all six in turn, 30 s each (`step_secs`), for an hour (`secs`, up to 12 h). Any single one works the same way: `{"buzzair":"show","effect":"tree","secs":14400}`.
 - `color` replaces the red of `candycane`, the warm white of `twinkle` and the green of `tree`; `period_ms` sets the speed.
 - **BuzzLight on its own:** a show now starts even with no controller on the air, as long as BuzzLight is (so the strip can be the Christmas lights while the controllers sit in a drawer). The Hive still has to be powered: BuzzLight follows its beacon.
+- **No Hive at all:** when BuzzLight hasn't heard the Hive for 60 s (after power-up, or after the Hive goes off), it plays the six Christmas shows by itself, 30 s each, until the Hive is back; then it goes dark and follows the Hive again (any Hive line ends it at once). So plugging in just the strip gives Christmas lights. Turn it off with `-DSTRIP_ALONE_XMAS=0`; `STRIP_ALONE_MS` and `STRIP_ALONE_STEP_MS` set the wait and the step.
 - The console's LED shows tab lists them after `sync`; BuzzTouch's remote has a **Christmas** button.
 - A controller or BuzzLight older than 1.8.0 takes these effects as a stop and stays dark for them. The Hive needs 1.8.0 to know the names.
 
