@@ -268,10 +268,20 @@ inline constexpr uint8_t SHOW_POLICE = 9;   // red / blue, alternate halves
 inline constexpr uint8_t SHOW_FILL = 10;    // light up one by one, flash
 inline constexpr uint8_t SHOW_COUNT = 11;   // blink own number (identify)
 inline constexpr uint8_t SHOW_SYNC = 12;    // flash + measured sync
-inline constexpr uint8_t SHOW_EFFECTS = 13;
+// Christmas shows (fw 1.8.0, drawn by lib/common/show_xmas.h). Older
+// controllers and BuzzLights take an effect they don't know as a stop
+// and stay dark for it.
+inline constexpr uint8_t SHOW_CANDY = 13;     // red / white stripes rolling
+inline constexpr uint8_t SHOW_BULBS = 14;     // colored C9 bulb string
+inline constexpr uint8_t SHOW_TWINKLE = 15;   // warm-white fairy lights
+inline constexpr uint8_t SHOW_REDGREEN = 16;  // red and green marching
+inline constexpr uint8_t SHOW_SNOW = 17;      // white flakes drifting, icy blue
+inline constexpr uint8_t SHOW_TREE = 18;      // green, ornaments, tinsel glints
+inline constexpr uint8_t SHOW_EFFECTS = 19;
 inline const char *const SHOW_NAMES[SHOW_EFFECTS] = {
-    "stop",    "rainbow", "wave",   "chase", "bounce", "breathe", "strobe",
-    "sparkle", "fire",    "police", "fill",  "count",  "sync"};
+    "stop",    "rainbow",   "wave",  "chase",   "bounce",  "breathe", "strobe",
+    "sparkle", "fire",      "police", "fill",   "count",   "sync",    "candycane",
+    "bulbs",   "twinkle",   "redgreen", "snow", "tree"};
 inline constexpr uint8_t SHOW_MAX_MACS = 20;
 inline constexpr uint8_t SHOW_NO_RIPPLE = 0xFF;
 inline constexpr uint32_t SHOW_RESEND_MS = 250;

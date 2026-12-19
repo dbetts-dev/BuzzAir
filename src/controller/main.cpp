@@ -45,6 +45,7 @@
 
 #include "config.h"
 #include "packet.h"
+#include "show_xmas.h"
 #include "ota.h"
 #include "power_lab.h"
 
@@ -689,6 +690,11 @@ static Rgb show_color(uint32_t t_ms) {
   const Rgb c = {show.rgb[0], show.rgb[1], show.rgb[2]};
   const Rgb white = {255, 255, 255};
 
+  if (show_is_xmas(show.effect)) {
+    const XmasRgb x = xmas_color(show.effect, show.show_id, show.period_ms,
+                                 {c.r, c.g, c.b}, custom, t_ms, k, n);
+    return {x.r, x.g, x.b};
+  }
   switch (show.effect) {
     case SHOW_RAINBOW:
       return hue((float)t_ms / P);
