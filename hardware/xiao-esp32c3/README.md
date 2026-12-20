@@ -31,7 +31,7 @@ recorded.
 | USB | USB-C, native USB-Serial/JTAG |
 | Antenna | U.FL connector only, no onboard antenna; connect one before using the radio |
 | Regulator | TLV75733, 3.3 V (700 mA on the schematic) |
-| Charger | XC6802 on the schematic, BAT pads; the wiki gives 380 mA. Unused by BuzzAir |
+| Charger | XC6802 on the schematic, BAT pads; the wiki gives 380 mA. Charges the controller cell |
 | LEDs | charge LED only; no LED the firmware can use |
 | Buttons | BOOT (GPIO9), RESET |
 
@@ -43,6 +43,28 @@ recorded.
 
 Also `5V`, `GND`, `3V3`. GPIO2, 8 and 9 are strapping pins. The planned
 status light (`docs/roadmap.md`) uses `5V`, `GND` and D10.
+
+## Controller use and battery sense
+
+Board #14 also runs as a controller (env `controller`, id 10); the XIAO
+C3 is the likely production controller (Dec 19). Game button on D2
+(GPIO4) + GND, BOOT works too.
+
+The board has no battery sense. Fit a divider (fw 1.9.2 reads it):
+
+- R1 220k (or 200k) from the **BAT+** pad (back) to **D1** (GPIO3, A1).
+- R2, same value, from D1 to the **BAT−** pad (or GND).
+- Optional 100 nF from D1 to BAT−, close to D1.
+- Sleeve the legs; don't use A0/GPIO2 (strapping pin) or D2 (button).
+
+D1 then reads half the cell (2.10 V full, 1.68 V at the 3.35 V
+cut-off) and the divider draws about 10 µA. The firmware checks for the
+divider at boot with the pin's pull-down (`[batt] C3 divider on GPIO3`
+on serial); without it, battery reads as not present. With it, the C3
+gets the same low-battery sleep as the S3 and C5 (3.35 V for 60 s).
+On USB it reads the charger's ~4.2 V.
+
+![battery sense wiring](photos/battery-sense-wiring.png)
 
 ## Links
 

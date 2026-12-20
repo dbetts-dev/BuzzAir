@@ -331,9 +331,32 @@ static int16_t read_battery_mv() {
   return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
 }
 #else
-// XIAO C3 / C3 SuperMini: no battery sense (the XIAO C3 needs an added
-// 2 x 200k divider from BAT to A0 for it).
-static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
+// XIAO C3 (fw 1.9.2): the board has no battery sense of its own. An
+// added divider (2 x 220k or 2 x 200k, BAT+ to D1 to BAT-) gives half
+// the cell on D1 = GPIO3 (A1); see hardware/xiao-esp32c3/README.md.
+// A board without it (or a C3 SuperMini) leaves GPIO3 floating, which
+// can read anything, so the first read checks for the divider: with
+// the internal pull-down on, a floating pin falls to ~0 V while the
+// divider (110k source, plus any filter cap) holds well above it.
+static int16_t read_battery_mv() {
+  static int8_t fitted = -1;  // -1 not checked yet, 0 no, 1 yes
+  if (fitted < 0) {
+    pinMode(BAT_SENSE_PIN, INPUT_PULLDOWN);
+    delay(5);
+    const uint32_t pulled = analogReadMilliVolts(BAT_SENSE_PIN);
+    pinMode(BAT_SENSE_PIN, INPUT);
+    fitted = pulled >= BAT_SENSE_FITTED_MIN_MV ? 1 : 0;
+    delay(50);  // let a filter cap recover from the pull-down
+    Serial.printf("[batt] C3 divider on GPIO%u: %s (%u mV pulled down)\n",
+                  BAT_SENSE_PIN, fitted ? "fitted" : "none",
+                  (unsigned)pulled);
+  }
+  if (!fitted) return BATTERY_MV_NOT_PRESENT;
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(BAT_SENSE_PIN);
+  const int cell = (int)(sum / 16) * 2;
+  return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
+}
 #endif
 
 // Chip temperature (S3 and C3 built-in sensor). It reads the die, not
@@ -1220,9 +1243,8 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
   esp_deep_sleep_start();
 }
 
-#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
-// Low battery (fw 1.6.0): the cell has no other cut-off than its own
-// protection board, which lets it run down to ~2.5 V (or lower on an
+// Low battery (fw 1.6.0; XIAO C3 with its added divider from 1.9.2):
+// the cell has no other cut-off than its own protection board, which lets it run down to ~2.5 V (or lower on an
 // unprotected cell). Once the reported cell stays under
 // LOW_BATTERY_MV for LOW_BATTERY_HOLD_MS while idle, sleep instead.
 static void low_battery_check(int16_t battery_mv) {
@@ -1239,7 +1261,6 @@ static void low_battery_check(int16_t battery_mv) {
   snprintf(why, sizeof(why), "low battery (%d mV)", battery_mv);
   enter_deep_sleep(why, 3);
 }
-#endif
 
 // No Hive for NO_HIVE_SLEEP_MS: deep sleep (fw 1.6.0: any power source,
 // so a controller left on a charger or with the Hive off stops too;
@@ -1705,9 +1726,7 @@ void loop() {
       if (!power_lab_active()) {
         no_hive_sleep_check();
         nap_check();
-#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
         low_battery_check(batt);
-#endif
       }
     }
     ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
