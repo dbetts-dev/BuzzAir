@@ -78,6 +78,8 @@ them.
 
 | Read | For |
 | --- | --- |
+| [docs/quick-start.md](docs/quick-start.md) | **Start here:** one page from charged parts to a game |
+| [docs/manual.md](docs/manual.md) | **Operating manual:** setup, running a game, the console, numbers, shows, sleep, updates, troubleshooting |
 | [docs/operations.md](docs/operations.md) | Running it: the bench fleet and numbers, setting up a show, playing, flashing and maintenance, failure modes |
 | [docs/console.md](docs/console.md) | BuzzAir Console: the live laptop web page for BuzzAirHive, and how to use each screen |
 | [docs/pi-bridge.md](docs/pi-bridge.md) | Running the console on the Pi beside Brian's game (built, not yet installed) |
@@ -95,9 +97,10 @@ them.
 | [hardware/](hardware/README.md) | Boards, pins, LEDs, datasheets, new-board checklist |
 | [docs/archive/](docs/archive/) | Superseded records: Dec 2 technical brief, Dec 3 bench recommendations |
 
-## Quick start
+## Building the firmware
 
-VS Code with the **PlatformIO IDE** extension; open this folder. No
+To run a show, see the [quick start](docs/quick-start.md). To build and
+flash: VS Code with the **PlatformIO IDE** extension; open this folder. No
 secrets file is needed.
 
 | Env | Board | Role |
