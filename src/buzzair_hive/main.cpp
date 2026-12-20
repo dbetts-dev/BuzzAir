@@ -258,6 +258,8 @@ struct CtrlStats {
   uint8_t rx_rate;  // wifi_phy_rate_t code of the last press received
   uint8_t rest_pct;      // radio-off share since its last HELLO (fw 1.9.0), 0xFF = n/a
   uint16_t radio_up_us;  // its longest radio restart in that time
+  uint8_t last_sleep;      // SLEEP_WHY_* (fw 1.9.1), 0xFF = n/a
+  uint16_t prev_rescans, prev_resyncs;
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -411,6 +413,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       p.wake_flags = 0;  // before fw 1.7.0
       p.rest_pct = 0xFF;  // before fw 1.9.0
       p.radio_up_us = 0;
+      p.last_sleep = 0xFF;  // before fw 1.9.1
+      p.prev_rescans = p.prev_resyncs = 0;
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -599,6 +603,9 @@ static void handle_hello(const QueuedHello &h) {
   s.reset_reason = h.pkt.reset_reason;
   s.rest_pct = h.pkt.rest_pct;
   s.radio_up_us = h.pkt.radio_up_us;
+  s.last_sleep = h.pkt.last_sleep;
+  s.prev_rescans = h.pkt.prev_rescans;
+  s.prev_resyncs = h.pkt.prev_resyncs;
 }
 
 // esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
@@ -1551,6 +1558,16 @@ static void send_status() {
     } else {
       o["rest_pct"] = s.rest_pct;
       o["radio_up_us"] = s.radio_up_us;
+    }
+    static const char *const SLEEP_NAMES[] = {"none", "no_hive", "nap", "low_battery",
+                                              "brownout", "deaf_restart"};
+    if (!s.hello_seq || s.last_sleep == 0xFF) {
+      o["last_sleep"] = nullptr;
+    } else {
+      if (s.last_sleep < 6) o["last_sleep"] = SLEEP_NAMES[s.last_sleep];
+      else o["last_sleep"] = s.last_sleep;
+      o["prev_rescans"] = s.prev_rescans;
+      o["prev_resyncs"] = s.prev_resyncs;
     }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;

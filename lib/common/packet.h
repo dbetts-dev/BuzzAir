@@ -116,7 +116,17 @@ struct HelloPacket {
   // time, us. Older controllers end before these (reported as null).
   uint8_t rest_pct;
   uint16_t radio_up_us;
+  // fw 1.9.1+: why it last deep-slept or restarted on its own
+  // (SLEEP_WHY_*, kept through the sleep in RTC memory; 0 = none since
+  // power-on), and in the boot before that: Hive-lost rescans and
+  // radio-rest resyncs (missed grid beacons). Older ones end before.
+  uint8_t last_sleep;
+  uint16_t prev_rescans;
+  uint16_t prev_resyncs;
 } __attribute__((packed));
+inline constexpr uint8_t SLEEP_WHY_NONE = 0, SLEEP_WHY_NO_HIVE = 1, SLEEP_WHY_NAP = 2,
+                         SLEEP_WHY_LOW_BATTERY = 3, SLEEP_WHY_BROWNOUT = 4,
+                         SLEEP_WHY_DEAF = 5;  // restart: Hive hears us, we can't hear it
 // HELLO up to and including wake_flags (fw 1.7.0-1.8.x).
 inline constexpr size_t HELLO_V3_SIZE = offsetof(HelloPacket, rest_pct);
 // This boot came out of deep sleep by a button press (sent for the first

@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.1";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -82,6 +82,11 @@ inline constexpr uint32_t REST_LISTEN_US = 25000;
 inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
 inline constexpr uint32_t REST_QUIET_MS = 5000;
 inline constexpr uint8_t REST_MISS_MAX = 3;
+// No beacon heard this long while the Hive still acknowledges our
+// HELLOs (it is there, on our channel): the radio has stopped receiving.
+// Restart instead of waiting NO_HIVE_SLEEP_MS (fw 1.9.1; #31 went deaf
+// once on Dec 20 with radio rest and recovered only via no-Hive sleep).
+inline constexpr uint32_t DEAF_RESTART_MS = 30000;
 // Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the cell stays
 // under this for LOW_BATTERY_HOLD_MS while idle: before the S3 browns
 // out (~3.1 V) and long before the cell's own cut-off (~2.5 V).

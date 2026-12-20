@@ -112,6 +112,19 @@ static volatile bool grid_ok = false;
 static volatile uint32_t grid_rx_us = 0;
 static volatile uint32_t beacons_rx = 0;
 static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
+static uint16_t rescans = 0;   // Hive-lost rescans this boot
+static uint16_t resyncs = 0;   // radio-rest resyncs this boot
+static volatile uint32_t hello_ack_ms = 0;  // last HELLO the Hive acknowledged
+// Why it last slept or restarted by itself, and that boot's counts,
+// reported in HELLOs after (fw 1.9.1). Recheck sleeps don't overwrite.
+RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
+RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
+RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
+static void note_sleep(uint8_t why) {
+  rtc_last_sleep = why;
+  rtc_prev_rescans = rescans;
+  rtc_prev_resyncs = resyncs;
+}
 // Last game state applied from a beacon (see BeaconPacket.state_seq).
 static bool state_applied = false;
 static uint16_t applied_state_seq = 0;
@@ -371,6 +384,9 @@ static void send_hello() {
     pkt.rest_pct = pct;
     pkt.radio_up_us = up;
   }
+  pkt.last_sleep = rtc_last_sleep;
+  pkt.prev_rescans = rtc_prev_rescans;
+  pkt.prev_resyncs = rtc_prev_resyncs;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   // Unicast to a known Hive: the radio retries until it is acked, like
   // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
@@ -1044,7 +1060,12 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
   if (hello_cb_pending && host_peer_added && mac_equal(info->des_addr, host_mac)) {
     hello_cb_pending = false;  // the HELLO's result, not a press's
-    if (status == ESP_NOW_SEND_SUCCESS) hello_acked++; else hello_unacked++;
+    if (status == ESP_NOW_SEND_SUCCESS) {
+      hello_acked++;
+      hello_ack_ms = millis();
+    } else {
+      hello_unacked++;
+    }
     return;
   }
   if (in_flight < 0 || send_done) return;
@@ -1138,6 +1159,12 @@ RTC_DATA_ATTR static uint16_t rtc_rechecks = 0;    // timer wakes so far
 static void enter_deep_sleep(const char *why, uint8_t flashes,
                              bool recheck = false) {
   Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
+  if (strncmp(why, "recheck", 7) != 0) {
+    note_sleep(strstr(why, "nap") ? SLEEP_WHY_NAP
+               : strstr(why, "low battery") ? SLEEP_WHY_LOW_BATTERY
+               : strstr(why, "brownout") ? SLEEP_WHY_BROWNOUT
+                                           : SLEEP_WHY_NO_HIVE);
+  }
   rtc_channel = espnow_channel;
   if (recheck) esp_sleep_enable_timer_wakeup((uint64_t)NO_HIVE_RECHECK_MS * 1000ULL);
   Serial.flush();
@@ -1355,6 +1382,7 @@ static void rest_tick() {
       // listen until the next grid beacon puts the clock right.
       if (++rest_misses >= REST_MISS_MAX) {
         grid_ok = false;
+        resyncs++;
         rest_misses = 0;
       }
     } else {
@@ -1703,6 +1731,17 @@ void loop() {
   if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active &&
       !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
+    rescans++;
+    // Deaf: the Hive still acknowledges our HELLOs (so it is there, on
+    // this channel), yet no beacon for DEAF_RESTART_MS. Restart the board
+    // rather than wait for the no-Hive sleep (fw 1.9.1).
+    if (millis() - last_hive_heard_ms > DEAF_RESTART_MS &&
+        hello_ack_ms && millis() - hello_ack_ms < 15000 && game_state != GameState::ARMED) {
+      note_sleep(SLEEP_WHY_DEAF);
+      Serial.println("[buzzair] Hive hears us but we can't hear it: restarting");
+      Serial.flush();
+      esp_restart();
+    }
     scan_for_host();
     last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
   }
