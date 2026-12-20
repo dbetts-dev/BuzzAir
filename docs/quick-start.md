@@ -14,11 +14,11 @@ the details and the reasons are in the [operating manual](manual.md).
 | The game | Brian's game server (host screen on a tablet, audience screen on the TV), **or** BuzzTouch for a party game with no server. |
 | Optional | **BuzzLight** (the LED strip) and **BuzzTouch** (the 3.5" touch screen). They find the Hive on their own. |
 
-## 1. Charge (the day before)
+## 1. Charge (the night before)
 
 - **S3 controllers:** power switch **ON** (it must be on to charge),
   plug in USB-C. The small blue LED is lit while charging and goes out
-  when full. A flat cell takes about 2–3 hours.
+  when full. A flat cell takes several hours, so charge overnight.
 - **XIAO controllers (#14, #16):** plug in USB-C; no switch.
 - A full cell lasts about **7–10 hours** of play.
 

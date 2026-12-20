@@ -78,8 +78,8 @@ them.
 
 | Read | For |
 | --- | --- |
-| [docs/quick-start.md](docs/quick-start.md) | **Start here:** one page from charged parts to a game |
-| [docs/manual.md](docs/manual.md) | **Operating manual:** setup, running a game, the console, numbers, shows, sleep, updates, troubleshooting |
+| [docs/quick-start.md](docs/quick-start.md) | **Start here:** one page from charged parts to a game ([PDF](docs/pdf/BuzzAir-Quick-Start.pdf)) |
+| [docs/manual.md](docs/manual.md) | **Operating manual:** setup, running a game, the console, numbers, shows, sleep, updates, troubleshooting ([PDF](docs/pdf/BuzzAir-Operating-Manual.pdf); rebuild with `python tools/docs_pdf/build.py`) |
 | [docs/operations.md](docs/operations.md) | Running it: the bench fleet and numbers, setting up a show, playing, flashing and maintenance, failure modes |
 | [docs/console.md](docs/console.md) | BuzzAir Console: the live laptop web page for BuzzAirHive, and how to use each screen |
 | [docs/pi-bridge.md](docs/pi-bridge.md) | Running the console on the Pi beside Brian's game (built, not yet installed) |
