@@ -115,8 +115,23 @@ static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
 static uint16_t rescans = 0;   // Hive-lost rescans this boot
 static uint16_t resyncs = 0;   // radio-rest resyncs this boot
 static volatile uint32_t hello_ack_ms = 0;  // last HELLO the Hive acknowledged
+// Milliseconds since a time stamp that the Wi-Fi task writes (fw 1.9.3).
+// Read the stamp BEFORE the clock: the other way round, a beacon landing
+// between the two reads made the stamp newer than "now", and the
+// unsigned difference wrapped to ~49 days. That sent #14 (XIAO C3,
+// single core, so the Wi-Fi task preempts loop() anywhere) into its
+// no-Hive sleep at once, three times on Dec 22, and caused spurious
+// re-scans. Never negative.
+static uint32_t ms_since(const volatile uint32_t &stamp) {
+  const uint32_t t = stamp;
+  const int32_t d = (int32_t)(millis() - t);
+  return d > 0 ? (uint32_t)d : 0;
+}
 // Why it last slept or restarted by itself, and that boot's counts,
 // reported in HELLOs after (fw 1.9.1). Recheck sleeps don't overwrite.
+// Set before a deaf restart, cleared once a beacon is heard again, so a
+// restart for silence happens only once per outage (fw 1.9.3).
+RTC_DATA_ATTR static bool rtc_lost_restart = false;
 RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
 RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
 RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
@@ -275,7 +290,7 @@ static volatile uint32_t host_offset_us = 0;
 static constexpr int32_t HOST_CLOCK_CREEP_US = 25;
 
 static uint32_t blink_ms() {
-  if (host_clock_ok && millis() - last_beacon_ms < BEACON_LOST_MS) {
+  if (host_clock_ok && ms_since(last_beacon_ms) < BEACON_LOST_MS) {
     return (micros() - host_offset_us) / 1000;
   }
   return millis();
@@ -1007,7 +1022,22 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     hive_nap = (b->flags & BEACON_FLAG_NAP) != 0;
     hive_rest = (b->flags & BEACON_FLAG_REST) != 0;
     if (b->flags & BEACON_FLAG_GRID) {
-      grid_rx_us = rx_us;
+      // Keep the grid on its EARLY edge (fw 1.9.3). A beacon that comes
+      // late (Hive loop busy, a resend) used to move the whole grid
+      // later, so the next on-time beacon came before our radio was up:
+      // misses, and on #14 about 75 resyncs an hour. Now an earlier
+      // beacon is taken at once, a later one only creeps the grid by
+      // GRID_CREEP_US (enough to follow clock drift).
+      const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+      const uint32_t since = rx_us - grid_rx_us;
+      const uint32_t k = (since + period / 2) / period;
+      const uint32_t predicted = grid_rx_us + k * period;
+      const int32_t d = (int32_t)(rx_us - predicted);
+      if (!grid_ok || k > 20 || d < 0 || d > (int32_t)GRID_JUMP_US) {
+        grid_rx_us = rx_us;
+      } else {
+        grid_rx_us = predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+      }
       grid_ok = true;
     }
     beacons_rx++;
@@ -1029,6 +1059,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       beacon_seen = true;
       last_beacon_ms = millis();
       last_hive_heard_ms = last_beacon_ms;
+      rtc_lost_restart = false;  // heard again: the next outage may restart
     }
     // Hive MAC for unicast presses.
     bool same = true;
@@ -1115,7 +1146,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
 static bool hive_lost_drawn = false;
 
 static bool hive_lost() {
-  return millis() - last_hive_heard_ms > BEACON_LOST_MS;
+  return ms_since(last_hive_heard_ms) > BEACON_LOST_MS;
 }
 
 static void hive_lost_led_write(bool on, bool red) {
@@ -1276,13 +1307,13 @@ static void no_hive_sleep_check() {
     ms_to_sleep = -1;
     return;
   }
-  const uint32_t now = millis();
   // Count from whichever came last: the last beacon, or the computer.
-  const uint32_t since = (int32_t)(last_hive_heard_ms - awake_since_ms) > 0
-                             ? last_hive_heard_ms : awake_since_ms;
-  ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)(now - since);
+  const uint32_t heard = last_hive_heard_ms;  // once, before the clock
+  const uint32_t since = (int32_t)(heard - awake_since_ms) > 0 ? heard : awake_since_ms;
+  const uint32_t idle = ms_since(since);
+  ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)idle;
   if (ms_to_sleep < 0) ms_to_sleep = 0;
-  if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
+  if (idle < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
   if (button_down()) return;  // a held button would wake it at once
 
   char why[40];
@@ -1413,13 +1444,17 @@ static void rest_tick() {
   if (!rest_allowed()) return;
 
   const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+  // The stamp before the clock (see ms_since): a beacon arriving between
+  // the two reads made `since` wrap, which dropped the grid (a resync).
+  const uint32_t grid = grid_rx_us;
   const uint32_t now = micros();
-  const uint32_t since = now - grid_rx_us;
+  if ((int32_t)(now - grid) < 0) return;  // a beacon just came in
+  const uint32_t since = now - grid;
   if (since > 20UL * period) {  // grid too old to trust
     grid_ok = false;
     return;
   }
-  const uint32_t next = grid_rx_us + (since / period + 1) * period;
+  const uint32_t next = grid + (since / period + 1) * period;
   const uint32_t lead = REST_GUARD_US + radio_up_est_us;
   const uint32_t wake_at = next - lead;
   if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) return;  // too close: just listen
@@ -1747,15 +1782,23 @@ void loop() {
     espnow_channel = beacon_channel_seen;
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   }
-  if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active &&
+  if (ms_since(last_beacon_ms) > BEACON_LOST_MS && !soak_active &&
       !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
     rescans++;
     // Deaf: the Hive still acknowledges our HELLOs (so it is there, on
     // this channel), yet no beacon for DEAF_RESTART_MS. Restart the board
     // rather than wait for the no-Hive sleep (fw 1.9.1).
-    if (millis() - last_hive_heard_ms > DEAF_RESTART_MS &&
-        hello_ack_ms && millis() - hello_ack_ms < 15000 && game_state != GameState::ARMED) {
+    // fw 1.9.3: also restart ONCE per outage when nothing at all is heard
+    // (#14 went silent three times on Dec 22 and slept on the 10-min
+    // timer instead): the restart brings the radio back from scratch. If
+    // the Hive really is gone, the unit carries on to the no-Hive sleep.
+    const bool lost_long = last_hive_heard_ms &&
+                           ms_since(last_hive_heard_ms) > DEAF_RESTART_MS &&
+                           game_state != GameState::ARMED;
+    const bool acked = hello_ack_ms && ms_since(hello_ack_ms) < 15000;
+    if (lost_long && (acked || !rtc_lost_restart)) {
+      rtc_lost_restart = true;
       note_sleep(SLEEP_WHY_DEAF);
       Serial.println("[buzzair] Hive hears us but we can't hear it: restarting");
       Serial.flush();

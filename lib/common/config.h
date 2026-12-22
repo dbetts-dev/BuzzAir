@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.2";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.3";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -82,6 +82,10 @@ inline constexpr uint32_t REST_LISTEN_US = 25000;
 inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
 inline constexpr uint32_t REST_QUIET_MS = 5000;
 inline constexpr uint8_t REST_MISS_MAX = 3;
+// Grid tracking (fw 1.9.3): a beacon later than the grid moves it by at
+// most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
+inline constexpr uint32_t GRID_CREEP_US = 300;
+inline constexpr uint32_t GRID_JUMP_US = 30000;
 // No beacon heard this long while the Hive still acknowledges our
 // HELLOs (it is there, on our channel): the radio has stopped receiving.
 // Restart instead of waiting NO_HIVE_SLEEP_MS (fw 1.9.1; #31 went deaf
