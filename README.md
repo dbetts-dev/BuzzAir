@@ -147,14 +147,15 @@ docs/                       # see the table above
 docs/test-reports/          # one report per suite run
 tests/results/              # raw JSON from suite runs
 hardware/                   # boards, parts, datasheets, photos
-.github/workflows/build.yml # CI: builds all 3 envs on every PR
+.github/workflows/build.yml # CI: builds every env on PRs and main (skips docs-only changes)
 ```
 
 ## Working in the repo
 
-- `origin` is `dbetts-dev/BuzzAir` (private). Branch → PR → CI green
+- `origin` is `dbetts-dev/BuzzAir` (public). Branch → PR → CI green
   → merge. Docs and code PRs merge once CI is green; CI workflow and
-  other changes need Dave's OK first.
+  other changes need Dave's OK first. A PR that only touches docs,
+  design, hardware, tests or markdown has no build to wait for.
 - Bump `BUZZAIR_FW_VERSION` in `lib/common/config.h` on behavior
   changes. A packet format change means reflashing every board
   together (see the compatibility notes in
