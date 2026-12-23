@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.8.0";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.3";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -66,6 +66,31 @@ inline constexpr uint16_t NO_HIVE_RECHECK_MAX = 120;
 // ignores the nap flag this long and tells the Hive in its HELLOs, so
 // the Hive can end the nap for everyone.
 inline constexpr uint32_t NAP_WAKE_GRACE_MS = 60000;
+// Radio rest (fw 1.9.0): with the Hive's BEACON_FLAG_REST, an idle
+// controller turns its radio off and light-sleeps between beacons,
+// waking REST_GUARD_US (+ its measured radio start time) before each
+// grid beacon and listening up to REST_LISTEN_US after it. Arming is
+// heard at the next beacon (<= BEACON_INTERVAL_MS); a press wakes it at
+// once (GPIO) and is sent with its true age, like any press.
+// REST_QUIET_MS: stay fully awake this long after a press, a game state
+// change or boot. REST_MISS_MAX beacons missed in a row: listen
+// continuously until the next grid beacon (resync).
+// Dec 17 lab (light sleep, Wi-Fi off, 10 % listen): S3 13.5 mA,
+// XIAO C3 9.0, C5 9.5, against ~95 / 80 / 83 mA listening all the time.
+inline constexpr uint32_t REST_GUARD_US = 4000;
+inline constexpr uint32_t REST_LISTEN_US = 25000;
+inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
+inline constexpr uint32_t REST_QUIET_MS = 5000;
+inline constexpr uint8_t REST_MISS_MAX = 3;
+// Grid tracking (fw 1.9.3): a beacon later than the grid moves it by at
+// most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
+inline constexpr uint32_t GRID_CREEP_US = 300;
+inline constexpr uint32_t GRID_JUMP_US = 30000;
+// No beacon heard this long while the Hive still acknowledges our
+// HELLOs (it is there, on our channel): the radio has stopped receiving.
+// Restart instead of waiting NO_HIVE_SLEEP_MS (fw 1.9.1; #31 went deaf
+// once on Dec 20 with radio rest and recovered only via no-Hive sleep).
+inline constexpr uint32_t DEAF_RESTART_MS = 30000;
 // Low battery (S3 and XIAO C5, fw 1.6.0): deep sleep once the cell stays
 // under this for LOW_BATTERY_HOLD_MS while idle: before the S3 browns
 // out (~3.1 V) and long before the cell's own cut-off (~2.5 V).
@@ -175,12 +200,22 @@ inline constexpr uint8_t BUTTON_PIN = 9;
 inline constexpr uint8_t LED_PIN = 8;
 inline constexpr bool LED_IS_WS2812 = false;
 inline constexpr bool LED_ACTIVE_LOW = true;
+// Battery sense, XIAO C3 only (fw 1.9.2): an added 2 x 220k (or
+// 2 x 200k) divider from the BAT+ pad to D1 = GPIO3 (A1) to BAT-,
+// optional 100 nF D1 to BAT-. The cell feeds the regulator directly,
+// so this is the true cell (on USB, the charger's ~4.2 V). Without
+// the divider the pin floats; the firmware detects that with the
+// internal pull-down and reports no battery (C3 SuperMini too).
+inline constexpr uint8_t BAT_SENSE_PIN = 3;
+inline constexpr int BATTERY_MIN_MV = 2800;
+// GPIO3 reading with the pull-down on, above which a divider is fitted.
+inline constexpr uint32_t BAT_SENSE_FITTED_MIN_MV = 300;
 #endif
 // Production customer button (both boards): GPIO4 + GND, 2 wires
 // from the existing button contacts. See README.
 inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 
-// Battery. C3: no battery pads, always BATTERY_MV_NOT_PRESENT.
+// Battery. C3 SuperMini: none. XIAO C3: only with the added divider.
 // S3 SuperMini (published schematic, to be confirmed on our boards):
 // GPIO3 sits on a 100k + 100k divider from the 5V rail. The cell
 // feeds that rail through a Schottky diode, so on battery the rail is

@@ -105,6 +105,41 @@ static volatile bool hive_nap = false;
 // This boot was a button wake from deep sleep: ignore the nap flag and
 // say so in HELLOs for NAP_WAKE_GRACE_MS.
 static bool button_wake = false;
+// Radio rest (fw 1.9.0, see rest_tick). From the beacons: the Hive allows
+// it (BEACON_FLAG_REST), and when the last grid beacon arrived.
+static volatile bool hive_rest = false;
+static volatile bool grid_ok = false;
+static volatile uint32_t grid_rx_us = 0;
+static volatile uint32_t beacons_rx = 0;
+static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
+static uint16_t rescans = 0;   // Hive-lost rescans this boot
+static uint16_t resyncs = 0;   // radio-rest resyncs this boot
+static volatile uint32_t hello_ack_ms = 0;  // last HELLO the Hive acknowledged
+// Milliseconds since a time stamp that the Wi-Fi task writes (fw 1.9.3).
+// Read the stamp BEFORE the clock: the other way round, a beacon landing
+// between the two reads made the stamp newer than "now", and the
+// unsigned difference wrapped to ~49 days. That sent #14 (XIAO C3,
+// single core, so the Wi-Fi task preempts loop() anywhere) into its
+// no-Hive sleep at once, three times on Dec 22, and caused spurious
+// re-scans. Never negative.
+static uint32_t ms_since(const volatile uint32_t &stamp) {
+  const uint32_t t = stamp;
+  const int32_t d = (int32_t)(millis() - t);
+  return d > 0 ? (uint32_t)d : 0;
+}
+// Why it last slept or restarted by itself, and that boot's counts,
+// reported in HELLOs after (fw 1.9.1). Recheck sleeps don't overwrite.
+// Set before a deaf restart, cleared once a beacon is heard again, so a
+// restart for silence happens only once per outage (fw 1.9.3).
+RTC_DATA_ATTR static bool rtc_lost_restart = false;
+RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
+RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
+RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
+static void note_sleep(uint8_t why) {
+  rtc_last_sleep = why;
+  rtc_prev_rescans = rescans;
+  rtc_prev_resyncs = resyncs;
+}
 // Last game state applied from a beacon (see BeaconPacket.state_seq).
 static bool state_applied = false;
 static uint16_t applied_state_seq = 0;
@@ -255,7 +290,7 @@ static volatile uint32_t host_offset_us = 0;
 static constexpr int32_t HOST_CLOCK_CREEP_US = 25;
 
 static uint32_t blink_ms() {
-  if (host_clock_ok && millis() - last_beacon_ms < BEACON_LOST_MS) {
+  if (host_clock_ok && ms_since(last_beacon_ms) < BEACON_LOST_MS) {
     return (micros() - host_offset_us) / 1000;
   }
   return millis();
@@ -311,9 +346,32 @@ static int16_t read_battery_mv() {
   return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
 }
 #else
-// XIAO C3 / C3 SuperMini: no battery sense (the XIAO C3 needs an added
-// 2 x 200k divider from BAT to A0 for it).
-static int16_t read_battery_mv() { return BATTERY_MV_NOT_PRESENT; }
+// XIAO C3 (fw 1.9.2): the board has no battery sense of its own. An
+// added divider (2 x 220k or 2 x 200k, BAT+ to D1 to BAT-) gives half
+// the cell on D1 = GPIO3 (A1); see hardware/xiao-esp32c3/README.md.
+// A board without it (or a C3 SuperMini) leaves GPIO3 floating, which
+// can read anything, so the first read checks for the divider: with
+// the internal pull-down on, a floating pin falls to ~0 V while the
+// divider (110k source, plus any filter cap) holds well above it.
+static int16_t read_battery_mv() {
+  static int8_t fitted = -1;  // -1 not checked yet, 0 no, 1 yes
+  if (fitted < 0) {
+    pinMode(BAT_SENSE_PIN, INPUT_PULLDOWN);
+    delay(5);
+    const uint32_t pulled = analogReadMilliVolts(BAT_SENSE_PIN);
+    pinMode(BAT_SENSE_PIN, INPUT);
+    fitted = pulled >= BAT_SENSE_FITTED_MIN_MV ? 1 : 0;
+    delay(50);  // let a filter cap recover from the pull-down
+    Serial.printf("[batt] C3 divider on GPIO%u: %s (%u mV pulled down)\n",
+                  BAT_SENSE_PIN, fitted ? "fitted" : "none",
+                  (unsigned)pulled);
+  }
+  if (!fitted) return BATTERY_MV_NOT_PRESENT;
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(BAT_SENSE_PIN);
+  const int cell = (int)(sum / 16) * 2;
+  return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
+}
 #endif
 
 // Chip temperature (S3 and C3 built-in sensor). It reads the die, not
@@ -337,6 +395,8 @@ static int16_t read_temp_c10() {
   return (int16_t)lroundf(c * 10);
 }
 
+static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
+
 static void send_hello() {
   HelloPacket pkt{};
   pkt.type = PKT_HELLO;
@@ -355,6 +415,16 @@ static void send_hello() {
   pkt.temp_c10 = read_temp_c10();
   pkt.reset_reason = (uint8_t)esp_reset_reason();
   if (button_wake && millis() < NAP_WAKE_GRACE_MS) pkt.wake_flags |= HELLO_WAKE_BUTTON;
+  {
+    uint8_t pct;
+    uint16_t up;
+    rest_hello_stats(pct, up);
+    pkt.rest_pct = pct;
+    pkt.radio_up_us = up;
+  }
+  pkt.last_sleep = rtc_last_sleep;
+  pkt.prev_rescans = rtc_prev_rescans;
+  pkt.prev_resyncs = rtc_prev_resyncs;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   // Unicast to a known Hive: the radio retries until it is acked, like
   // a press. Broadcast HELLOs get no retries; Dec 7, ten S3s packed on
@@ -895,6 +965,7 @@ static void handle_show_packet() {
 
 // Apply the game state from a beacon. Runs in the Wi-Fi task.
 static void apply_state(const BeaconPacket *b) {
+  rest_quiet_from_ms = millis();  // stay awake a moment after any change
   current_round = b->round_id;
   const uint8_t n = b->mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : b->mac_count;
   switch (b->cmd) {
@@ -949,6 +1020,27 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     const auto *b = reinterpret_cast<const BeaconPacket *>(data);
     // Before beacon_seen: quick_hive_check reads both.
     hive_nap = (b->flags & BEACON_FLAG_NAP) != 0;
+    hive_rest = (b->flags & BEACON_FLAG_REST) != 0;
+    if (b->flags & BEACON_FLAG_GRID) {
+      // Keep the grid on its EARLY edge (fw 1.9.3). A beacon that comes
+      // late (Hive loop busy, a resend) used to move the whole grid
+      // later, so the next on-time beacon came before our radio was up:
+      // misses, and on #14 about 75 resyncs an hour. Now an earlier
+      // beacon is taken at once, a later one only creeps the grid by
+      // GRID_CREEP_US (enough to follow clock drift).
+      const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+      const uint32_t since = rx_us - grid_rx_us;
+      const uint32_t k = (since + period / 2) / period;
+      const uint32_t predicted = grid_rx_us + k * period;
+      const int32_t d = (int32_t)(rx_us - predicted);
+      if (!grid_ok || k > 20 || d < 0 || d > (int32_t)GRID_JUMP_US) {
+        grid_rx_us = rx_us;
+      } else {
+        grid_rx_us = predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+      }
+      grid_ok = true;
+    }
+    beacons_rx++;
     // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
     // v5 (Hive 0.12.0+): the Hive's clock, for the blink patterns.
@@ -967,6 +1059,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       beacon_seen = true;
       last_beacon_ms = millis();
       last_hive_heard_ms = last_beacon_ms;
+      rtc_lost_restart = false;  // heard again: the next outage may restart
     }
     // Hive MAC for unicast presses.
     bool same = true;
@@ -1021,7 +1114,12 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
   if (hello_cb_pending && host_peer_added && mac_equal(info->des_addr, host_mac)) {
     hello_cb_pending = false;  // the HELLO's result, not a press's
-    if (status == ESP_NOW_SEND_SUCCESS) hello_acked++; else hello_unacked++;
+    if (status == ESP_NOW_SEND_SUCCESS) {
+      hello_acked++;
+      hello_ack_ms = millis();
+    } else {
+      hello_unacked++;
+    }
     return;
   }
   if (in_flight < 0 || send_done) return;
@@ -1048,7 +1146,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
 static bool hive_lost_drawn = false;
 
 static bool hive_lost() {
-  return millis() - last_hive_heard_ms > BEACON_LOST_MS;
+  return ms_since(last_hive_heard_ms) > BEACON_LOST_MS;
 }
 
 static void hive_lost_led_write(bool on, bool red) {
@@ -1115,6 +1213,12 @@ RTC_DATA_ATTR static uint16_t rtc_rechecks = 0;    // timer wakes so far
 static void enter_deep_sleep(const char *why, uint8_t flashes,
                              bool recheck = false) {
   Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
+  if (strncmp(why, "recheck", 7) != 0) {
+    note_sleep(strstr(why, "nap") ? SLEEP_WHY_NAP
+               : strstr(why, "low battery") ? SLEEP_WHY_LOW_BATTERY
+               : strstr(why, "brownout") ? SLEEP_WHY_BROWNOUT
+                                           : SLEEP_WHY_NO_HIVE);
+  }
   rtc_channel = espnow_channel;
   if (recheck) esp_sleep_enable_timer_wakeup((uint64_t)NO_HIVE_RECHECK_MS * 1000ULL);
   Serial.flush();
@@ -1170,9 +1274,8 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
   esp_deep_sleep_start();
 }
 
-#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
-// Low battery (fw 1.6.0): the cell has no other cut-off than its own
-// protection board, which lets it run down to ~2.5 V (or lower on an
+// Low battery (fw 1.6.0; XIAO C3 with its added divider from 1.9.2):
+// the cell has no other cut-off than its own protection board, which lets it run down to ~2.5 V (or lower on an
 // unprotected cell). Once the reported cell stays under
 // LOW_BATTERY_MV for LOW_BATTERY_HOLD_MS while idle, sleep instead.
 static void low_battery_check(int16_t battery_mv) {
@@ -1189,7 +1292,6 @@ static void low_battery_check(int16_t battery_mv) {
   snprintf(why, sizeof(why), "low battery (%d mV)", battery_mv);
   enter_deep_sleep(why, 3);
 }
-#endif
 
 // No Hive for NO_HIVE_SLEEP_MS: deep sleep (fw 1.6.0: any power source,
 // so a controller left on a charger or with the Hive off stops too;
@@ -1205,13 +1307,13 @@ static void no_hive_sleep_check() {
     ms_to_sleep = -1;
     return;
   }
-  const uint32_t now = millis();
   // Count from whichever came last: the last beacon, or the computer.
-  const uint32_t since = (int32_t)(last_hive_heard_ms - awake_since_ms) > 0
-                             ? last_hive_heard_ms : awake_since_ms;
-  ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)(now - since);
+  const uint32_t heard = last_hive_heard_ms;  // once, before the clock
+  const uint32_t since = (int32_t)(heard - awake_since_ms) > 0 ? heard : awake_since_ms;
+  const uint32_t idle = ms_since(since);
+  ms_to_sleep = (int32_t)NO_HIVE_SLEEP_MS - (int32_t)idle;
   if (ms_to_sleep < 0) ms_to_sleep = 0;
-  if (now - since < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
+  if (idle < NO_HIVE_SLEEP_MS || soak_active || ota_busy()) return;
   if (button_down()) return;  // a held button would wake it at once
 
   char why[40];
@@ -1231,6 +1333,158 @@ static void nap_check() {
   if (button_wake && millis() < NAP_WAKE_GRACE_MS) return;
   rtc_rechecks = 0;
   enter_deep_sleep("Hive says nap", 1, true);
+}
+
+
+// --- Radio rest between rounds (fw 1.9.0) -------------------------------
+// Listening costs most of an idle controller's current (Dec 17 lab: S3
+// ~95 mA listening, 33 mA radio off awake, ~13 mA light sleep with the
+// radio off and a 10 % listen). While the Hive allows it
+// (BEACON_FLAG_REST) and nothing is going on, turn the radio off and
+// light-sleep until just before the next grid beacon, listen for it,
+// and sleep again. The beacon carries the game state, so ARM is heard
+// within one beacon interval (<= 0.5 s, agreed Dec 17). A press wakes
+// the board at once (GPIO wake-up); it is stamped at the wake and sent
+// as soon as the radio is up, with its age, as usual. The slow blink
+// keeps running: the board also wakes, radio still off, for each LED
+// edge. HELLOs go out in the listening windows.
+static uint32_t rest_slept_us = 0;       // radio off, since the last HELLO
+static uint32_t rest_stats_from_us = 0;
+static uint32_t radio_up_max_us = 0;     // longest radio restart since then
+static uint32_t radio_up_est_us = 3000;  // running estimate, for the wake time
+static bool rest_waiting = false;        // woke for a beacon, not heard yet
+static uint32_t rest_listen_until_us = 0;
+static uint32_t rest_beacons_at_wake = 0;
+static uint8_t rest_misses = 0;
+
+static void rest_hello_stats(uint8_t &pct, uint16_t &up_us) {
+  const uint32_t now = micros();
+  const uint32_t span = now - rest_stats_from_us;
+  pct = span ? (uint8_t)min<uint64_t>(100, (uint64_t)rest_slept_us * 100 / span) : 0;
+  up_us = (uint16_t)min<uint32_t>(radio_up_max_us, 65535);
+  rest_slept_us = 0;
+  radio_up_max_us = 0;
+  rest_stats_from_us = now;
+}
+
+static bool presses_pending() {
+  if (in_flight >= 0) return true;
+  for (int8_t i = 0; i < PRESS_QUEUE_LEN; i++) {
+    if (pend[i].used) return true;
+  }
+  return false;
+}
+
+static bool rest_allowed() {
+  if (!hive_rest || !grid_ok || !host_peer_added) return false;
+  if (game_state == GameState::ARMED) return false;  // a round: full speed
+  if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return false;
+  if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return false;
+  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return false;
+  if (button_down() || button_was_down_at_arm) return false;
+  // A computer on USB: bench work, and the S3's USB serial does not come
+  // back after a light sleep.
+  if (Serial.isPlugged()) return false;
+  if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return false;
+  return true;
+}
+
+// Light sleep until `until_us` (micros), radio already off. Returns true
+// if a button woke it.
+static bool rest_sleep_until(uint32_t until_us) {
+  const int32_t left = (int32_t)(until_us - micros());
+  if (left < 1000) return false;
+  const gpio_num_t pins[] = {(gpio_num_t)BUTTON_PIN, (gpio_num_t)CUSTOMER_BUTTON_PIN};
+  for (gpio_num_t g : pins) {
+    gpio_intr_disable(g);
+    gpio_wakeup_enable(g, GPIO_INTR_LOW_LEVEL);
+  }
+  esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup((uint64_t)left);
+  const uint32_t t0 = micros();
+  const bool slept = esp_light_sleep_start() == ESP_OK;
+  const uint32_t woke = micros();
+  if (slept) rest_slept_us += woke - t0;
+  const bool by_button = slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+  for (gpio_num_t g : pins) {
+    gpio_wakeup_disable(g);
+    gpio_set_intr_type(g, GPIO_INTR_NEGEDGE);
+    gpio_intr_enable(g);
+  }
+  if (by_button && woke - isr_last_us >= DEBOUNCE_US) {
+    // The falling edge came while asleep, so the ISR never saw it: this
+    // is the press. Stamped at the wake (well under a millisecond late).
+    isr_last_us = woke;
+    isr_ts_us = woke;
+    isr_press_pending = true;
+  }
+  return by_button;
+}
+
+static void rest_tick() {
+  if (rest_waiting) {
+    if (beacons_rx != rest_beacons_at_wake) {
+      rest_waiting = false;
+      rest_misses = 0;
+    } else if ((int32_t)(micros() - rest_listen_until_us) > 0) {
+      rest_waiting = false;
+      // Missed it (Hive busy, interference, a moved grid): after a few,
+      // listen until the next grid beacon puts the clock right.
+      if (++rest_misses >= REST_MISS_MAX) {
+        grid_ok = false;
+        resyncs++;
+        rest_misses = 0;
+      }
+    } else {
+      return;  // still listening
+    }
+  }
+  if (!rest_allowed()) return;
+
+  const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+  // The stamp before the clock (see ms_since): a beacon arriving between
+  // the two reads made `since` wrap, which dropped the grid (a resync).
+  const uint32_t grid = grid_rx_us;
+  const uint32_t now = micros();
+  if ((int32_t)(now - grid) < 0) return;  // a beacon just came in
+  const uint32_t since = now - grid;
+  if (since > 20UL * period) {  // grid too old to trust
+    grid_ok = false;
+    return;
+  }
+  const uint32_t next = grid + (since / period + 1) * period;
+  const uint32_t lead = REST_GUARD_US + radio_up_est_us;
+  const uint32_t wake_at = next - lead;
+  if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) return;  // too close: just listen
+
+  uint8_t ch = 0;
+  wifi_second_chan_t ch2;
+  esp_wifi_get_channel(&ch, &ch2);
+  esp_wifi_stop();
+  for (;;) {
+    uint32_t seg = wake_at;
+    // Slow blink: wake for each LED edge on the Hive clock, radio off.
+    if (led_pattern == LedPattern::SLOW_BLINK) {
+      const uint32_t t = micros();
+      const uint32_t host_ms = (t - host_offset_us) / 1000;
+      const uint32_t edge = t + (500 - host_ms % 500) * 1000UL + 300;
+      if ((int32_t)(seg - edge) > 2000) seg = edge;
+    }
+    if (rest_sleep_until(seg)) break;  // a press: radio up now
+    led_update();
+    if ((int32_t)(micros() - wake_at) >= -1000) break;
+  }
+  const uint32_t t_up = micros();
+  esp_wifi_start();
+  if (ch) esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  const uint32_t up = micros() - t_up;
+  if (up > radio_up_max_us) radio_up_max_us = up;
+  radio_up_est_us = (radio_up_est_us * 7 + up) / 8;
+  rest_waiting = true;
+  rest_beacons_at_wake = beacons_rx;
+  rest_listen_until_us = next + REST_LISTEN_US;
 }
 
 // After a recheck timer wake, LED dark: listen on the Hive's last
@@ -1443,6 +1697,8 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr,
                   FALLING);
   send_hello();
+  rest_quiet_from_ms = millis();
+  rest_stats_from_us = micros();
   Serial.println("[buzzair] controller ready — waiting for ARM");
 }
 
@@ -1476,6 +1732,7 @@ void loop() {
   // The ISR only set a flag. Do the ESP-NOW send here, in loop context.
   if (isr_press_pending) {
     isr_press_pending = false;
+    rest_quiet_from_ms = millis();  // players press in bursts: stay awake
     uint32_t ts = isr_ts_us;
     if (forward_all) {
       send_press(ts);
@@ -1504,9 +1761,7 @@ void loop() {
       if (!power_lab_active()) {
         no_hive_sleep_check();
         nap_check();
-#if defined(BUZZAIR_S3) || defined(BUZZAIR_C5)
         low_battery_check(batt);
-#endif
       }
     }
     ota_tick(game_state == GameState::IDLE && !soak_active, batt, me);
@@ -1527,9 +1782,28 @@ void loop() {
     espnow_channel = beacon_channel_seen;
     esp_wifi_set_channel(espnow_channel, WIFI_SECOND_CHAN_NONE);
   }
-  if (millis() - last_beacon_ms > BEACON_LOST_MS && !soak_active &&
+  if (ms_since(last_beacon_ms) > BEACON_LOST_MS && !soak_active &&
       !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
+    rescans++;
+    // Deaf: the Hive still acknowledges our HELLOs (so it is there, on
+    // this channel), yet no beacon for DEAF_RESTART_MS. Restart the board
+    // rather than wait for the no-Hive sleep (fw 1.9.1).
+    // fw 1.9.3: also restart ONCE per outage when nothing at all is heard
+    // (#14 went silent three times on Dec 22 and slept on the 10-min
+    // timer instead): the restart brings the radio back from scratch. If
+    // the Hive really is gone, the unit carries on to the no-Hive sleep.
+    const bool lost_long = last_hive_heard_ms &&
+                           ms_since(last_hive_heard_ms) > DEAF_RESTART_MS &&
+                           game_state != GameState::ARMED;
+    const bool acked = hello_ack_ms && ms_since(hello_ack_ms) < 15000;
+    if (lost_long && (acked || !rtc_lost_restart)) {
+      rtc_lost_restart = true;
+      note_sleep(SLEEP_WHY_DEAF);
+      Serial.println("[buzzair] Hive hears us but we can't hear it: restarting");
+      Serial.flush();
+      esp_restart();
+    }
     scan_for_host();
     last_beacon_ms = millis();  // next re-scan at most every BEACON_LOST_MS
   }
@@ -1555,5 +1829,6 @@ void loop() {
     send_hello();
   }
   show_edge_wait();
+  rest_tick();
   delay(1);
 }
