@@ -132,6 +132,9 @@ static uint32_t ms_since(const volatile uint32_t &stamp) {
 // Set before a deaf restart, cleared once a beacon is heard again, so a
 // restart for silence happens only once per outage (fw 1.9.3).
 RTC_DATA_ATTR static bool rtc_lost_restart = false;
+// Asleep for low battery or a brownout, with the charger recheck timer
+// (fw 1.9.5).
+RTC_DATA_ATTR static bool rtc_low_batt_sleep = false;
 RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
 RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
 RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
@@ -373,6 +376,17 @@ static int16_t read_battery_mv() {
   return cell >= BATTERY_MIN_MV ? (int16_t)cell : BATTERY_MV_NOT_PRESENT;
 }
 #endif
+
+// On a charger? For the low-battery sleep's recheck (fw 1.9.5). S3:
+// USB raises the 5V rail. XIAO C3/C5: the charger pulls the cell up.
+static bool on_charger() {
+#ifdef BUZZAIR_S3
+  pinMode(RAIL_SENSE_PIN, INPUT);
+  if (read_rail_mv() >= RAIL_USB_MIN_MV) return true;
+#endif
+  const int16_t mv = read_battery_mv();
+  return mv != BATTERY_MV_NOT_PRESENT && mv >= LOW_BATTERY_RESUME_MV;
+}
 
 // Chip temperature (S3 and C3 built-in sensor). It reads the die, not
 // the room, so it runs well above ambient; useful to spot a board
@@ -1290,6 +1304,8 @@ static void low_battery_check(int16_t battery_mv) {
   if (button_down()) return;
   char why[48];
   snprintf(why, sizeof(why), "low battery (%d mV)", battery_mv);
+  rtc_low_batt_sleep = true;
+  esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_RECHECK_MS * 1000ULL);
   enter_deep_sleep(why, 3);
 }
 
@@ -1623,15 +1639,37 @@ void setup() {
   // run did this). Sleep until a button press instead. The S3 checks it
   // is on battery first; the C3/C5 can't tell, and a brownout on USB is
   // rare, so they always sleep.
+  const esp_sleep_wakeup_cause_t boot_wake = esp_sleep_get_wakeup_cause();
   if (rr == ESP_RST_BROWNOUT) {
 #ifdef BUZZAIR_S3
     pinMode(RAIL_SENSE_PIN, INPUT);
     const bool on_battery = read_battery_mv() != BATTERY_MV_NOT_PRESENT;
+    const bool can_sense = true;
 #else
     const bool on_battery = true;
+    const bool can_sense = read_battery_mv() != BATTERY_MV_NOT_PRESENT;
 #endif
-    if (on_battery) enter_deep_sleep("brownout on battery", 0);
+    if (on_battery) {
+      // With a way to see the charger, also wake to check for it.
+      if (can_sense) {
+        rtc_low_batt_sleep = true;
+        esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_RECHECK_MS * 1000ULL);
+      }
+      enter_deep_sleep("brownout on battery", 0);
+    }
   }
+  // Charger recheck (fw 1.9.5): asleep for a flat cell, woken by the
+  // timer. Boot only once a charger is on; else straight back to sleep.
+  bool charger_wake = false;
+  if (rtc_low_batt_sleep && boot_wake == ESP_SLEEP_WAKEUP_TIMER) {
+    if (!on_charger()) {
+      esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_RECHECK_MS * 1000ULL);
+      enter_deep_sleep("recheck: low battery, no charger", 0);
+    }
+    charger_wake = true;
+    Serial.println("[power] charger seen: waking from low-battery sleep");
+  }
+  rtc_low_batt_sleep = false;
 
 #ifdef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
@@ -1682,7 +1720,7 @@ void setup() {
   const esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
   button_wake = wake == ESP_SLEEP_WAKEUP_EXT1 || wake == ESP_SLEEP_WAKEUP_EXT0 ||
                 wake == ESP_SLEEP_WAKEUP_GPIO;
-  if (wake == ESP_SLEEP_WAKEUP_TIMER) {
+  if (wake == ESP_SLEEP_WAKEUP_TIMER && !charger_wake) {
     quick_hive_check();  // returns only if the Hive is back
   } else {
     scan_for_host();

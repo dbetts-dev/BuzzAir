@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.4";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.5";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -96,6 +96,14 @@ inline constexpr uint32_t DEAF_RESTART_MS = 30000;
 // out (~3.1 V) and long before the cell's own cut-off (~2.5 V).
 inline constexpr int LOW_BATTERY_MV = 3350;
 inline constexpr uint32_t LOW_BATTERY_HOLD_MS = 60UL * 1000UL;
+// Wake on charger (fw 1.9.5): a unit asleep for low battery (or a
+// brownout on battery) wakes every LOW_BATTERY_RECHECK_MS, reads its
+// cell with the radio off (~0.3 s), and only boots once it is on a
+// charger: S3, 5V rail on USB; XIAO C3/C5, the cell at or above
+// LOW_BATTERY_RESUME_MV (charging pulls it up; a resting flat cell
+// only recovers to ~3.45 V). A button press still wakes it at once.
+inline constexpr uint32_t LOW_BATTERY_RECHECK_MS = 15UL * 60UL * 1000UL;
+inline constexpr int LOW_BATTERY_RESUME_MV = 3700;
 // The Hive-lost LED turns to a red warning blink this long before sleep.
 inline constexpr uint32_t SLEEP_WARN_MS = 60UL * 1000UL;
 inline constexpr uint32_t STALE_AFTER_MS = 12000;
