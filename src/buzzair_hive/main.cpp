@@ -641,13 +641,16 @@ static void sort_window() {
   }
 }
 
-static void add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us, uint32_t seq) {
+// False when the controller already has a press in this window: one
+// press per controller per window, as on the wired Pico.
+static bool add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us, uint32_t seq) {
   for (uint8_t i = 0; i < win_count; i++) {
-    if (win[i].label == label) return;  // one press per controller
+    if (win[i].label == label) return false;  // one press per controller
   }
-  if (win_count >= MAX_LABELS) return;
+  if (win_count >= MAX_LABELS) return false;
   win[win_count++] = {label, press_us, age_us, seq};
   sort_window();
+  return true;
 }
 
 static void close_window() {
@@ -1374,7 +1377,19 @@ static void handle_press(const QueuedPress &q) {
     win_open = true;
     win_ends_ms = millis() + FAIRNESS_WINDOW_MS;
   }
-  add_to_window((uint8_t)label, q.press_us, q.age_us, q.seq);
+  if (!add_to_window((uint8_t)label, q.press_us, q.age_us, q.seq)) {
+    // Said, not silent (fw 1.9.4): the Dec 23 integrity e2e counted 2 of
+    // #16's 1000 presses missing with no trace. A second press from the
+    // same controller inside one window (a late press, then the next on
+    // time) is dropped by design; the Pi ignores this line.
+    JsonDocument doc;
+    doc["buzzair"] = "dropped";
+    doc["id"] = String(label + 1);
+    doc["reason"] = "same_window";
+    doc["seq"] = q.seq;
+    doc["age_us"] = q.age_us;
+    send_line(doc);
+  }
 }
 
 // A controller's radio held a press longer than usual (PressFixPacket):
