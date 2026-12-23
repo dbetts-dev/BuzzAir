@@ -381,13 +381,19 @@ class Suite:
                                     "interval_ms": 60, "e2e": True},
                                    count * 60 * 1.6 / 1000 + 20)
         self.h.send(RESET)
-        got = {}
+        got, same_win, same_win_detail = {}, {}, []
         lat_first, lat_all, win_sizes = [], [], []
         for _, o in lines:
             if not isinstance(o, dict):
                 continue
             if "controllerId" in o:
                 got[o["controllerId"]] = got.get(o["controllerId"], 0) + 1
+            elif o.get("buzzair") == "dropped" and o.get("reason") == "same_window":
+                # Hive 1.9.4+: a second press from one controller inside
+                # one fairness window, dropped by design (as on the Pico).
+                same_win[o["id"]] = same_win.get(o["id"], 0) + 1
+                same_win_detail.append({"id": o["id"], "seq": o.get("seq"),
+                                        "age_us": o.get("age_us")})
             elif o.get("buzzair") == "window":
                 ps = o["presses"]
                 win_sizes.append(len(ps))
@@ -398,18 +404,23 @@ class Suite:
             return self.record("e2e", False, "test ran", {"result": res})
         ctrls = {c["id"]: c for c in res["controllers"]}
         per = {i: {"sent": c["sent"], "radio_received": c["received"],
-                   "lines": got.get(i, 0)} for i, c in ctrls.items()}
+                   "lines": got.get(i, 0), "same_window": same_win.get(i, 0)}
+               for i, c in ctrls.items()}
         sent = sum(p["sent"] for p in per.values())
         lines_n = sum(p["lines"] for p in per.values())
-        exact = all(p["lines"] == p["sent"] for p in per.values())
+        # Every press is a line, or (rarely) a press the Hive reported as a
+        # second one from that controller in the same window.
+        exact = all(p["lines"] + p["same_window"] == p["sent"] for p in per.values())
         extra = sorted(set(got) - set(ctrls))
         stats = {"sent": sent, "controllerId_lines": lines_n, "per_controller": per,
+                 "same_window_drops": same_win_detail,
                  "unexpected_ids": extra, "windows": len(win_sizes),
                  "multi_press_windows": sum(1 for w in win_sizes if w > 1),
                  "latency_first_ms": dist(lat_first), "latency_all_ms": dist(lat_all),
                  "missing_upper95": loss_upper(sent - lines_n, sent)}
         return self.record("e2e", exact and not extra,
-                           f"every one of {sent} presses -> exactly one controllerId line, no strays",
+                           f"every one of {sent} presses -> exactly one controllerId line (or a reported "
+                           "same-window drop), no strays",
                            stats)
 
     # lockout -----------------------------------------------------------
