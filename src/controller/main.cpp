@@ -1086,10 +1086,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       const int32_t d = (int32_t)(rx_us - predicted);
       const bool jump = !grid_ok || k == 0 || k > 20 || d < -(int32_t)GRID_JUMP_US ||
                         d > (int32_t)GRID_JUMP_US;
-      // Period: a small step toward the error per period, both ways;
-      // also on a jump, so a big clock error is learned, not reset.
-      if (grid_ok && k >= 1 && k <= 20) {
-        int32_t step = d / (int32_t)(k * GRID_PERIOD_GAIN);
+      // Period: a small step toward the error, learned only from a
+      // beacon one period after the last one and near where it was
+      // expected (fw 1.9.10). 1.9.8 also learned from far-off and
+      // multi-period beacons, ratcheted up past what a rest wake can
+      // see (an early beacon comes before the radio is up), and #34
+      // then missed every beacon for hours (Dec 25, period +25 ms).
+      if (grid_ok && !jump && k == 1 && d >= -(int32_t)GRID_LEARN_MAX_US &&
+          d <= (int32_t)GRID_LEARN_MAX_US) {
+        int32_t step = d / GRID_PERIOD_GAIN;
         if (step > (int32_t)GRID_PERIOD_STEP_US) step = GRID_PERIOD_STEP_US;
         if (step < -(int32_t)GRID_PERIOD_STEP_US) step = -(int32_t)GRID_PERIOD_STEP_US;
         int32_t adj = (int32_t)grid_period_us + step - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
@@ -1585,6 +1590,10 @@ static void rest_tick() {
         grid_ok = false;
         resyncs++;
         rest_misses = 0;
+        // Start the period over (fw 1.9.10): a wrong one can't be
+        // corrected from beacons it makes us miss. Worst case is then
+        // 1.9.5's behaviour, never a lock-out.
+        grid_period_us = BEACON_INTERVAL_MS * 1000UL;
       }
     } else {
       diag_charge(DS_LISTEN);
