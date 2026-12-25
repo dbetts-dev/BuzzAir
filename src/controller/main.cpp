@@ -140,6 +140,16 @@ RTC_DATA_ATTR static bool rtc_lost_restart = false;
 // Asleep for low battery or a brownout, with the charger recheck timer
 // (fw 1.9.5).
 RTC_DATA_ATTR static bool rtc_low_batt_sleep = false;
+#ifdef BUZZAIR_TEST_RECHECK
+// Bench only (env controller_s3_testrecheck): walk the low-battery
+// sleep's recheck path on a board on USB, 20 s per sleep, and leave a
+// breadcrumb in memory that survives a panic, printed at the next boot.
+RTC_DATA_ATTR static uint8_t rtc_test_n = 0;
+RTC_NOINIT_ATTR static uint32_t test_mark;
+#define TEST_MARK(n) (test_mark = 0xB0A70000u | (n))
+#else
+#define TEST_MARK(n) ((void)0)
+#endif
 RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
 RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
 RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
@@ -385,6 +395,12 @@ static int16_t read_battery_mv() {
 // On a charger? For the low-battery sleep's recheck (fw 1.9.5). S3:
 // USB raises the 5V rail. XIAO C3/C5: the charger pulls the cell up.
 static bool on_charger() {
+#ifdef BUZZAIR_TEST_RECHECK
+  if (rtc_test_n && rtc_test_n < 3) {  // twice "no charger", then the real check
+    rtc_test_n++;
+    return false;
+  }
+#endif
 #ifdef BUZZAIR_S3
   pinMode(RAIL_SENSE_PIN, INPUT);
   if (read_rail_mv() >= RAIL_USB_MIN_MV) return true;
@@ -1257,6 +1273,7 @@ RTC_DATA_ATTR static uint8_t rtc_channel = 0;      // Hive's last channel
 RTC_DATA_ATTR static uint16_t rtc_rechecks = 0;    // timer wakes so far
 static void enter_deep_sleep(const char *why, uint8_t flashes,
                              bool recheck = false) {
+  TEST_MARK(10);
   Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
   if (strncmp(why, "recheck", 7) != 0) {
     note_sleep(strstr(why, "nap") ? SLEEP_WHY_NAP
@@ -1279,11 +1296,15 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
 #endif
     delay(120);
   }
+  TEST_MARK(11);
   esp_now_deinit();
+  TEST_MARK(12);
   esp_wifi_stop();
+  TEST_MARK(13);
 #ifdef BUZZAIR_S3
   rgb_led.clear();
   rgb_led.show();
+  TEST_MARK(14);
   // The board's red LED hangs on the WS2812 data line (GPIO48). Left
   // alone in deep sleep the pin floats and the red LED glows the whole
   // time (seen on #31, fw 1.4.0). Drive it low and hold it there.
@@ -1316,6 +1337,7 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
                                     ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif
 #endif
+  TEST_MARK(15);
   esp_deep_sleep_start();
 }
 
@@ -1747,6 +1769,18 @@ void setup() {
   // is on battery first; the C3/C5 can't tell, and a brownout on USB is
   // rare, so they always sleep.
   const esp_sleep_wakeup_cause_t boot_wake = esp_sleep_get_wakeup_cause();
+#ifdef BUZZAIR_TEST_RECHECK
+  delay(2500);  // let the USB serial come back before printing
+  Serial.printf("[test] recheck n=%u wake=%d reset=%d last mark=%08lx\n", rtc_test_n,
+                (int)boot_wake, (int)rr, (unsigned long)test_mark);
+  TEST_MARK(1);
+  if (boot_wake != ESP_SLEEP_WAKEUP_TIMER && rtc_test_n == 0) {
+    rtc_test_n = 1;
+    rtc_low_batt_sleep = true;
+    esp_sleep_enable_timer_wakeup(20ULL * 1000000ULL);
+    enter_deep_sleep("test: low battery", 0);
+  }
+#endif
   if (rr == ESP_RST_BROWNOUT) {
 #ifdef BUZZAIR_S3
     pinMode(RAIL_SENSE_PIN, INPUT);
@@ -1769,14 +1803,22 @@ void setup() {
   // timer. Boot only once a charger is on; else straight back to sleep.
   bool charger_wake = false;
   if (rtc_low_batt_sleep && boot_wake == ESP_SLEEP_WAKEUP_TIMER) {
-    if (!on_charger()) {
+    TEST_MARK(2);
+    const bool charger = on_charger();
+    TEST_MARK(3);
+    if (!charger) {
+#ifdef BUZZAIR_TEST_RECHECK
+      esp_sleep_enable_timer_wakeup(20ULL * 1000000ULL);
+#else
       esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_RECHECK_MS * 1000ULL);
+#endif
       enter_deep_sleep("recheck: low battery, no charger", 0);
     }
     charger_wake = true;
     Serial.println("[power] charger seen: waking from low-battery sleep");
   }
   rtc_low_batt_sleep = false;
+  TEST_MARK(4);
 
 #ifdef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
