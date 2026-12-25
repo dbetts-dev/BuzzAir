@@ -111,6 +111,10 @@ static volatile bool hive_rest = false;
 static volatile bool grid_ok = false;
 static volatile uint32_t grid_rx_us = 0;
 static volatile uint32_t last_beacon_rx_us = 0;  // any beacon (fw 1.9.7 diag)
+// The beacon period on our clock (fw 1.9.8, see on_espnow_recv).
+static volatile uint32_t grid_period_us = BEACON_INTERVAL_MS * 1000UL;
+static volatile int32_t diag_d_sum = 0;  // grid beacon error vs the prediction, us
+static volatile uint16_t diag_d_n = 0, diag_jumps = 0;
 static volatile uint32_t beacons_rx = 0;
 static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
 static uint16_t rescans = 0;   // Hive-lost rescans this boot
@@ -1044,16 +1048,39 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       // later, so the next on-time beacon came before our radio was up:
       // misses, and on #14 about 75 resyncs an hour. Now an earlier
       // beacon is taken at once, a later one only creeps the grid by
-      // GRID_CREEP_US (enough to follow clock drift).
-      const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+      // GRID_CREEP_US.
+      // fw 1.9.8: the beacon period is measured too, on our clock. Light
+      // sleep keeps micros() from the RTC slow clock, and on the S3 that
+      // can run off by more than the creep follows (Dec 25: #34 heard
+      // beacons ~20 ms later each period, then missed three and
+      // resynced, for hours at a time: the S3s' high-current stretches).
+      // grid_period_us follows the average error, so the creep only has
+      // to cover jitter.
+      const uint32_t period = grid_period_us;
       const uint32_t since = rx_us - grid_rx_us;
       const uint32_t k = (since + period / 2) / period;
       const uint32_t predicted = grid_rx_us + k * period;
       const int32_t d = (int32_t)(rx_us - predicted);
-      if (!grid_ok || k > 20 || d < 0 || d > (int32_t)GRID_JUMP_US) {
+      const bool jump = !grid_ok || k == 0 || k > 20 || d < -(int32_t)GRID_JUMP_US ||
+                        d > (int32_t)GRID_JUMP_US;
+      // Period: a small step toward the error per period, both ways;
+      // also on a jump, so a big clock error is learned, not reset.
+      if (grid_ok && k >= 1 && k <= 20) {
+        int32_t step = d / (int32_t)(k * GRID_PERIOD_GAIN);
+        if (step > (int32_t)GRID_PERIOD_STEP_US) step = GRID_PERIOD_STEP_US;
+        if (step < -(int32_t)GRID_PERIOD_STEP_US) step = -(int32_t)GRID_PERIOD_STEP_US;
+        int32_t adj = (int32_t)grid_period_us + step - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
+        if (adj > (int32_t)GRID_PERIOD_MAX_ADJ_US) adj = GRID_PERIOD_MAX_ADJ_US;
+        if (adj < -(int32_t)GRID_PERIOD_MAX_ADJ_US) adj = -(int32_t)GRID_PERIOD_MAX_ADJ_US;
+        grid_period_us = BEACON_INTERVAL_MS * 1000UL + adj;
+      }
+      if (jump) {
         grid_rx_us = rx_us;
+        if (grid_ok && k >= 1 && k <= 20) diag_jumps++;
       } else {
-        grid_rx_us = predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+        grid_rx_us = d < 0 ? rx_us : predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+        diag_d_sum += d;
+        diag_d_n++;
       }
       grid_ok = true;
     }
@@ -1399,7 +1426,7 @@ static void diag_charge(uint8_t next) {
 
 static void rest_hello_diag(RestDiag &d) {
   diag_charge(diag_state);
-  d.ver = 1;
+  d.ver = 2;
   auto ms = [](uint32_t us) { return (uint16_t)min<uint32_t>(us / 1000, 65535); };
   for (uint8_t i = 0; i < REST_BLOCK_N; i++) d.block_ms[i] = ms(diag_us[i]);
   d.listen_ms = ms(diag_us[DS_LISTEN]);
@@ -1410,6 +1437,15 @@ static void rest_hello_diag(RestDiag &d) {
   d.wait_avg_us = (uint16_t)min<uint32_t>(diag_wait_n ? diag_wait_sum_us / diag_wait_n : 0, 65535);
   d.wait_max_us = (uint16_t)min<uint32_t>(diag_wait_max_us, 65535);
   d.misses = diag_misses;
+  {
+    const int32_t adj = (int32_t)grid_period_us - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
+    d.period_adj_us = (int16_t)max<int32_t>(-32768, min<int32_t>(32767, adj));
+    const int32_t avg = diag_d_n ? diag_d_sum / (int32_t)diag_d_n : 0;
+    d.late_avg_us = (int16_t)max<int32_t>(-32768, min<int32_t>(32767, avg));
+    d.jumps = (uint8_t)min<uint32_t>((uint32_t)diag_jumps, 255);
+    diag_d_sum = 0;
+    diag_d_n = diag_jumps = 0;
+  }
   memset(diag_us, 0, sizeof(diag_us));
   diag_sleeps = diag_rest_wakes = diag_wait_n = 0;
   diag_wait_sum_us = diag_wait_max_us = 0;
@@ -1518,7 +1554,7 @@ static void rest_tick() {
     return;
   }
 
-  const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+  const uint32_t period = grid_period_us;
   // The stamp before the clock (see ms_since): a beacon arriving between
   // the two reads made `since` wrap, which dropped the grid (a resync).
   const uint32_t grid = grid_rx_us;

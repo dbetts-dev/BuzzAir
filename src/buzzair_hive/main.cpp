@@ -1602,6 +1602,11 @@ static void send_status() {
       d["wait_avg_us"] = s.diag.wait_avg_us;
       d["wait_max_us"] = s.diag.wait_max_us;
       d["misses"] = s.diag.misses;
+      if (s.diag.ver >= 2) {
+        d["period_adj_us"] = s.diag.period_adj_us;
+        d["late_avg_us"] = s.diag.late_avg_us;
+        d["jumps"] = s.diag.jumps;
+      }
     }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;

@@ -102,7 +102,7 @@ inline constexpr uint8_t REST_BLOCK_OFF = 0,     // Hive rest off, no grid, no p
                          REST_BLOCK_QUIET = 6,   // REST_QUIET_MS after a change
                          REST_BLOCK_N = 7;
 struct RestDiag {
-  uint8_t ver;  // 1; 0 = not sent
+  uint8_t ver;  // 1 (fw 1.9.7), 2 (1.9.8); 0 = not sent
   uint16_t listen_ms;
   uint16_t close_ms;
   uint16_t other_ms;
@@ -112,6 +112,12 @@ struct RestDiag {
   uint16_t wait_avg_us;
   uint16_t wait_max_us;
   uint8_t misses;       // grid beacons not heard after a wake
+  // ver 2 (fw 1.9.8): the measured beacon period minus 500 ms on our
+  // clock, the mean error of heard grid beacons against the prediction
+  // (late > 0), and grid jumps (an error over GRID_JUMP_US).
+  int16_t period_adj_us;
+  int16_t late_avg_us;
+  uint8_t jumps;
 } __attribute__((packed));
 
 // Controller -> Hive, on boot and every HELLO_INTERVAL_MS (5 s).
