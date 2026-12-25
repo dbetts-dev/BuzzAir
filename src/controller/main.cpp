@@ -140,6 +140,13 @@ RTC_DATA_ATTR static bool rtc_lost_restart = false;
 // Asleep for low battery or a brownout, with the charger recheck timer
 // (fw 1.9.5).
 RTC_DATA_ATTR static bool rtc_low_batt_sleep = false;
+// fw 1.9.9: set once setup() has started Wi-Fi and ESP-NOW. The sleeps
+// taken early in setup() (brownout on battery, the low-battery
+// recheck) come before that, and esp_now_deinit() on a never-started
+// ESP-NOW panics (NULL load, found on #38 Dec 25): #32's recheck
+// crashed and booted normally on its flat cell instead of sleeping.
+static bool radio_started = false;
+static bool rgb_started = false;
 #ifdef BUZZAIR_TEST_RECHECK
 // Bench only (env controller_s3_testrecheck): walk the low-battery
 // sleep's recheck path on a board on USB, 20 s per sleep, and leave a
@@ -1297,13 +1304,17 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
     delay(120);
   }
   TEST_MARK(11);
-  esp_now_deinit();
-  TEST_MARK(12);
-  esp_wifi_stop();
+  if (radio_started) {
+    esp_now_deinit();
+    TEST_MARK(12);
+    esp_wifi_stop();
+  }
   TEST_MARK(13);
 #ifdef BUZZAIR_S3
-  rgb_led.clear();
-  rgb_led.show();
+  if (rgb_started) {  // early in setup() the pin is still held low: leave it
+    rgb_led.clear();
+    rgb_led.show();
+  }
   TEST_MARK(14);
   // The board's red LED hangs on the WS2812 data line (GPIO48). Left
   // alone in deep sleep the pin floats and the red LED glows the whole
@@ -1519,9 +1530,19 @@ static bool rest_sleep_until(uint32_t until_us) {
   }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup((uint64_t)left);
+#ifndef BUZZAIR_S3
+  // fw 1.9.9: the C5's LED runs on PWM, which stops in light sleep, so
+  // it went dark while resting and only flashed at each blink edge
+  // (#16, Dec 25). Rest only runs with the LED fully on or off (a show
+  // keeps it awake), so latching the pin's level holds it.
+  gpio_hold_en((gpio_num_t)LED_PIN);
+#endif
   const uint32_t t0 = micros();
   const bool slept = esp_light_sleep_start() == ESP_OK;
   const uint32_t woke = micros();
+#ifndef BUZZAIR_S3
+  gpio_hold_dis((gpio_num_t)LED_PIN);
+#endif
   if (slept) {
     rest_slept_us += woke - t0;
     diag_sleeps++;
@@ -1823,6 +1844,7 @@ void setup() {
 #ifdef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
   rgb_led.begin();
+  rgb_started = true;
   rgb_led.setBrightness(LED_GAME_BRIGHTNESS);
   rgb_led.show();
 #else
@@ -1855,6 +1877,7 @@ void setup() {
     led_pattern = LedPattern::FAST_BLINK;
     return;
   }
+  radio_started = true;
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_register_send_cb(on_espnow_sent);
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
