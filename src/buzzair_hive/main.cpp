@@ -1609,8 +1609,20 @@ static uint32_t burst_next_ms = 0;
 static uint32_t last_beacon_ms = 0;
 // Regular beacons on a fixed grid (fw 1.9.0), so resting controllers
 // know when the next one comes; state-change repeats go in between and
-// don't move it.
-static uint32_t grid_next_ms = 0;
+// don't move it. fw 1.9.6: the grid sits on whole 500 ms of the Hive's
+// clock, the same boundaries as the controllers' blink edges, so a
+// resting controller's blink edge falls in its beacon wake instead of
+// costing a wake of its own.
+static uint64_t grid_next_ms = 0;
+static uint64_t now_ms64() { return (uint64_t)esp_timer_get_time() / 1000ULL; }
+// The blink clock sent in beacons (host_us). Until 1.9.6 this was
+// micros(), which wraps at 2^32 us, not a whole number of blink
+// periods: every ~71.6 min the blink phase jumped 33 ms against the
+// beacon grid, so the blink edge walked all the way round the beacon
+// slot every ~18 h. The S3s rested about 2 points less for half of that
+// cycle (Dec 22-25 run: 4.5 <-> 6.5 mA in ~8-9 h stretches, all S3s at
+// once). Wrapping at a whole number of seconds keeps the phase fixed.
+static constexpr uint64_t HOST_CLOCK_WRAP_US = 4294000000ULL;
 // The Pi has a round on (armed or locked): no firmware update then.
 static bool round_on = false;
 static bool rest_now() {
@@ -1647,7 +1659,7 @@ static void send_beacon(bool grid = false) {
   beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0) |
                  (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
-  beacon.host_us = micros();  // stamp last: controllers' blink clock
+  beacon.host_us = (uint32_t)((uint64_t)esp_timer_get_time() % HOST_CLOCK_WRAP_US);  // stamp last: blink clock
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
                sizeof(beacon));
   last_beacon_ms = millis();
@@ -1681,11 +1693,13 @@ static void beacon_tick() {
     send_beacon();
     burst_left--;
     burst_next_ms = millis() + STATE_BURST_GAP_MS;
-  } else if ((int32_t)(millis() - grid_next_ms) >= 0) {
+  } else if (now_ms64() >= grid_next_ms) {
     send_beacon(true);
     grid_next_ms += BEACON_INTERVAL_MS;
-    // Fell behind (a long block): start the grid again from now.
-    if ((int32_t)(millis() - grid_next_ms) >= 0) grid_next_ms = millis() + BEACON_INTERVAL_MS;
+    // First beacon, or fell behind (a long block): back onto the next
+    // whole BEACON_INTERVAL_MS of the clock.
+    const uint64_t now = now_ms64();
+    if (now >= grid_next_ms) grid_next_ms = (now / BEACON_INTERVAL_MS + 1) * BEACON_INTERVAL_MS;
   }
 }
 
