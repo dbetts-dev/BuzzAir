@@ -110,6 +110,7 @@ static bool button_wake = false;
 static volatile bool hive_rest = false;
 static volatile bool grid_ok = false;
 static volatile uint32_t grid_rx_us = 0;
+static volatile uint32_t last_beacon_rx_us = 0;  // any beacon (fw 1.9.7 diag)
 static volatile uint32_t beacons_rx = 0;
 static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
 static uint16_t rescans = 0;   // Hive-lost rescans this boot
@@ -410,6 +411,7 @@ static int16_t read_temp_c10() {
 }
 
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
+static void rest_hello_diag(RestDiag &d);
 
 static void send_hello() {
   HelloPacket pkt{};
@@ -436,6 +438,7 @@ static void send_hello() {
     pkt.rest_pct = pct;
     pkt.radio_up_us = up;
   }
+  rest_hello_diag(pkt.diag);
   pkt.last_sleep = rtc_last_sleep;
   pkt.prev_rescans = rtc_prev_rescans;
   pkt.prev_resyncs = rtc_prev_resyncs;
@@ -1054,6 +1057,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       }
       grid_ok = true;
     }
+    last_beacon_rx_us = rx_us;
     beacons_rx++;
     // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
@@ -1373,6 +1377,45 @@ static uint32_t rest_listen_until_us = 0;
 static uint32_t rest_beacons_at_wake = 0;
 static uint8_t rest_misses = 0;
 
+// fw 1.9.7: where the awake time goes (RestDiag in the HELLO). Each pass
+// of rest_tick charges the time since the last pass to the state the
+// last pass found; light sleep is not charged.
+enum : uint8_t { DS_LISTEN = REST_BLOCK_N, DS_CLOSE, DS_OTHER, DS_N };
+static uint32_t diag_us[DS_N];
+static uint8_t diag_state = DS_OTHER;
+static uint32_t diag_t_us = 0;
+static uint16_t diag_sleeps = 0, diag_rest_wakes = 0;
+static uint32_t diag_wait_sum_us = 0, diag_wait_max_us = 0;
+static uint16_t diag_wait_n = 0;
+static uint8_t diag_misses = 0;
+static uint32_t rest_radio_ready_us = 0;
+
+static void diag_charge(uint8_t next) {
+  const uint32_t t = micros();
+  diag_us[diag_state] += t - diag_t_us;
+  diag_t_us = t;
+  diag_state = next;
+}
+
+static void rest_hello_diag(RestDiag &d) {
+  diag_charge(diag_state);
+  d.ver = 1;
+  auto ms = [](uint32_t us) { return (uint16_t)min<uint32_t>(us / 1000, 65535); };
+  for (uint8_t i = 0; i < REST_BLOCK_N; i++) d.block_ms[i] = ms(diag_us[i]);
+  d.listen_ms = ms(diag_us[DS_LISTEN]);
+  d.close_ms = ms(diag_us[DS_CLOSE]);
+  d.other_ms = ms(diag_us[DS_OTHER]);
+  d.sleeps = diag_sleeps;
+  d.rest_wakes = diag_rest_wakes;
+  d.wait_avg_us = (uint16_t)min<uint32_t>(diag_wait_n ? diag_wait_sum_us / diag_wait_n : 0, 65535);
+  d.wait_max_us = (uint16_t)min<uint32_t>(diag_wait_max_us, 65535);
+  d.misses = diag_misses;
+  memset(diag_us, 0, sizeof(diag_us));
+  diag_sleeps = diag_rest_wakes = diag_wait_n = 0;
+  diag_wait_sum_us = diag_wait_max_us = 0;
+  diag_misses = 0;
+}
+
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us) {
   const uint32_t now = micros();
   const uint32_t span = now - rest_stats_from_us;
@@ -1391,18 +1434,19 @@ static bool presses_pending() {
   return false;
 }
 
-static bool rest_allowed() {
-  if (!hive_rest || !grid_ok || !host_peer_added) return false;
-  if (game_state == GameState::ARMED) return false;  // a round: full speed
-  if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return false;
-  if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return false;
-  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return false;
-  if (button_down() || button_was_down_at_arm) return false;
+// REST_BLOCK_* why rest is not allowed now, or REST_BLOCK_N if it is.
+static uint8_t rest_block() {
+  if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
+  if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
+  if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
+  if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
+  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
+  if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
   // A computer on USB: bench work, and the S3's USB serial does not come
   // back after a light sleep.
-  if (Serial.isPlugged()) return false;
-  if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return false;
-  return true;
+  if (Serial.isPlugged()) return REST_BLOCK_USB;
+  if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return REST_BLOCK_QUIET;
+  return REST_BLOCK_N;
 }
 
 // Light sleep until `until_us` (micros), radio already off. Returns true
@@ -1420,7 +1464,10 @@ static bool rest_sleep_until(uint32_t until_us) {
   const uint32_t t0 = micros();
   const bool slept = esp_light_sleep_start() == ESP_OK;
   const uint32_t woke = micros();
-  if (slept) rest_slept_us += woke - t0;
+  if (slept) {
+    rest_slept_us += woke - t0;
+    diag_sleeps++;
+  }
   const bool by_button = slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
@@ -1444,8 +1491,15 @@ static void rest_tick() {
     if (beacons_rx != rest_beacons_at_wake) {
       rest_waiting = false;
       rest_misses = 0;
+      const uint32_t w = last_beacon_rx_us - rest_radio_ready_us;
+      if ((int32_t)w >= 0) {
+        diag_wait_sum_us += w;
+        diag_wait_n++;
+        if (w > diag_wait_max_us) diag_wait_max_us = w;
+      }
     } else if ((int32_t)(micros() - rest_listen_until_us) > 0) {
       rest_waiting = false;
+      diag_misses++;
       // Missed it (Hive busy, interference, a moved grid): after a few,
       // listen until the next grid beacon puts the clock right.
       if (++rest_misses >= REST_MISS_MAX) {
@@ -1454,26 +1508,39 @@ static void rest_tick() {
         rest_misses = 0;
       }
     } else {
+      diag_charge(DS_LISTEN);
       return;  // still listening
     }
   }
-  if (!rest_allowed()) return;
+  const uint8_t why = rest_block();
+  if (why != REST_BLOCK_N) {
+    diag_charge(why);
+    return;
+  }
 
   const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
   // The stamp before the clock (see ms_since): a beacon arriving between
   // the two reads made `since` wrap, which dropped the grid (a resync).
   const uint32_t grid = grid_rx_us;
   const uint32_t now = micros();
-  if ((int32_t)(now - grid) < 0) return;  // a beacon just came in
+  if ((int32_t)(now - grid) < 0) {  // a beacon just came in
+    diag_charge(DS_OTHER);
+    return;
+  }
   const uint32_t since = now - grid;
   if (since > 20UL * period) {  // grid too old to trust
     grid_ok = false;
+    diag_charge(DS_OTHER);
     return;
   }
   const uint32_t next = grid + (since / period + 1) * period;
   const uint32_t lead = REST_GUARD_US + radio_up_est_us;
   const uint32_t wake_at = next - lead;
-  if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) return;  // too close: just listen
+  if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) {  // too close: just listen
+    diag_charge(DS_CLOSE);
+    return;
+  }
+  diag_charge(DS_OTHER);  // up to here; the sleep below is not charged
 
   uint8_t ch = 0;
   wifi_second_chan_t ch2;
@@ -1498,6 +1565,10 @@ static void rest_tick() {
   const uint32_t up = micros() - t_up;
   if (up > radio_up_max_us) radio_up_max_us = up;
   radio_up_est_us = (radio_up_est_us * 7 + up) / 8;
+  rest_radio_ready_us = micros();
+  diag_rest_wakes++;
+  diag_t_us = rest_radio_ready_us;  // the sleep is not awake time
+  diag_state = DS_LISTEN;
   rest_waiting = true;
   rest_beacons_at_wake = beacons_rx;
   rest_listen_until_us = next + REST_LISTEN_US;

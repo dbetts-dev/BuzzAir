@@ -260,6 +260,7 @@ struct CtrlStats {
   uint16_t radio_up_us;  // its longest radio restart in that time
   uint8_t last_sleep;      // SLEEP_WHY_* (fw 1.9.1), 0xFF = n/a
   uint16_t prev_rescans, prev_resyncs;
+  RestDiag diag;  // fw 1.9.7+, ver 0 = n/a
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -415,6 +416,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       p.radio_up_us = 0;
       p.last_sleep = 0xFF;  // before fw 1.9.1
       p.prev_rescans = p.prev_resyncs = 0;
+      memset(&p.diag, 0, sizeof(p.diag));  // before fw 1.9.7
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -606,6 +608,7 @@ static void handle_hello(const QueuedHello &h) {
   s.last_sleep = h.pkt.last_sleep;
   s.prev_rescans = h.pkt.prev_rescans;
   s.prev_resyncs = h.pkt.prev_resyncs;
+  s.diag = h.pkt.diag;
 }
 
 // esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
@@ -1583,6 +1586,22 @@ static void send_status() {
       else o["last_sleep"] = s.last_sleep;
       o["prev_rescans"] = s.prev_rescans;
       o["prev_resyncs"] = s.prev_resyncs;
+    }
+    if (s.hello_seq && s.diag.ver) {
+      // fw 1.9.7+: awake ms since its previous HELLO, by reason.
+      JsonObject d = o["rest_diag"].to<JsonObject>();
+      static const char *const BLOCK_NAMES[REST_BLOCK_N] = {"off", "game", "busy", "link",
+                                                            "button", "usb", "quiet"};
+      d["listen_ms"] = s.diag.listen_ms;
+      d["close_ms"] = s.diag.close_ms;
+      d["other_ms"] = s.diag.other_ms;
+      for (uint8_t i = 0; i < REST_BLOCK_N; i++)
+        if (s.diag.block_ms[i]) d[String(BLOCK_NAMES[i]) + "_ms"] = s.diag.block_ms[i];
+      d["sleeps"] = s.diag.sleeps;
+      d["rest_wakes"] = s.diag.rest_wakes;
+      d["wait_avg_us"] = s.diag.wait_avg_us;
+      d["wait_max_us"] = s.diag.wait_max_us;
+      d["misses"] = s.diag.misses;
     }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;
