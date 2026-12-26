@@ -40,6 +40,10 @@ installed). How to use each screen: [console.md](console.md).
 
 ### Bench boards (Dec 7, 2026)
 
+> Historical. The fleet has changed since (#30 and the C3 SuperMinis
+> retired, XIAO test controllers added); the current table is in the
+> [operating manual](manual.md#8-controller-numbers).
+
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
 | 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_hive` 0.12.0 | BuzzAirHive | COM18 |
