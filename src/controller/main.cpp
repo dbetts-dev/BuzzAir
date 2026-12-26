@@ -113,6 +113,10 @@ static volatile uint32_t grid_rx_us = 0;
 static volatile uint32_t last_beacon_rx_us = 0;  // any beacon (fw 1.9.7 diag)
 // The beacon period on our clock (fw 1.9.8, see on_espnow_recv).
 static volatile uint32_t grid_period_us = BEACON_INTERVAL_MS * 1000UL;
+// fw 1.9.11: the last GRID_LEARN_N errors that may teach the period.
+static int32_t learn_d[GRID_LEARN_N];
+static volatile uint8_t learn_n = 0;  // how many of learn_d are filled
+static uint8_t learn_i = 0;           // next slot
 static volatile int32_t diag_d_sum = 0;  // grid beacon error vs the prediction, us
 static volatile uint16_t diag_d_n = 0, diag_jumps = 0;
 static volatile uint32_t beacons_rx = 0;
@@ -1092,9 +1096,16 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       // multi-period beacons, ratcheted up past what a rest wake can
       // see (an early beacon comes before the radio is up), and #34
       // then missed every beacon for hours (Dec 25, period +25 ms).
+      // fw 1.9.11: from the earliest of GRID_LEARN_N of them (config.h).
       if (grid_ok && !jump && k == 1 && d >= -(int32_t)GRID_LEARN_MAX_US &&
           d <= (int32_t)GRID_LEARN_MAX_US) {
-        int32_t step = d / GRID_PERIOD_GAIN;
+        learn_d[learn_i] = d;
+        learn_i = (learn_i + 1) % GRID_LEARN_N;
+        if (learn_n < GRID_LEARN_N) learn_n++;
+        int32_t e = learn_d[0];
+        for (uint8_t i = 1; i < learn_n; i++)
+          if (learn_d[i] < e) e = learn_d[i];
+        int32_t step = e / GRID_PERIOD_GAIN;
         if (step > (int32_t)GRID_PERIOD_STEP_US) step = GRID_PERIOD_STEP_US;
         if (step < -(int32_t)GRID_PERIOD_STEP_US) step = -(int32_t)GRID_PERIOD_STEP_US;
         int32_t adj = (int32_t)grid_period_us + step - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
@@ -1103,6 +1114,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
         grid_period_us = BEACON_INTERVAL_MS * 1000UL + adj;
       }
       if (jump) {
+        learn_n = 0;
+        learn_i = 0;
         grid_rx_us = rx_us;
         if (grid_ok && k >= 1 && k <= 20) diag_jumps++;
       } else {
@@ -1584,16 +1597,20 @@ static void rest_tick() {
     } else if ((int32_t)(micros() - rest_listen_until_us) > 0) {
       rest_waiting = false;
       diag_misses++;
+      // fw 1.9.11: each miss in a row also wakes the next one
+      // REST_GUARD_US earlier (rest_misses in the lead below).
       // Missed it (Hive busy, interference, a moved grid): after a few,
       // listen until the next grid beacon puts the clock right.
       if (++rest_misses >= REST_MISS_MAX) {
         grid_ok = false;
-        resyncs++;
+        if (resyncs < 0xFFFF) resyncs++;
         rest_misses = 0;
         // Start the period over (fw 1.9.10): a wrong one can't be
         // corrected from beacons it makes us miss. Worst case is then
         // 1.9.5's behaviour, never a lock-out.
         grid_period_us = BEACON_INTERVAL_MS * 1000UL;
+        learn_n = 0;
+        learn_i = 0;
       }
     } else {
       diag_charge(DS_LISTEN);
@@ -1622,7 +1639,7 @@ static void rest_tick() {
     return;
   }
   const uint32_t next = grid + (since / period + 1) * period;
-  const uint32_t lead = REST_GUARD_US + radio_up_est_us;
+  const uint32_t lead = REST_GUARD_US * (1 + rest_misses) + radio_up_est_us;
   const uint32_t wake_at = next - lead;
   if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) {  // too close: just listen
     diag_charge(DS_CLOSE);
@@ -1646,6 +1663,18 @@ static void rest_tick() {
     if (rest_sleep_until(seg)) break;  // a press: radio up now
     led_update();
     if ((int32_t)(micros() - wake_at) >= -1000) break;
+  }
+  // fw 1.9.11: a press that began just as a timer wake started was
+  // reported as the timer, and its falling edge came while the edge
+  // interrupt was off, so it was lost. Rest never starts with a button
+  // held, so a button down now is a new press.
+  if (!isr_press_pending && button_down()) {
+    const uint32_t t = micros();
+    if (t - isr_last_us >= DEBOUNCE_US) {
+      isr_last_us = t;
+      isr_ts_us = t;
+      isr_press_pending = true;
+    }
   }
   const uint32_t t_up = micros();
   esp_wifi_start();
@@ -1764,6 +1793,9 @@ void setup() {
   abort();
 #endif
   Serial.begin(115200);
+  // fw 1.9.11: never wait on a USB host that isn't reading (as the Hive
+  // does). Prints from the radio callback could stall it.
+  Serial.setTxTimeoutMs(0);
   // 80 MHz, not the default 240: the loop does little, and the CPU is
   // the second-biggest draw after the radio (fw 1.4.0). 80 is the
   // lowest speed Wi-Fi/ESP-NOW runs at. Press timestamps use micros(),
@@ -1811,7 +1843,20 @@ void setup() {
     enter_deep_sleep("test: low battery", 0);
   }
 #endif
-  if (rr == ESP_RST_BROWNOUT) {
+  // fw 1.9.11: a crash on a flat cell also sleeps, if the cell can be
+  // read and is under LOW_BATTERY_MV (gap 1 in the power review: a
+  // panic used to boot normally on a flat cell and drain it).
+  bool flat_crash = false;
+  if (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT ||
+      rr == ESP_RST_WDT) {
+#ifdef BUZZAIR_S3
+    pinMode(RAIL_SENSE_PIN, INPUT);
+#endif
+    const int16_t mv = read_battery_mv();
+    flat_crash = mv != BATTERY_MV_NOT_PRESENT && mv < (int16_t)LOW_BATTERY_MV;
+    if (flat_crash) Serial.printf("[power] crash on a flat cell (%d mV)\n", mv);
+  }
+  if (rr == ESP_RST_BROWNOUT || flat_crash) {
 #ifdef BUZZAIR_S3
     pinMode(RAIL_SENSE_PIN, INPUT);
     const bool on_battery = read_battery_mv() != BATTERY_MV_NOT_PRESENT;
@@ -2004,7 +2049,7 @@ void loop() {
   if (ms_since(last_beacon_ms) > BEACON_LOST_MS && !soak_active &&
       !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
-    rescans++;
+    if (rescans < 0xFFFF) rescans++;
     // Deaf: the Hive still acknowledges our HELLOs (so it is there, on
     // this channel), yet no beacon for DEAF_RESTART_MS. Restart the board
     // rather than wait for the no-Hive sleep (fw 1.9.1).

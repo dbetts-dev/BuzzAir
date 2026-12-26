@@ -1476,6 +1476,16 @@ static float rate_code_mbps(uint8_t code) {
 
 static void add_boot_scan(JsonDocument &doc);
 
+// fw 1.9.11: grid beacon health, in the status line. The controllers
+// all missed beacons together every 5-15 min on 1.9.10 (Dec 25-26) and
+// the Hive kept no trace of a late or failed send.
+static uint32_t grid_sent = 0;      // grid beacons sent
+static uint32_t grid_late = 0;      // sent more than GRID_LATE_MS after their slot
+static uint32_t grid_skipped = 0;   // slots never sent (the loop fell behind)
+static uint32_t grid_send_fail = 0; // esp_now_send refused it
+static uint32_t grid_late_max_ms = 0;
+static constexpr uint32_t GRID_LATE_MS = 3;
+
 static void send_status() {
   JsonDocument doc;
   doc["buzzair"] = "status";
@@ -1488,6 +1498,12 @@ static void send_status() {
   doc["nap"] = nap_on;
   doc["nap_idle_min"] = nap_idle_min;
   doc["rest"] = rest_on;
+  JsonObject gb = doc["grid"].to<JsonObject>();
+  gb["sent"] = grid_sent;
+  gb["late"] = grid_late;
+  gb["skipped"] = grid_skipped;
+  gb["fail"] = grid_send_fail;
+  gb["late_max_ms"] = grid_late_max_ms;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
@@ -1684,8 +1700,9 @@ static void send_beacon(bool grid = false) {
                  (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
   beacon.host_us = (uint32_t)((uint64_t)esp_timer_get_time() % HOST_CLOCK_WRAP_US);  // stamp last: blink clock
-  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
-               sizeof(beacon));
+  const esp_err_t err = esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
+                                     sizeof(beacon));
+  if (grid && err != ESP_OK) grid_send_fail++;
   last_beacon_ms = millis();
 }
 
@@ -1718,12 +1735,23 @@ static void beacon_tick() {
     burst_left--;
     burst_next_ms = millis() + STATE_BURST_GAP_MS;
   } else if (now_ms64() >= grid_next_ms) {
+    const uint64_t at = now_ms64();
+    if (grid_next_ms) {
+      const uint32_t late_ms = (uint32_t)(at - grid_next_ms);
+      if (late_ms > GRID_LATE_MS) grid_late++;
+      if (late_ms > grid_late_max_ms) grid_late_max_ms = late_ms;
+    }
     send_beacon(true);
+    grid_sent++;
     grid_next_ms += BEACON_INTERVAL_MS;
     // First beacon, or fell behind (a long block): back onto the next
     // whole BEACON_INTERVAL_MS of the clock.
     const uint64_t now = now_ms64();
-    if (now >= grid_next_ms) grid_next_ms = (now / BEACON_INTERVAL_MS + 1) * BEACON_INTERVAL_MS;
+    if (now >= grid_next_ms) {
+      const uint64_t next = (now / BEACON_INTERVAL_MS + 1) * BEACON_INTERVAL_MS;
+      if (grid_sent > 1) grid_skipped += (uint32_t)((next - grid_next_ms) / BEACON_INTERVAL_MS);
+      grid_next_ms = next;
+    }
   }
 }
 
