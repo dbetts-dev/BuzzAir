@@ -260,6 +260,7 @@ struct CtrlStats {
   uint16_t radio_up_us;  // its longest radio restart in that time
   uint8_t last_sleep;      // SLEEP_WHY_* (fw 1.9.1), 0xFF = n/a
   uint16_t prev_rescans, prev_resyncs;
+  RestDiag diag;  // fw 1.9.7+, ver 0 = n/a
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -415,6 +416,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       p.radio_up_us = 0;
       p.last_sleep = 0xFF;  // before fw 1.9.1
       p.prev_rescans = p.prev_resyncs = 0;
+      memset(&p.diag, 0, sizeof(p.diag));  // before fw 1.9.7
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -606,6 +608,7 @@ static void handle_hello(const QueuedHello &h) {
   s.last_sleep = h.pkt.last_sleep;
   s.prev_rescans = h.pkt.prev_rescans;
   s.prev_resyncs = h.pkt.prev_resyncs;
+  s.diag = h.pkt.diag;
 }
 
 // esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
@@ -1473,6 +1476,16 @@ static float rate_code_mbps(uint8_t code) {
 
 static void add_boot_scan(JsonDocument &doc);
 
+// fw 1.9.11: grid beacon health, in the status line. The controllers
+// all missed beacons together every 5-15 min on 1.9.10 (Dec 25-26) and
+// the Hive kept no trace of a late or failed send.
+static uint32_t grid_sent = 0;      // grid beacons sent
+static uint32_t grid_late = 0;      // sent more than GRID_LATE_MS after their slot
+static uint32_t grid_skipped = 0;   // slots never sent (the loop fell behind)
+static uint32_t grid_send_fail = 0; // esp_now_send refused it
+static uint32_t grid_late_max_ms = 0;
+static constexpr uint32_t GRID_LATE_MS = 3;
+
 static void send_status() {
   JsonDocument doc;
   doc["buzzair"] = "status";
@@ -1485,6 +1498,12 @@ static void send_status() {
   doc["nap"] = nap_on;
   doc["nap_idle_min"] = nap_idle_min;
   doc["rest"] = rest_on;
+  JsonObject gb = doc["grid"].to<JsonObject>();
+  gb["sent"] = grid_sent;
+  gb["late"] = grid_late;
+  gb["skipped"] = grid_skipped;
+  gb["fail"] = grid_send_fail;
+  gb["late_max_ms"] = grid_late_max_ms;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
@@ -1584,6 +1603,27 @@ static void send_status() {
       o["prev_rescans"] = s.prev_rescans;
       o["prev_resyncs"] = s.prev_resyncs;
     }
+    if (s.hello_seq && s.diag.ver) {
+      // fw 1.9.7+: awake ms since its previous HELLO, by reason.
+      JsonObject d = o["rest_diag"].to<JsonObject>();
+      static const char *const BLOCK_NAMES[REST_BLOCK_N] = {"off", "game", "busy", "link",
+                                                            "button", "usb", "quiet"};
+      d["listen_ms"] = s.diag.listen_ms;
+      d["close_ms"] = s.diag.close_ms;
+      d["other_ms"] = s.diag.other_ms;
+      for (uint8_t i = 0; i < REST_BLOCK_N; i++)
+        if (s.diag.block_ms[i]) d[String(BLOCK_NAMES[i]) + "_ms"] = s.diag.block_ms[i];
+      d["sleeps"] = s.diag.sleeps;
+      d["rest_wakes"] = s.diag.rest_wakes;
+      d["wait_avg_us"] = s.diag.wait_avg_us;
+      d["wait_max_us"] = s.diag.wait_max_us;
+      d["misses"] = s.diag.misses;
+      if (s.diag.ver >= 2) {
+        d["period_adj_us"] = s.diag.period_adj_us;
+        d["late_avg_us"] = s.diag.late_avg_us;
+        d["jumps"] = s.diag.jumps;
+      }
+    }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;
     } else if (s.reset_reason < sizeof(RESET_NAMES) / sizeof(RESET_NAMES[0])) {
@@ -1609,8 +1649,20 @@ static uint32_t burst_next_ms = 0;
 static uint32_t last_beacon_ms = 0;
 // Regular beacons on a fixed grid (fw 1.9.0), so resting controllers
 // know when the next one comes; state-change repeats go in between and
-// don't move it.
-static uint32_t grid_next_ms = 0;
+// don't move it. fw 1.9.6: the grid sits on whole 500 ms of the Hive's
+// clock, the same boundaries as the controllers' blink edges, so a
+// resting controller's blink edge falls in its beacon wake instead of
+// costing a wake of its own.
+static uint64_t grid_next_ms = 0;
+static uint64_t now_ms64() { return (uint64_t)esp_timer_get_time() / 1000ULL; }
+// The blink clock sent in beacons (host_us). Until 1.9.6 this was
+// micros(), which wraps at 2^32 us, not a whole number of blink
+// periods: every ~71.6 min the blink phase jumped 33 ms against the
+// beacon grid, so the blink edge walked all the way round the beacon
+// slot every ~18 h. The S3s rested about 2 points less for half of that
+// cycle (Dec 22-25 run: 4.5 <-> 6.5 mA in ~8-9 h stretches, all S3s at
+// once). Wrapping at a whole number of seconds keeps the phase fixed.
+static constexpr uint64_t HOST_CLOCK_WRAP_US = 4294000000ULL;
 // The Pi has a round on (armed or locked): no firmware update then.
 static bool round_on = false;
 static bool rest_now() {
@@ -1647,9 +1699,10 @@ static void send_beacon(bool grid = false) {
   beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0) |
                  (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
-  beacon.host_us = micros();  // stamp last: controllers' blink clock
-  esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
-               sizeof(beacon));
+  beacon.host_us = (uint32_t)((uint64_t)esp_timer_get_time() % HOST_CLOCK_WRAP_US);  // stamp last: blink clock
+  const esp_err_t err = esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
+                                     sizeof(beacon));
+  if (grid && err != ESP_OK) grid_send_fail++;
   last_beacon_ms = millis();
 }
 
@@ -1681,11 +1734,24 @@ static void beacon_tick() {
     send_beacon();
     burst_left--;
     burst_next_ms = millis() + STATE_BURST_GAP_MS;
-  } else if ((int32_t)(millis() - grid_next_ms) >= 0) {
+  } else if (now_ms64() >= grid_next_ms) {
+    const uint64_t at = now_ms64();
+    if (grid_next_ms) {
+      const uint32_t late_ms = (uint32_t)(at - grid_next_ms);
+      if (late_ms > GRID_LATE_MS) grid_late++;
+      if (late_ms > grid_late_max_ms) grid_late_max_ms = late_ms;
+    }
     send_beacon(true);
+    grid_sent++;
     grid_next_ms += BEACON_INTERVAL_MS;
-    // Fell behind (a long block): start the grid again from now.
-    if ((int32_t)(millis() - grid_next_ms) >= 0) grid_next_ms = millis() + BEACON_INTERVAL_MS;
+    // First beacon, or fell behind (a long block): back onto the next
+    // whole BEACON_INTERVAL_MS of the clock.
+    const uint64_t now = now_ms64();
+    if (now >= grid_next_ms) {
+      const uint64_t next = (now / BEACON_INTERVAL_MS + 1) * BEACON_INTERVAL_MS;
+      if (grid_sent > 1) grid_skipped += (uint32_t)((next - grid_next_ms) / BEACON_INTERVAL_MS);
+      grid_next_ms = next;
+    }
   }
 }
 

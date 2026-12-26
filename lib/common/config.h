@@ -27,7 +27,7 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.5";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.11";
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -86,6 +86,26 @@ inline constexpr uint8_t REST_MISS_MAX = 3;
 // most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
 inline constexpr uint32_t GRID_CREEP_US = 300;
 inline constexpr uint32_t GRID_JUMP_US = 30000;
+// fw 1.9.8: the beacon period on the controller's clock is tracked. From
+// 1.9.10 only a beacon one period on and within GRID_LEARN_MAX_US of the
+// prediction teaches it, by error / GRID_PERIOD_GAIN (at most
+// GRID_PERIOD_STEP_US), within GRID_PERIOD_MAX_ADJ_US of 500 ms (kept
+// under the wake lead, so an early beacon is still heard), and a resync
+// starts it over at 500 ms.
+inline constexpr int32_t GRID_PERIOD_GAIN = 4;
+inline constexpr uint32_t GRID_PERIOD_STEP_US = 2000;
+inline constexpr uint32_t GRID_LEARN_MAX_US = 20000;
+inline constexpr uint32_t GRID_PERIOD_MAX_ADJ_US = 6000;
+// fw 1.9.11: each step uses the EARLIEST of the last GRID_LEARN_N such
+// errors, not the newest. A late beacon (Hive busy, channel busy) taught 1.9.10 a
+// longer period, so the next on-time beacon came before the radio was
+// up, on every unit at once: the fleet-wide miss bursts of Dec 25-26.
+// Late beacons can't pull the minimum, and real clock drift shows in
+// every beacon, so it still does. Each miss in a row also widens the
+// next wake's early guard by REST_GUARD_US. Simulated (Dec 26, 3% of
+// beacons start 2 late ones of 6-25 ms): misses 2.2% -> 0.5%, still
+// stable to 6 ms/period of clock error.
+inline constexpr uint8_t GRID_LEARN_N = 4;
 // No beacon heard this long while the Hive still acknowledges our
 // HELLOs (it is there, on our channel): the radio has stopped receiving.
 // Restart instead of waiting NO_HIVE_SLEEP_MS (fw 1.9.1; #31 went deaf
