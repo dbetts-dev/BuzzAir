@@ -169,7 +169,9 @@ a white pulse spreading out from that controller.
 | Send | Does |
 | --- | --- |
 | `{"buzzair":"show","effect":"demo"}` | steps through rainbow, wave, chase, bounce, breathe, sparkle, fire, police, fill and strobe, `step_secs` (8) each |
-| `{"buzzair":"show","effect":"wave","secs":60}` | one effect: `rainbow`, `wave`, `chase`, `bounce`, `breathe`, `strobe`, `sparkle`, `fire`, `police`, `fill`, `count`, `sync` |
+| `{"buzzair":"show","effect":"wave","secs":60}` | one effect: `rainbow`, `wave`, `chase`, `bounce`, `breathe`, `strobe`, `sparkle`, `fire`, `police`, `fill`, `count`, `sync`, or a Christmas one below |
+| `{"buzzair":"show","effect":"christmas"}` | steps through the Christmas shows (candycane, bulbs, twinkle, redgreen, snow, tree), `step_secs` (30) each, `secs` 3600 by default (fw 1.8.0) |
+| `{"buzzair":"show","effect":"snow","secs":14400}` | one Christmas show: `candycane`, `bulbs`, `twinkle`, `redgreen`, `snow`, `tree`; `secs` up to 43200 (12 h) for any show |
 | `{"buzzair":"show","effect":"stop"}` | ends the show; the LEDs go back to the game state |
 | `{"buzzair":"show",...,"strip":false}` | keep the BuzzLight strip dark for this show (it joins a show for all controllers by default; `"strip":true` makes a show for chosen `ids` play on it too) |
 | `{"buzzair":"strip","mode":"rainbow"}` | try the BuzzLight strip: `off`, `solid`, `flash` (with `color`), `rainbow`, `armed`, `clock`, `reject`, `test`, `test_stop`; `secs` where it applies. Only while the game is idle; reply `strip_sent`. See `buzzlight.md` |
@@ -204,6 +206,30 @@ has seen (a packet can only be late), and drops the show if it hears
 nothing for 2 s. Strobe and sync flashes are started on the
 microsecond, not at the next pass of the main loop. Details:
 `lib/common/packet.h` (`ShowPacket`).
+
+### A wireless game host (fw 1.2.0+)
+
+BuzzTouch (`buzztouch.md`) plays the Pi's part over ESP-NOW: it says
+hello (`PKT_HOST_HELLO`) to the Hive's MAC every second, and the two
+swap the same JSON lines as USB (`PKT_HOST_LINE`, 236 bytes at most).
+While a host is heard (5 s), the Hive copies it every short USB line
+except `status` and `window`, sends `{"w":[[id,delta_us],...]}` after
+each fairness window, and a roster (`PKT_HOST_ROSTER`: id, health,
+RSSI, battery) every 2 s. A line from the host is handled exactly like
+one from USB. `status.host` = `mac`, `fw`, `last_seen_ms`, `sent`,
+`rx`, `too_big`, `dropped` (`null` if none seen since boot); a
+`{"buzzair":"host","mac":…,"fw":…}` line when one appears.
+
+**Host modes (fw 1.3.0):** the hello carries a `mode`: party (0), podium
+(1), remote (2) or idle (3); an older hello without it counts as party.
+Only a party host's game lines are taken; others are refused and
+counted (`status.host.refused`), so a podium or remote screen can't
+drive the real game. A podium host also gets the judge's lines from USB
+in short form (`type` = `WINDOW_STATE`, `BUZZ_ACCEPTED`, `RESET`,
+`CLOCK_START`, `CLOCK_STOP`; payload `windowState`, `isSteal`,
+`controllerId`, `durationMs`, `failedControllers`, plus `teamColor`),
+retried without `failedControllers` if too long. `status.host.mode`
+names the current mode.
 
 ## Real serial capture (bench, Dec 4, 2026)
 

@@ -65,6 +65,38 @@
 //                               optional "ids":["1","5"] limits the tie
 //                               to those controllers (default: all alive)
 //   {"buzzair":"test","mode":"stop"}
+//   {"buzzair":"nap","on":true}  Sleep all (fw 1.7.0): the beacon
+//                               carries BEACON_FLAG_NAP and idle
+//                               controllers deep-sleep, rechecking every
+//                               2 min. "on":false wakes them (within
+//                               2 min). A game command or a controller
+//                               woken by its button ends the nap too.
+//   {"buzzair":"rest","on":false}  radio rest (fw 1.9.0, default on,
+//                               stored in NVS): the beacon allows idle
+//                               controllers to turn their radio off
+//                               between beacons (BEACON_FLAG_REST).
+//                               Off = they listen all the time, as
+//                               before 1.9.0. Answers {"buzzair":"rest"}
+//   {"buzzair":"nap","idle_min":30}  nap by itself after this long with
+//                               no game command or press (0 = never,
+//                               the default); stored in NVS
+//   {"buzzair":"power","id":"1","hold_s":60,"radio":"ps",
+//    "interval_ms":500,"window_ms":100,"cpu_mhz":160,"tx_dbm":8,
+//    "led":"off","hello_s":15,"sensors":false,"marker":true}
+//                               bench power lab (fw 1.5.0): one
+//                               controller takes a test setting for
+//                               hold_s, then goes back to normal by
+//                               itself. radio: on, ps, light, off,
+//                               deep; led: game, off, white.
+//                               light_ps / light_wifi_off: light
+//                               sleep with modem sleep on / Wi-Fi
+//                               stopped per sleep. The controller
+//                               reports {"buzzair":"power_done",
+//                               "sleeps","rejected","early",
+//                               "slept_ms",...} at the end. Omitted
+//                               fields stay as they are. hold_s 0 =
+//                               back to normal now. See packet.h
+//                               PowerPacket, tools/power_matrix.py.
 //   {"buzzair":"show","effect":"wave","secs":60}   LED light show on
 //                               the controllers (fw 0.11.0+), game IDLE
 //                               only; effects in packet.h SHOW_NAMES,
@@ -157,8 +189,12 @@ static void uart_put(const char *p, size_t n) {
     xStreamBufferSend(uart_queue, p, n, 0);
 }
 
+static void host_put(const char *p, size_t n);  // a wireless game host, below
+static void host_window();
+
 static void serial_put(const char *p, size_t n) {
   uart_put(p, n);
+  host_put(p, n);
   if (Serial.write(reinterpret_cast<const uint8_t *>(p), n) != n) serial_short++;
 }
 
@@ -171,6 +207,7 @@ static void send_line(JsonDocument &doc, bool diag = false) {
   if (diag && (size_t)Serial.availableForWrite() < out.length() + SERIAL_DIAG_RESERVE) {
     diag_skipped++;  // no room (or nobody) on USB: the Bridge still gets it
     uart_put(out.c_str(), out.length());
+    host_put(out.c_str(), out.length());
     return;
   }
   serial_put(out.c_str(), out.length());
@@ -219,6 +256,10 @@ struct CtrlStats {
   int16_t temp_c10;      // chip temperature (fw 0.9.0+), TEMP_NOT_PRESENT = none
   uint8_t reset_reason;  // esp_reset_reason_t (fw 0.9.0+)
   uint8_t rx_rate;  // wifi_phy_rate_t code of the last press received
+  uint8_t rest_pct;      // radio-off share since its last HELLO (fw 1.9.0), 0xFF = n/a
+  uint16_t radio_up_us;  // its longest radio restart in that time
+  uint8_t last_sleep;      // SLEEP_WHY_* (fw 1.9.1), 0xFF = n/a
+  uint16_t prev_rescans, prev_resyncs;
 };
 static constexpr uint8_t HEALTH_UNKNOWN = 0, HEALTH_ALIVE = 1,
                          HEALTH_STALE = 2, HEALTH_OFFLINE = 3;
@@ -326,6 +367,35 @@ static uint16_t strip_leds = 0;
 static char strip_fw[12] = "";
 static uint32_t strip_sent = 0, strip_too_big = 0;
 
+// A wireless game host (BuzzTouch, fw 1.2.0; modes 1.3.0; packet.h HostLinePacket).
+// Callback side.
+static volatile bool host_hello_pending = false;
+static HostHelloPacket host_hello_rx;
+static uint8_t host_mac_rx[6];
+struct QueuedHostLine {
+  uint16_t boot, seq;
+  uint8_t len;
+  char json[HOST_JSON_MAX + 1];
+};
+static constexpr uint8_t HOSTQ_LEN = 6;
+static QueuedHostLine host_q[HOSTQ_LEN];
+static volatile uint8_t hlq_head = 0, hlq_tail = 0;
+static volatile uint32_t host_q_drops = 0;
+// Loop side.
+static uint8_t host_mac[6] = {0};
+static bool host_seen = false;
+static uint32_t host_seen_ms = 0;
+static char host_fw[12] = "";
+static uint16_t host_boot = 0, host_seq = 0;  // our lines to it
+static uint32_t host_sent = 0, host_rx = 0, host_too_big = 0;
+static uint8_t host_mode = HOST_MODE_PARTY;
+static uint32_t host_refused = 0;  // game lines from a host not in party mode
+
+// Power lab report from a controller (packet.h PowerReportPacket).
+static PowerReportPacket power_report_rx;
+static uint8_t power_report_mac[6];
+static volatile bool power_report_pending = false;
+
 static void on_espnow_recv(const esp_now_recv_info_t *info,
                            const uint8_t *data, int len) {
   // Receive time on the Hive clock — first thing, before any work.
@@ -340,6 +410,11 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       HelloPacket &p = hello_q[hq_head].pkt;
       p.temp_c10 = TEMP_NOT_PRESENT;
       p.reset_reason = RESET_REASON_NOT_PRESENT;
+      p.wake_flags = 0;  // before fw 1.7.0
+      p.rest_pct = 0xFF;  // before fw 1.9.0
+      p.radio_up_us = 0;
+      p.last_sleep = 0xFF;  // before fw 1.9.1
+      p.prev_rescans = p.prev_resyncs = 0;
       memcpy(&p, data, len < (int)sizeof(HelloPacket) ? len : sizeof(HelloPacket));
       hello_q[hq_head].rssi = rssi;
       hq_head = next;
@@ -370,6 +445,15 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     portEXIT_CRITICAL(&q_mux);
     return;
   }
+  if (data[0] == PKT_POWER_REPORT && len >= (int)sizeof(PowerReportPacket)) {
+    if (power_report_pending) return;  // sent twice; one is enough
+    portENTER_CRITICAL(&q_mux);
+    memcpy(&power_report_rx, data, sizeof(PowerReportPacket));
+    memcpy(power_report_mac, info->src_addr, 6);
+    power_report_pending = true;
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
   if (data[0] == PKT_STRIP_HELLO && len >= (int)sizeof(StripHelloPacket)) {
     portENTER_CRITICAL(&q_mux);
     memcpy(&strip_hello_rx, data, sizeof(StripHelloPacket));
@@ -377,6 +461,36 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     strip_hello_rx.fw[sizeof(strip_hello_rx.fw) - 1] = 0;
     strip_hello_pending = true;
     portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_HOST_HELLO && len >= HOST_HELLO_V1_LEN) {
+    portENTER_CRITICAL(&q_mux);
+    memset(&host_hello_rx, 0, sizeof(HostHelloPacket));  // no mode byte (1.2.0 host): party
+    memcpy(&host_hello_rx, data, len < (int)sizeof(HostHelloPacket) ? len : sizeof(HostHelloPacket));
+    memcpy(host_mac_rx, info->src_addr, 6);
+    host_hello_rx.fw[sizeof(host_hello_rx.fw) - 1] = 0;
+    host_hello_pending = true;
+    portEXIT_CRITICAL(&q_mux);
+    return;
+  }
+  if (data[0] == PKT_HOST_LINE && len >= HOST_LINE_HEADER_LEN) {
+    const auto *h = reinterpret_cast<const HostLinePacket *>(data);
+    if (h->len > HOST_JSON_MAX || HOST_LINE_HEADER_LEN + h->len > len) return;
+    portENTER_CRITICAL(&q_mux);
+    uint8_t next = (hlq_head + 1) % HOSTQ_LEN;
+    if (next != hlq_tail) {
+      QueuedHostLine &q = host_q[hlq_head];
+      q.boot = h->boot;
+      q.seq = h->seq;
+      q.len = h->len;
+      memcpy(q.json, h->json, h->len);
+      q.json[h->len] = 0;
+      hlq_head = next;
+    } else {
+      host_q_drops++;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    if (loop_task) xTaskNotifyGive(loop_task);
     return;
   }
   if (data[0] != PKT_PRESS || len < (int)sizeof(PressPacket)) return;
@@ -453,9 +567,19 @@ static bool pop_hello(QueuedHello &out) {
   return ok;
 }
 
+// Nap ("Sleep all", fw 1.7.0); the rest is by the beacon code below.
+static bool nap_on = false;
+static uint16_t nap_idle_min = 0;   // 0 = only from the console
+// Radio rest (fw 1.9.0): see BEACON_FLAG_REST and rest_now.
+static bool rest_on = true;
+static uint32_t activity_ms = 0;    // last game command or press
+static void nap_set(bool on, const char *why);  // nap, below
+
 static void handle_hello(const QueuedHello &h) {
   int label = label_for(h.pkt.mac);
   if (label < 0) return;
+  // Woken from a nap by its button: everyone wakes (controller 1.7.0+).
+  if (h.pkt.wake_flags & HELLO_WAKE_BUTTON) nap_set(false, "button");
   CtrlStats &s = stats[label];
   mark_seen((uint8_t)label, h.rssi);
   const bool was_known = s.boot_known;
@@ -477,6 +601,11 @@ static void handle_hello(const QueuedHello &h) {
   s.round = h.pkt.round_id;
   s.temp_c10 = h.pkt.temp_c10;
   s.reset_reason = h.pkt.reset_reason;
+  s.rest_pct = h.pkt.rest_pct;
+  s.radio_up_us = h.pkt.radio_up_us;
+  s.last_sleep = h.pkt.last_sleep;
+  s.prev_rescans = h.pkt.prev_rescans;
+  s.prev_resyncs = h.pkt.prev_resyncs;
 }
 
 // esp_reset_reason_t names, in enum order (ESP-IDF 5.x).
@@ -512,13 +641,16 @@ static void sort_window() {
   }
 }
 
-static void add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us, uint32_t seq) {
+// False when the controller already has a press in this window: one
+// press per controller per window, as on the wired Pico.
+static bool add_to_window(uint8_t label, uint32_t press_us, uint32_t age_us, uint32_t seq) {
   for (uint8_t i = 0; i < win_count; i++) {
-    if (win[i].label == label) return;  // one press per controller
+    if (win[i].label == label) return false;  // one press per controller
   }
-  if (win_count >= MAX_LABELS) return;
+  if (win_count >= MAX_LABELS) return false;
   win[win_count++] = {label, press_us, age_us, seq};
   sort_window();
+  return true;
 }
 
 static void close_window() {
@@ -529,6 +661,7 @@ static void close_window() {
     int n = snprintf(line, sizeof(line), "{\"controllerId\":\"%u\"}\n", win[i].label + 1);
     serial_put(line, (size_t)n);
   }
+  host_window();
   // Then the diagnostic (ignored by the Pi).
   JsonDocument doc;
   doc["buzzair"] = "window";
@@ -949,6 +1082,11 @@ static uint32_t demo_step_ms = 0, demo_next_ms = 0;
 static const uint8_t DEMO_EFFECTS[] = {
     SHOW_RAINBOW, SHOW_WAVE, SHOW_CHASE,  SHOW_BOUNCE, SHOW_BREATHE,
     SHOW_SPARKLE, SHOW_FIRE, SHOW_POLICE, SHOW_FILL,   SHOW_STROBE};
+// "christmas": the Christmas shows in turn (default 30 s each, 1 h).
+static const uint8_t XMAS_EFFECTS[] = {SHOW_CANDY,    SHOW_BULBS, SHOW_TWINKLE,
+                                       SHOW_REDGREEN, SHOW_SNOW,  SHOW_TREE};
+static const uint8_t *demo_list = DEMO_EFFECTS;
+static uint8_t demo_len = sizeof(DEMO_EFFECTS);
 // SYNC: the controllers' flash times (test presses) per flash.
 struct SyncFlash {
   bool used;
@@ -962,6 +1100,7 @@ static uint32_t sync_flashes = 0, sync_incomplete = 0, sync_spread_max = 0;
 static uint64_t sync_spread_sum = 0;
 
 static bool game_idle();
+static bool strip_present();
 
 static void show_send() {
   show_pkt.type = PKT_SHOW;
@@ -1074,9 +1213,9 @@ static void show_tick() {
     return;
   }
   if (show_demo && (int32_t)(millis() - demo_next_ms) >= 0) {
-    demo_idx = (demo_idx + 1) % sizeof(DEMO_EFFECTS);
+    demo_idx = (demo_idx + 1) % demo_len;
     demo_next_ms = millis() + demo_step_ms;
-    show_effect(DEMO_EFFECTS[demo_idx]);
+    show_effect(demo_list[demo_idx]);
     JsonDocument doc;
     doc["buzzair"] = "show_step";
     doc["effect"] = SHOW_NAMES[show_pkt.effect];
@@ -1091,7 +1230,9 @@ static void show_tick() {
 
 // {"buzzair":"show","effect":"wave","secs":60,"period_ms":3000,
 //  "color":"#FF8000","brightness":120}; "effect":"demo" steps through
-// the effects ("step_secs", default 8); "effect":"stop".
+// the effects ("step_secs", default 8); "effect":"christmas" steps through
+// the Christmas ones (step 30 s, 1 h); "effect":"stop". "secs" up to
+// 12 h. With no controller alive, a show still plays on BuzzLight alone.
 static void show_start(JsonDocument &in) {
   const char *name = in["effect"] | "";
   if (strcmp(name, "stop") == 0) {
@@ -1103,13 +1244,15 @@ static void show_start(JsonDocument &in) {
     return;
   }
   uint8_t effect = 0;
-  const bool demo = strcmp(name, "demo") == 0;
+  const bool xmas = strcmp(name, "christmas") == 0;
+  const bool demo = xmas || strcmp(name, "demo") == 0;
   for (uint8_t e = 1; e < SHOW_EFFECTS && !demo; e++) {
     if (strcmp(name, SHOW_NAMES[e]) == 0) effect = e;
   }
   if (!demo && effect == 0) {
-    test_error("show: effect must be demo, stop, rainbow, wave, chase, bounce, "
-               "breathe, strobe, sparkle, fire, police, fill, count or sync");
+    test_error("show: effect must be demo, christmas, stop, rainbow, wave, chase, "
+               "bounce, breathe, strobe, sparkle, fire, police, fill, count, sync, "
+               "candycane, bulbs, twinkle, redgreen, snow or tree");
     return;
   }
   if (!game_idle()) {
@@ -1122,9 +1265,9 @@ static void show_start(JsonDocument &in) {
   }
   if (show_active) show_stop("replaced");
 
-  uint32_t secs = in["secs"] | (demo ? 120 : 60);
+  uint32_t secs = in["secs"] | (xmas ? 3600 : demo ? 120 : 60);
   if (secs < 1) secs = 1;
-  if (secs > 3600) secs = 3600;
+  if (secs > 43200) secs = 43200;  // 12 h, an evening of Christmas lights
   show_pkt = {};
   show_pkt.period_ms = in["period_ms"] | 0;
   show_pkt.brightness = in["brightness"] | 120;
@@ -1151,22 +1294,28 @@ static void show_start(JsonDocument &in) {
   sync_flashes = sync_incomplete = sync_spread_max = 0;
   sync_spread_sum = 0;
   show_demo = demo;
+  demo_list = xmas ? XMAS_EFFECTS : DEMO_EFFECTS;
+  demo_len = xmas ? sizeof(XMAS_EFFECTS) : sizeof(DEMO_EFFECTS);
   demo_idx = 0;
-  demo_step_ms = (uint32_t)(in["step_secs"] | 8) * 1000;
+  demo_step_ms = (uint32_t)(in["step_secs"] | (xmas ? 30 : 8)) * 1000;
   demo_next_ms = millis() + demo_step_ms;
   show_active = true;
   show_stop_left = 0;
   show_ends_ms = millis() + secs * 1000;
-  show_effect(demo ? DEMO_EFFECTS[0] : effect);
-  if (show_pkt.count == 0) {
+  show_effect(demo ? demo_list[0] : effect);
+  // No controller to play it: fine if BuzzLight does (decorations).
+  if (show_pkt.count == 0 && !(show_strip && strip_present() && effect != SHOW_COUNT &&
+                               effect != SHOW_SYNC)) {
     show_active = false;
-    test_error("show: no alive controllers (in ids)");
+    show_demo = false;
+    strip_show_update(true);
+    test_error("show: no alive controllers (in ids) and no BuzzLight");
     return;
   }
 
   JsonDocument ack;
   ack["buzzair"] = "show_started";
-  ack["effect"] = demo ? "demo" : SHOW_NAMES[effect];
+  ack["effect"] = xmas ? "christmas" : demo ? "demo" : SHOW_NAMES[effect];
   ack["show_id"] = show_id;
   ack["controllers"] = show_pkt.count;
   ack["secs"] = secs;
@@ -1174,6 +1323,7 @@ static void show_start(JsonDocument &in) {
 }
 
 static void handle_press(const QueuedPress &q) {
+  nap_set(false, "press");  // also restarts the idle timer
   int label = label_for(q.mac);
   if (label < 0) {
     JsonDocument doc;
@@ -1227,7 +1377,19 @@ static void handle_press(const QueuedPress &q) {
     win_open = true;
     win_ends_ms = millis() + FAIRNESS_WINDOW_MS;
   }
-  add_to_window((uint8_t)label, q.press_us, q.age_us, q.seq);
+  if (!add_to_window((uint8_t)label, q.press_us, q.age_us, q.seq)) {
+    // Said, not silent (fw 1.9.4): the Dec 23 integrity e2e counted 2 of
+    // #16's 1000 presses missing with no trace. A second press from the
+    // same controller inside one window (a late press, then the next on
+    // time) is dropped by design; the Pi ignores this line.
+    JsonDocument doc;
+    doc["buzzair"] = "dropped";
+    doc["id"] = String(label + 1);
+    doc["reason"] = "same_window";
+    doc["seq"] = q.seq;
+    doc["age_us"] = q.age_us;
+    send_line(doc);
+  }
 }
 
 // A controller's radio held a press longer than usual (PressFixPacket):
@@ -1320,6 +1482,9 @@ static void send_status() {
   doc["channel_auto"] = channel_auto;
   add_boot_scan(doc);
   doc["press_rate"] = press_rate;
+  doc["nap"] = nap_on;
+  doc["nap_idle_min"] = nap_idle_min;
+  doc["rest"] = rest_on;
   doc["round"] = led_round;
   doc["rx_drops"] = rx_drops;
   doc["hello_drops"] = hello_drops;
@@ -1341,6 +1506,23 @@ static void send_status() {
     st["too_big"] = strip_too_big;
   } else {
     doc["strip"] = nullptr;
+  }
+  if (host_seen) {
+    JsonObject ho = doc["host"].to<JsonObject>();
+    char m[18];
+    mac_to_str(host_mac, m, sizeof(m));
+    ho["mac"] = m;
+    ho["fw"] = host_fw;
+    ho["last_seen_ms"] = millis() - host_seen_ms;
+    ho["sent"] = host_sent;
+    ho["rx"] = host_rx;
+    ho["too_big"] = host_too_big;
+    ho["dropped"] = host_q_drops;
+    static const char *const MODES[] = {"party", "podium", "remote", "idle"};
+    ho["mode"] = host_mode < 4 ? MODES[host_mode] : "?";
+    ho["refused"] = host_refused;
+  } else {
+    doc["host"] = nullptr;
   }
   bool ready = true;
   uint8_t n = 0;
@@ -1385,6 +1567,23 @@ static void send_status() {
     } else {
       o["temp_c"] = s.temp_c10 / 10.0;
     }
+    if (!s.hello_seq || s.rest_pct == 0xFF) {
+      o["rest_pct"] = nullptr;
+      o["radio_up_us"] = nullptr;
+    } else {
+      o["rest_pct"] = s.rest_pct;
+      o["radio_up_us"] = s.radio_up_us;
+    }
+    static const char *const SLEEP_NAMES[] = {"none", "no_hive", "nap", "low_battery",
+                                              "brownout", "deaf_restart"};
+    if (!s.hello_seq || s.last_sleep == 0xFF) {
+      o["last_sleep"] = nullptr;
+    } else {
+      if (s.last_sleep < 6) o["last_sleep"] = SLEEP_NAMES[s.last_sleep];
+      else o["last_sleep"] = s.last_sleep;
+      o["prev_rescans"] = s.prev_rescans;
+      o["prev_resyncs"] = s.prev_resyncs;
+    }
     if (!s.hello_seq || s.reset_reason == RESET_REASON_NOT_PRESENT) {
       o["reset_reason"] = nullptr;
     } else if (s.reset_reason < sizeof(RESET_NAMES) / sizeof(RESET_NAMES[0])) {
@@ -1408,12 +1607,45 @@ static BeaconPacket beacon{};
 static uint8_t burst_left = 0;
 static uint32_t burst_next_ms = 0;
 static uint32_t last_beacon_ms = 0;
+// Regular beacons on a fixed grid (fw 1.9.0), so resting controllers
+// know when the next one comes; state-change repeats go in between and
+// don't move it.
+static uint32_t grid_next_ms = 0;
+// The Pi has a round on (armed or locked): no firmware update then.
+static bool round_on = false;
+static bool rest_now() {
+  return rest_on && beacon.cmd == CMD_RESET && !round_on && !win_open &&
+         !show_active && test_mode == TEST_STOP && !ota_ctl_active();
+}
 
-static void send_beacon() {
+// --- Nap: "Sleep all" (fw 1.7.0) -----------------------------------------
+static void beacon_burst();
+
+static void nap_report(const char *why) {
+  JsonDocument doc;
+  doc["buzzair"] = "nap";
+  doc["on"] = nap_on;
+  doc["why"] = why;
+  doc["idle_min"] = nap_idle_min;
+  send_line(doc);
+}
+
+static void nap_set(bool on, const char *why) {
+  activity_ms = millis();  // idle timer starts again either way
+  if (on == nap_on) return;
+  nap_on = on;
+  beacon_burst();          // tell the controllers now, not in a second
+  nap_report(why);
+}
+
+static void nap_activity() { activity_ms = millis(); }
+
+static void send_beacon(bool grid = false) {
   beacon.type = PKT_BEACON;
   beacon.channel = channel;
   beacon.round_id = led_round;
-  beacon.flags = BEACON_FLAG_FORWARD_ALL;
+  beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0) |
+                 (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
   beacon.host_us = micros();  // stamp last: controllers' blink clock
   esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
@@ -1424,12 +1656,21 @@ static void send_beacon() {
 static bool game_idle() { return beacon.cmd == CMD_RESET; }
 
 static void set_state(uint8_t cmd, const uint8_t (*macs)[6], uint8_t mac_count) {
-  if (cmd != CMD_RESET) show_stop("game");  // the game always wins
+  if (cmd != CMD_RESET) {
+    show_stop("game");  // the game always wins
+    nap_set(false, "game");
+  }
+  nap_activity();
   beacon.state_seq++;
   beacon.cmd = cmd;
   beacon.mac_count = mac_count > STATE_MAX_MACS ? STATE_MAX_MACS : mac_count;
   memset(beacon.macs, 0, sizeof(beacon.macs));
   for (uint8_t i = 0; i < beacon.mac_count; i++) memcpy(beacon.macs[i], macs[i], 6);
+  beacon_burst();
+}
+
+// Beacon now, then twice more 20 ms apart.
+static void beacon_burst() {
   send_beacon();
   burst_left = STATE_BURST - 1;
   burst_next_ms = millis() + STATE_BURST_GAP_MS;
@@ -1440,16 +1681,22 @@ static void beacon_tick() {
     send_beacon();
     burst_left--;
     burst_next_ms = millis() + STATE_BURST_GAP_MS;
-  } else if (millis() - last_beacon_ms >= BEACON_INTERVAL_MS) {
-    send_beacon();
+  } else if ((int32_t)(millis() - grid_next_ms) >= 0) {
+    send_beacon(true);
+    grid_next_ms += BEACON_INTERVAL_MS;
+    // Fell behind (a long block): start the grid again from now.
+    if ((int32_t)(millis() - grid_next_ms) >= 0) grid_next_ms = millis() + BEACON_INTERVAL_MS;
   }
 }
 
 // ARMED: eligible controllers solid, failed ones slow-blink. The arm
 // list only matters for the LED — forward_all controllers send every
 // press anyway, and this board drops failed ones itself.
-// The Pi has a round on (armed or locked): no firmware update then.
-static bool round_on = false;
+static void nap_tick() {
+  if (nap_on || !nap_idle_min || !game_idle() || round_on) return;
+  if (test_mode != TEST_STOP || ota_ctl_active()) return;
+  if (millis() - activity_ms >= (uint32_t)nap_idle_min * 60000UL) nap_set(true, "idle");
+}
 
 static void leds_armed() {
   round_on = true;
@@ -1661,6 +1908,58 @@ static void set_channel_cmd(JsonDocument &in) {
   reply_channel();
 }
 
+// Bench power lab: see the command list at the top and packet.h.
+static void power_command(JsonDocument &in) {
+  const int idx = label_from_id(in["id"] | "");
+  JsonDocument doc;
+  if (idx < 0 || !is_alive((uint8_t)idx)) {
+    test_error("power: id must be an alive controller");
+    return;
+  }
+  static uint16_t power_seq = 0;
+  PowerPacket p{};
+  p.type = PKT_POWER;
+  p.seq = ++power_seq;
+  memcpy(p.mac, labels[idx], 6);
+  p.hold_s = in["hold_s"] | 60;
+  const char *radio = in["radio"] | "on";
+  p.radio = strcmp(radio, "ps") == 0      ? POWER_RADIO_PS
+            : strcmp(radio, "light") == 0 ? POWER_RADIO_LIGHT
+            : strcmp(radio, "off") == 0   ? POWER_RADIO_OFF
+            : strcmp(radio, "deep") == 0  ? POWER_RADIO_DEEP
+                                          : POWER_RADIO_ON;
+  p.interval_ms = in["interval_ms"] | 0;
+  p.window_ms = in["window_ms"] | 0;
+  p.cpu_mhz = in["cpu_mhz"] | 0;
+  const float dbm = in["tx_dbm"] | 0.0f;
+  p.tx_qdbm = dbm > 0 ? (uint8_t)constrain((int)(dbm * 4 + 0.5f), 8, 84) : 0;
+  const char *led = in["led"] | "game";
+  p.led = strcmp(led, "off") == 0     ? POWER_LED_OFF
+          : strcmp(led, "white") == 0 ? POWER_LED_WHITE
+                                      : POWER_LED_GAME;
+  p.hello_s = in["hello_s"] | 0;
+  if (!(in["sensors"] | true)) p.flags |= POWER_FLAG_NO_SENSORS;
+  if (in["marker"] | false) p.flags |= POWER_FLAG_MARKER;
+  if (in["light_ps"] | false) p.flags |= POWER_FLAG_LIGHT_PS;
+  if (in["light_wifi_off"] | false) p.flags |= POWER_FLAG_LIGHT_WIFI_OFF;
+  // 3x, 20 ms apart, like the OTA session packets; the controller acts
+  // once per seq. Bench only, so the short block is fine. With radio
+  // rest on, spread it over just over a beacon interval (8x, 80 ms) so a
+  // resting controller (awake around each beacon) hears one.
+  const int sends = rest_on ? 8 : 3;
+  const int gap = rest_on ? 80 : 20;
+  for (int i = 0; i < sends; i++) {
+    esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&p), sizeof(p));
+    if (i < sends - 1) delay(gap);
+  }
+  doc["buzzair"] = "power_sent";
+  doc["id"] = in["id"];
+  doc["seq"] = p.seq;
+  doc["hold_s"] = p.hold_s;
+  doc["radio"] = radio;
+  send_line(doc);
+}
+
 static void strip_command(JsonDocument &in);
 static bool strip_present();
 static void handle_buzzair_cmd(JsonDocument &in) {
@@ -1747,23 +2046,37 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     send_line(doc);
   } else if (strcmp(cmd, "ota_ctl") == 0) {
     JsonDocument doc;
-    // "target":"buzzlight" sends the staged image to the strip only.
-    const bool bl = !strcmp(in["target"] | "", "buzzlight");
+    // "target":"buzzlight" sends the staged image to the strip only,
+    // "buzztouch" to the touch screen (the host) only.
+    const char *target = in["target"] | "";
+    const bool bl = !strcmp(target, "buzzlight");
+    const bool bt = !strcmp(target, "buzztouch");
     bool ok = true;
     if (!strcmp(in["action"] | "", "start")) {
-      const bool staged_bl = !strcmp(hive_ota_staged_kind(), "buzzlight");
+      const char *staged = hive_ota_staged_kind();
+      const char *want = bl ? "buzzlight" : bt ? "buzztouch" : "controller";
+      const bool host_here = host_seen && millis() - host_seen_ms < HOST_SEEN_MS;
+      doc["buzzair"] = "ota_ctl";
       if (bl && !strip_present()) {
-        doc["buzzair"] = "ota_ctl"; doc["ok"] = false; doc["error"] = "no BuzzLight on the air";
+        doc["ok"] = false; doc["error"] = "no BuzzLight on the air";
         ok = false;
-      } else if (bl != staged_bl) {
-        doc["buzzair"] = "ota_ctl"; doc["ok"] = false;
-        doc["error"] = bl ? "the staged image is not for BuzzLight" : "the staged image is for BuzzLight: start it with target buzzlight";
+      } else if (bt && !host_here) {
+        doc["ok"] = false; doc["error"] = "no BuzzTouch on the air";
         ok = false;
-      } else if (bl) {
+      } else if (strcmp(staged, want) &&
+                 !(!bl && !bt && !strncmp(staged, "controller", 10))) {
+        // Any controller image (S3, C3, C5) goes out with no target;
+        // each controller refuses an image for another chip.
+        doc["ok"] = false;
+        doc["error"] = String("the staged image is for ") + staged + ", not " + want +
+                       ": start it with target " + (strncmp(staged, "controller", 10) ? staged : "(none)");
+        ok = false;
+      } else if (bl || bt) {
         char m[18];
-        mac_to_str(strip_mac, m, sizeof(m));
+        mac_to_str(bl ? strip_mac : host_mac, m, sizeof(m));
         in["only"] = m;
       }
+      if (ok) doc.clear();
     }
     if (ok) ota_ctl_command(in, doc, round_on || win_open || test_mode != TEST_STOP);
     send_line(doc);
@@ -1772,6 +2085,37 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "identify_hive";
     send_line(doc);
+  } else if (strcmp(cmd, "nap") == 0) {
+    if (in["idle_min"].is<int>()) {
+      int m = in["idle_min"];
+      nap_idle_min = m < 0 ? 0 : (m > 1440 ? 1440 : m);
+      prefs.putUShort("nap_idle", nap_idle_min);
+      nap_activity();
+    }
+    if (in["on"].is<bool>()) {
+      bool on = in["on"];
+      if (on && (round_on || !game_idle())) {
+        test_error("nap: a round is on; reset the game first");
+        return;
+      }
+      if (on != nap_on) {
+        nap_set(on, "console");
+        return;  // nap_set reported
+      }
+    }
+    nap_report("status");
+  } else if (strcmp(cmd, "rest") == 0) {
+    if (in["on"].is<bool>()) {
+      rest_on = in["on"];
+      prefs.putBool("rest", rest_on);
+      beacon_burst();  // tell the controllers now
+    }
+    JsonDocument doc;
+    doc["buzzair"] = "rest";
+    doc["on"] = rest_on;
+    send_line(doc);
+  } else if (strcmp(cmd, "power") == 0) {
+    power_command(in);
   } else if (strcmp(cmd, "test") == 0) {
     test_start(in);
   } else if (strcmp(cmd, "show") == 0) {
@@ -1993,7 +2337,40 @@ static void strip_command(JsonDocument &in) {
   send_line(ack);
 }
 
+static void power_report_tick() {
+  if (!power_report_pending) return;
+  static uint16_t last_seq = 0;
+  static uint8_t last_mac[6];
+  PowerReportPacket r;
+  uint8_t mac[6];
+  portENTER_CRITICAL(&q_mux);
+  r = power_report_rx;
+  memcpy(mac, power_report_mac, 6);
+  power_report_pending = false;
+  portEXIT_CRITICAL(&q_mux);
+  if (r.seq == last_seq && memcmp(mac, last_mac, 6) == 0) return;  // the repeat
+  last_seq = r.seq;
+  memcpy(last_mac, mac, 6);
+  JsonDocument doc;
+  doc["buzzair"] = "power_done";
+  char m[18];
+  mac_to_str(mac, m, sizeof(m));
+  doc["mac"] = m;
+  for (uint8_t i = 0; i < MAX_LABELS; i++) {
+    if (memcmp(labels[i], mac, 6) == 0) { doc["id"] = String(i + 1); break; }
+  }
+  doc["seq"] = r.seq;
+  doc["radio"] = r.radio;
+  doc["held_ms"] = r.held_ms;
+  doc["sleeps"] = r.sleeps;
+  doc["rejected"] = r.rejected;
+  doc["early"] = r.early;
+  doc["slept_ms"] = r.slept_ms;
+  send_line(doc);
+}
+
 static void strip_tick() {
+  power_report_tick();
   if (strip_hello_pending) {
     StripHelloPacket h;
     portENTER_CRITICAL(&q_mux);
@@ -2021,7 +2398,169 @@ static void strip_tick() {
   }
 }
 
-static void handle_pi_line(const String &line) {
+// --- A wireless game host (BuzzTouch) ------------------------------------
+// Same lines as the Pi, over the radio (packet.h HostLinePacket). Only
+// while a host has said hello lately; it never touches press ranking.
+static void handle_pi_line(const String &line, bool from_host = false);
+
+static bool host_present() {
+  return host_seen && millis() - host_seen_ms < HOST_SEEN_MS;
+}
+
+static void host_send_json(const char *p, size_t n) {
+  if (n > HOST_JSON_MAX) {
+    host_too_big++;
+    return;
+  }
+  HostLinePacket pkt;
+  pkt.type = PKT_HOST_LINE;
+  pkt.boot = host_boot;
+  pkt.seq = ++host_seq;
+  pkt.len = (uint8_t)n;
+  memcpy(pkt.json, p, n);
+  if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt), HOST_LINE_HEADER_LEN + n) == ESP_OK)
+    host_sent++;
+}
+
+// Every line for USB passes here: the host gets the short ones. Status
+// is too big (the host gets HostRoster instead) and the window
+// diagnostic goes as the compact "w" line.
+static void host_put(const char *p, size_t n) {
+  if (!host_present()) return;
+  while (n && (p[n - 1] == '\n' || p[n - 1] == '\r')) n--;
+  if (!n) return;
+  if (!strncmp(p, "{\"buzzair\":\"status\"", 19) || !strncmp(p, "{\"buzzair\":\"window\"", 19)) return;
+  host_send_json(p, n);
+}
+
+static void host_window() {
+  if (!host_present() || !win_count) return;
+  char line[HOST_JSON_MAX + 1];
+  int n = snprintf(line, sizeof(line), "{\"w\":[");
+  for (uint8_t i = 0; i < win_count && n < (int)sizeof(line) - 24; i++)
+    n += snprintf(line + n, sizeof(line) - n, "%s[%u,%ld]", i ? "," : "", win[i].label + 1,
+                  (long)(int32_t)(win[i].press_us - win[0].press_us));
+  n += snprintf(line + n, sizeof(line) - n, "]}");
+  if (n < (int)sizeof(line)) host_send_json(line, n);
+}
+
+static void host_roster() {
+  HostRosterPacket r{};
+  r.type = PKT_HOST_ROSTER;
+  r.channel = channel;
+  strncpy(r.fw, BUZZAIR_FW_VERSION, sizeof(r.fw) - 1);
+  for (uint8_t i = 0; i < MAX_LABELS && r.count < 20; i++) {
+    if (mac_is_zero(labels[i])) continue;
+    const CtrlStats &s = stats[i];
+    HostRosterEntry &e = r.c[r.count++];
+    e.id = i + 1;
+    e.health = s.health;
+    e.rssi = s.seen ? s.rssi : 0;
+    e.battery_mv = s.seen && s.battery_mv != BATTERY_MV_NOT_PRESENT ? (uint16_t)s.battery_mv : 0;
+  }
+  esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&r),
+               HOST_ROSTER_HEADER_LEN + r.count * sizeof(HostRosterEntry));
+}
+
+static void host_tick() {
+  if (host_hello_pending) {
+    HostHelloPacket h;
+    uint8_t mac[6];
+    portENTER_CRITICAL(&q_mux);
+    h = host_hello_rx;
+    memcpy(mac, host_mac_rx, 6);
+    host_hello_pending = false;
+    portEXIT_CRITICAL(&q_mux);
+    bool was = host_present();
+    if (!mac_equal(mac, host_mac)) {
+      if (!mac_is_zero(host_mac)) esp_now_del_peer(host_mac);
+      memcpy(host_mac, mac, 6);
+      esp_now_peer_info_t peer{};
+      memcpy(peer.peer_addr, host_mac, 6);
+      peer.channel = 0;  // follow the radio's current channel
+      peer.encrypt = false;
+      esp_now_add_peer(&peer);
+    }
+    host_seen = true;
+    host_seen_ms = millis();
+    strncpy(host_fw, h.fw, sizeof(host_fw) - 1);
+    host_mode = h.mode;
+    if (!was) {
+      JsonDocument doc;
+      char m[18];
+      mac_to_str(host_mac, m, sizeof(m));
+      doc["buzzair"] = "host";
+      doc["mac"] = m;
+      doc["fw"] = host_fw;
+      send_line(doc, true);
+      host_roster();
+    }
+  }
+  // Lines from the host, each applied once (it sends each twice).
+  static bool any = false;
+  static uint16_t last_boot = 0, last_seq = 0;
+  for (;;) {
+    QueuedHostLine q;
+    bool got = false;
+    portENTER_CRITICAL(&q_mux);
+    if (hlq_tail != hlq_head) {
+      q = host_q[hlq_tail];
+      hlq_tail = (hlq_tail + 1) % HOSTQ_LEN;
+      got = true;
+    }
+    portEXIT_CRITICAL(&q_mux);
+    if (!got) break;
+    if (any && q.boot == last_boot && (int16_t)(q.seq - last_seq) <= 0) continue;
+    any = true;
+    last_boot = q.boot;
+    last_seq = q.seq;
+    host_rx++;
+    // Only a party host judges: a podium or a remote never moves the game,
+    // whatever it sends.
+    if (host_mode != HOST_MODE_PARTY && strncmp(q.json, "{\"buzzair\"", 10) != 0) {
+      host_refused++;
+      continue;
+    }
+    handle_pi_line(String(q.json), true);
+  }
+  static uint32_t last_roster = 0;
+  if (host_present() && millis() - last_roster >= HOST_ROSTER_MS) {
+    last_roster = millis();
+    host_roster();
+  }
+}
+
+// A podium host: the judge lines from the Pi or Bridge, cut down to what a
+// live view needs so they fit a radio line (no timestamp or window id).
+static void host_podium(JsonDocument &in, const char *event, JsonVariant payload) {
+  if (!host_present() || host_mode != HOST_MODE_PODIUM) return;
+  static const char *const EVENTS[] = {"WINDOW_STATE", "BUZZ_ACCEPTED", "RESET", "CLOCK_START", "CLOCK_STOP"};
+  bool want = false;
+  for (const char *e : EVENTS) want |= strcmp(event, e) == 0;
+  if (!want) return;
+  static const char *const KEYS[] = {"windowState", "isSteal", "controllerId", "durationMs", "failedControllers"};
+  for (int pass = 0; pass < 2; pass++) {  // a second go without failedControllers if too long
+    JsonDocument out;
+    out["type"] = event;
+    JsonObject p = out["payload"].to<JsonObject>();
+    for (const char *k : KEYS) {
+      if (pass && !strcmp(k, "failedControllers")) continue;
+      JsonVariant v = in[k].isNull() ? JsonVariant(payload[k]) : JsonVariant(in[k]);
+      if (!v.isNull()) p[k] = v;
+    }
+    JsonVariant tc = in["teamColor"].isNull() ? JsonVariant(payload["teamColor"]) : JsonVariant(in["teamColor"]);
+    if (!tc.isNull()) out["teamColor"] = tc;
+    char line[HOST_JSON_MAX + 1];
+    size_t n = serializeJson(out, line, sizeof(line));
+    if (n < sizeof(line) - 1) {
+      host_send_json(line, n);
+      return;
+    }
+  }
+  host_too_big++;
+}
+
+static void handle_pi_line(const String &line, bool from_host) {
   JsonDocument in;
   if (deserializeJson(in, line)) return;  // not JSON: ignore
   // Before fw 0.10.0 the key was "airbuzz" (the old name); still accepted.
@@ -2037,6 +2576,7 @@ static void handle_pi_line(const String &line) {
   const char *event = in["event"] | (const char *)nullptr;
   if (!event) event = in["type"] | "";
   JsonVariant payload = in["payload"];
+  if (!from_host) host_podium(in, event, payload);
   strip_forward(in, event, payload);
   auto field = [&](const char *k) -> JsonVariant {
     if (!in[k].isNull()) return in[k];
@@ -2134,11 +2674,14 @@ void setup() {
   channel = prefs.getUChar("channel", ESPNOW_CHANNEL);
   channel_auto = prefs.getBool("ch_auto", true);
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
+  nap_idle_min = prefs.getUShort("nap_idle", 0);
+  rest_on = prefs.getBool("rest", true);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a Hive reboot as a state change.
   beacon.state_seq = (uint16_t)esp_random();
   strip_pkt.hive_boot = (uint16_t)esp_random();
+  host_boot = (uint16_t)esp_random();
   beacon.cmd = CMD_RESET;
 
   WiFi.mode(WIFI_STA);
@@ -2208,7 +2751,9 @@ void loop() {
   test_tick();
   show_tick();
   strip_tick();
+  host_tick();
 
+  nap_tick();
   beacon_tick();
   // Up to 1 ms idle (lets lower-priority tasks run), but a press from
   // the radio wakes us immediately.

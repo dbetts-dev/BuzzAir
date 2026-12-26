@@ -23,6 +23,11 @@ jobs:
           - hive_bridge_s3sm
           - hive_bridge_s3sm_relay
           - buzzlight
+          - power_meter_s3sm
+          - power_meter_c3
+          - power_meter_c5
+          - buzztouch_c5
+          - controller_c5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

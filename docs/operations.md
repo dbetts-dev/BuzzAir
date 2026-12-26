@@ -40,6 +40,10 @@ installed). How to use each screen: [console.md](console.md).
 
 ### Bench boards (Dec 7, 2026)
 
+> Historical. The fleet has changed since (#30 and the C3 SuperMinis
+> retired, XIAO test controllers added); the current table is in the
+> [operating manual](manual.md#8-controller-numbers).
+
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |
 | 13 (XIAO C3, A-01 antenna) | `AC:27:6E:FA:B8:CC` | `buzzair_hive` 0.12.0 | BuzzAirHive | COM18 |
@@ -136,7 +140,7 @@ does with the wired Pico. Behind it:
 
 Controller LEDs:
 
-| State | S3 (RGB, brightness 80/255) | C3 (blue only) |
+| State | S3 (RGB, brightness 40/255 since fw 1.4.0) | C3 (blue only) |
 | --- | --- | --- |
 | Idle | slow-blink blue | slow blink |
 | Armed | solid white | solid |
@@ -144,6 +148,52 @@ Controller LEDs:
 | Winner | fast-blink green | fast blink |
 | Someone else won | off | off |
 | Idle, LED show running (laptop, not in a game) | the show's effect | its brightness |
+| Hive lost, searching (fw 1.4.3) | amber double blink every 2 s | double blink |
+| Hive lost, sleeping within a minute (battery only) | red blink every second | blink every second |
+| Going to sleep (10 min with no Hive, on battery) | three quick red flashes, then dark | — |
+| Going to sleep (Sleep all, fw 1.7.0) | one red flash, then dark | — |
+
+On battery, a controller that hears no Hive for 10 minutes sleeps
+(fw 1.4.0) at about 0.4 mA; BOOT or the GPIO4 game button wakes it.
+Since fw 1.6.0 this also happens on a plain charger, but not with a
+computer on its USB. Asleep, it wakes every 2 minutes for about a
+second to listen for the Hive, for up to 4 hours.
+
+**Sleep all (Hive and controllers fw 1.7.0).** The console's Monitor
+tab has a **Sleep all** button. While it is on, the Hive's beacon
+carries a nap flag, and every idle controller goes into deep sleep
+(one red flash). Each one wakes every 2 minutes, sees the flag still
+set, and goes back to sleep. This keeps going for as long as the Hive
+is heard, with no 4-hour limit. Any of these ends the nap:
+
+- **Wake all** on the console (controllers are back within 2 minutes)
+- the game arming a round
+- a press, or a controller woken by its button: one button press wakes
+  the whole room
+
+On the Setup tab, **Sleep all after idle** turns the nap on by itself
+after that many minutes with no round, press or game command (0 means
+never, the default, and the setting is saved on the Hive). A controller
+with a computer on its USB never naps, so bench work and flashing are
+not affected.
+
+**Radio rest (Hive and controllers fw 1.9.0, on by default).** Between
+rounds an idle controller turns its radio off and light-sleeps, waking
+just before each of the Hive's beacons (every 0.5 s) to listen, and for
+each LED blink. Nothing looks different: the slow blink keeps going.
+What changes:
+- Arming reaches a resting controller at the next beacon, so up to
+  0.5 s after the host arms, instead of at once.
+- A press wakes it at once and goes out as soon as the radio is up
+  (a few ms), carrying its true press time as always.
+- After a press or any game change it stays fully awake for 5 s, and
+  during a round (armed or locked) it never rests.
+- The Hive allows rest only while the game is reset with no round,
+  show, test or firmware update on. Setup tab: **Radio rest between
+  rounds** turns it off for the whole room (saved on the Hive).
+- A controller with a computer on its USB never rests.
+- The Controller page shows each one's share of time with the radio
+  off, and its longest radio restart.
 
 Blinks are in step on every controller, whenever each was powered on
 (fw 0.12.0): they run on BuzzAirHive's clock, sent in every beacon. A

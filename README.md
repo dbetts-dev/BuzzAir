@@ -78,6 +78,8 @@ them.
 
 | Read | For |
 | --- | --- |
+| [docs/quick-start.md](docs/quick-start.md) | **Start here:** one page from charged parts to a game ([PDF](docs/pdf/BuzzAir-Quick-Start.pdf)) |
+| [docs/manual.md](docs/manual.md) | **Operating manual:** setup, running a game, the console, numbers, shows, sleep, updates, troubleshooting ([PDF](docs/pdf/BuzzAir-Operating-Manual.pdf); rebuild with `python tools/docs_pdf/build.py`) |
 | [docs/operations.md](docs/operations.md) | Running it: the bench fleet and numbers, setting up a show, playing, flashing and maintenance, failure modes |
 | [docs/console.md](docs/console.md) | BuzzAir Console: the live laptop web page for BuzzAirHive, and how to use each screen |
 | [docs/pi-bridge.md](docs/pi-bridge.md) | Running the console on the Pi beside Brian's game (built, not yet installed) |
@@ -86,6 +88,7 @@ them.
 | [docs/integrity-tests.md](docs/integrity-tests.md) | The suite that proves BuzzAir against the wired Buzz Pico, and its results |
 | [docs/battery-test.md](docs/battery-test.md) | Measuring a controller's runtime on its cell |
 | [docs/hive-bridge.md](docs/hive-bridge.md) | Hive Bridge: the Pi replacement — console, judge and server link built and bench-tested; USB hosting of the Hive untried |
+| [docs/buzztouch.md](docs/buzztouch.md) | BuzzTouch: the 3.5" touch screen (board #21). Party mode runs a quiz with scores over ESP-NOW, no server or wire; updates by radio through the Hive (on #21, touch not yet checked) |
 | [docs/roadmap.md](docs/roadmap.md) | Next steps, open questions, planned work (R1: no power switch) |
 | [docs/history.md](docs/history.md) | What was built and verified, by date; board moves |
 | [docs/decisions.md](docs/decisions.md) | Standing constraints, design decisions and why |
@@ -94,9 +97,10 @@ them.
 | [hardware/](hardware/README.md) | Boards, pins, LEDs, datasheets, new-board checklist |
 | [docs/archive/](docs/archive/) | Superseded records: Dec 2 technical brief, Dec 3 bench recommendations |
 
-## Quick start
+## Building the firmware
 
-VS Code with the **PlatformIO IDE** extension; open this folder. No
+To run a show, see the [quick start](docs/quick-start.md). To build and
+flash: VS Code with the **PlatformIO IDE** extension; open this folder. No
 secrets file is needed.
 
 | Env | Board | Role |
@@ -105,6 +109,7 @@ secrets file is needed.
 | `controller` | ESP32-C3 SuperMini HW-466AB | bench controller |
 | `buzzair_hive` | Seeed XIAO ESP32-C3 (external antenna) | BuzzAirHive |
 | `hive_bridge` | Adafruit ESP32-S3 Feather w/ STEMMA QT | Hive Bridge ([docs/hive-bridge.md](docs/hive-bridge.md)) |
+| `buzztouch_c5` | DFRobot FireBeetle 2 ESP32-C5 + 3.5" touch (#21) | BuzzTouch party mode ([docs/buzztouch.md](docs/buzztouch.md)) |
 
 ```bash
 pio run -e controller_s3                                    # build

@@ -25,6 +25,13 @@ inline constexpr uint8_t PKT_OTA_DATA = 11;
 inline constexpr uint8_t PKT_OTA_STATUS = 12;
 inline constexpr uint8_t PKT_OTA_ACTIVATE = 13;
 inline constexpr uint8_t PKT_OTA_ABORT = 14;
+// A wireless game host, e.g. BuzzTouch (fw 1.2.0): see HostLinePacket.
+inline constexpr uint8_t PKT_HOST_HELLO = 15;
+inline constexpr uint8_t PKT_HOST_LINE = 16;
+inline constexpr uint8_t PKT_HOST_ROSTER = 17;
+// Bench power tests (fw 1.5.0): see PowerPacket.
+inline constexpr uint8_t PKT_POWER = 18;
+inline constexpr uint8_t PKT_POWER_REPORT = 19;  // fw 1.5.1, see PowerReportPacket
 
 // Game state carried in the beacon (BeaconPacket.cmd).
 inline constexpr uint8_t CMD_ARM = 1;    // macs[] = eligible (0 = all)
@@ -102,7 +109,29 @@ struct HelloPacket {
   // as null.
   int16_t temp_c10;      // chip temperature, 0.1 degC; TEMP_NOT_PRESENT = none
   uint8_t reset_reason;  // esp_reset_reason_t of this boot
+  // fw 1.7.0+. HELLO_WAKE_*; older controllers end before this (0).
+  uint8_t wake_flags;
+  // fw 1.9.0+ (radio rest). Share of the time since the last HELLO spent
+  // with the radio off, in %, and the longest radio restart in that
+  // time, us. Older controllers end before these (reported as null).
+  uint8_t rest_pct;
+  uint16_t radio_up_us;
+  // fw 1.9.1+: why it last deep-slept or restarted on its own
+  // (SLEEP_WHY_*, kept through the sleep in RTC memory; 0 = none since
+  // power-on), and in the boot before that: Hive-lost rescans and
+  // radio-rest resyncs (missed grid beacons). Older ones end before.
+  uint8_t last_sleep;
+  uint16_t prev_rescans;
+  uint16_t prev_resyncs;
 } __attribute__((packed));
+inline constexpr uint8_t SLEEP_WHY_NONE = 0, SLEEP_WHY_NO_HIVE = 1, SLEEP_WHY_NAP = 2,
+                         SLEEP_WHY_LOW_BATTERY = 3, SLEEP_WHY_BROWNOUT = 4,
+                         SLEEP_WHY_DEAF = 5;  // restart: Hive hears us, we can't hear it
+// HELLO up to and including wake_flags (fw 1.7.0-1.8.x).
+inline constexpr size_t HELLO_V3_SIZE = offsetof(HelloPacket, rest_pct);
+// This boot came out of deep sleep by a button press (sent for the first
+// NAP_WAKE_GRACE_MS): the Hive ends a nap, so one press wakes the room.
+inline constexpr uint8_t HELLO_WAKE_BUTTON = 0x01;
 // Shortest HELLO BuzzAirHive accepts: controllers before fw 0.9.0.
 inline constexpr size_t HELLO_V1_SIZE = offsetof(HelloPacket, temp_c10);
 inline constexpr int16_t TEMP_NOT_PRESENT = INT16_MIN;
@@ -174,6 +203,21 @@ inline bool espnow_rate(uint8_t mbps, wifi_phy_mode_t &mode, wifi_phy_rate_t &ra
 // vote, exactly as with the wired Pico. The game state only drives
 // the controller LEDs.
 inline constexpr uint8_t BEACON_FLAG_FORWARD_ALL = 0x01;
+// Hive fw 1.7.0+: "nap". Every idle controller that hears it goes to
+// deep sleep and rechecks every NO_HIVE_RECHECK_MS while the flag stays
+// set. Set from the console (Sleep all) or after the Hive's idle
+// timeout; cleared from the console, by a game command, or by a
+// controller woken with its button (HELLO_WAKE_BUTTON).
+inline constexpr uint8_t BEACON_FLAG_NAP = 0x02;
+// Hive fw 1.9.0+: "radio rest". Idle controllers may turn their radio
+// off between beacons and wake for each one (light sleep). The Hive
+// sets it only while nothing needs the controllers at once: the game
+// reset, no round, no show, no test, no firmware update, rest enabled.
+inline constexpr uint8_t BEACON_FLAG_REST = 0x04;
+// Hive fw 1.9.0+: this beacon is one of the regular ones, sent on a
+// fixed BEACON_INTERVAL_MS grid (not a state-change repeat), so a
+// resting controller can tell when the next one comes.
+inline constexpr uint8_t BEACON_FLAG_GRID = 0x08;
 
 // Hive -> Controllers. Broadcast. Test mode: synthetic presses so the
 // radio and the ranking can be measured without anyone pressing.
@@ -234,10 +278,20 @@ inline constexpr uint8_t SHOW_POLICE = 9;   // red / blue, alternate halves
 inline constexpr uint8_t SHOW_FILL = 10;    // light up one by one, flash
 inline constexpr uint8_t SHOW_COUNT = 11;   // blink own number (identify)
 inline constexpr uint8_t SHOW_SYNC = 12;    // flash + measured sync
-inline constexpr uint8_t SHOW_EFFECTS = 13;
+// Christmas shows (fw 1.8.0, drawn by lib/common/show_xmas.h). Older
+// controllers and BuzzLights take an effect they don't know as a stop
+// and stay dark for it.
+inline constexpr uint8_t SHOW_CANDY = 13;     // red / white stripes rolling
+inline constexpr uint8_t SHOW_BULBS = 14;     // colored C9 bulb string
+inline constexpr uint8_t SHOW_TWINKLE = 15;   // warm-white fairy lights
+inline constexpr uint8_t SHOW_REDGREEN = 16;  // red and green marching
+inline constexpr uint8_t SHOW_SNOW = 17;      // white flakes drifting, icy blue
+inline constexpr uint8_t SHOW_TREE = 18;      // green, ornaments, tinsel glints
+inline constexpr uint8_t SHOW_EFFECTS = 19;
 inline const char *const SHOW_NAMES[SHOW_EFFECTS] = {
-    "stop",    "rainbow", "wave",   "chase", "bounce", "breathe", "strobe",
-    "sparkle", "fire",    "police", "fill",  "count",  "sync"};
+    "stop",    "rainbow",   "wave",  "chase",   "bounce",  "breathe", "strobe",
+    "sparkle", "fire",      "police", "fill",   "count",   "sync",    "candycane",
+    "bulbs",   "twinkle",   "redgreen", "snow", "tree"};
 inline constexpr uint8_t SHOW_MAX_MACS = 20;
 inline constexpr uint8_t SHOW_NO_RIPPLE = 0xFF;
 inline constexpr uint32_t SHOW_RESEND_MS = 250;
@@ -308,6 +362,68 @@ inline bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
   return memcmp(a, b, 6) == 0;
 }
 
+// --- A wireless game host (fw 1.2.0) -------------------------------------
+// BuzzTouch (src/buzztouch) runs a game with no Pi, server or wire: it
+// finds the Hive by its beacon, like a strip, and the two swap the same
+// JSON lines the Pi and the Hive swap over USB. The Hive still ranks
+// every press; the host only judges, like Brian's server.
+// Host -> Hive: HostHello every HOST_HELLO_MS, unicast to the MAC the
+// beacon came from. The Hive talks to a host only while it has said
+// hello in the last HOST_SEEN_MS, so a show without one has no extra
+// traffic.
+// Both ways: HostLine, unicast (the radio acknowledges and retries).
+// Hive -> host: its USB lines that fit (presses, CLOCK_EXPIRED, ...;
+// never the big status line), plus {"w":[[id,delta_us],...]} after each
+// fairness window, a compact copy of the window diagnostic; to a podium
+// also the Pi's judge lines, shortened. Host -> Hive: any line the Pi
+// could send (game lines only from a host in party mode). The host sends each line twice,
+// HOST_REPEAT_MS apart; the receiver applies a (boot, seq) once.
+// Hive -> host: HostRoster every HOST_ROSTER_MS: numbered controllers
+// and their health, in place of the status line.
+inline constexpr uint8_t HOST_JSON_MAX = 236;
+inline constexpr uint32_t HOST_HELLO_MS = 1000;
+inline constexpr uint32_t HOST_SEEN_MS = 5000;
+inline constexpr uint32_t HOST_ROSTER_MS = 2000;
+inline constexpr uint32_t HOST_REPEAT_MS = 25;
+// What the host is doing (HostHello.mode, Hive fw 1.3.0). A Hive takes
+// game lines (anything but {"buzzair":...}) only from a host in party
+// mode, and sends a podium the judge lines it gets from the Pi or Bridge.
+// A 1.2.0 host's hello has no mode byte: it counts as party.
+inline constexpr uint8_t HOST_MODE_PARTY = 0;   // the host is the judge
+inline constexpr uint8_t HOST_MODE_PODIUM = 1;  // live view of someone else's game
+inline constexpr uint8_t HOST_MODE_REMOTE = 2;  // shows, identify, status
+inline constexpr uint8_t HOST_MODE_IDLE = 3;    // home or setup screen
+struct HostHelloPacket {
+  uint8_t type;  // PKT_HOST_HELLO
+  char fw[12];
+  uint8_t mode;  // HOST_MODE_*; absent before 1.3.0
+} __attribute__((packed));
+inline constexpr int HOST_HELLO_V1_LEN = (int)offsetof(HostHelloPacket, mode);
+struct HostLinePacket {
+  uint8_t type;   // PKT_HOST_LINE
+  uint16_t boot;  // random per boot of the sender
+  uint16_t seq;   // per line
+  uint8_t len;    // bytes of json, not NUL-terminated
+  char json[HOST_JSON_MAX];
+} __attribute__((packed));
+inline constexpr int HOST_LINE_HEADER_LEN = (int)offsetof(HostLinePacket, json);
+// health: 0 unknown, 1 alive, 2 stale, 3 offline (the status line's
+// names). battery_mv 0: not reported.
+struct HostRosterEntry {
+  uint8_t id;
+  uint8_t health;
+  int8_t rssi;
+  uint16_t battery_mv;
+} __attribute__((packed));
+struct HostRosterPacket {
+  uint8_t type;  // PKT_HOST_ROSTER
+  uint8_t channel;
+  char fw[12];
+  uint8_t count;
+  HostRosterEntry c[20];
+} __attribute__((packed));
+inline constexpr int HOST_ROSTER_HEADER_LEN = (int)offsetof(HostRosterPacket, c);
+
 // --- Controller firmware updates over ESP-NOW (fw 0.18.0) --------------
 // The Hive holds the new image (staged in its spare app slot) and
 // broadcasts it to every controller at once, numbered chunk by chunk
@@ -339,7 +455,9 @@ enum : uint8_t {
   OTA_ERR_IMAGE = 5,      // not an ESP32 image, wrong chip or board
   OTA_ERR_FLASH = 6       // flash write or erase failed
 };
-inline constexpr int16_t OTA_MIN_BATTERY_MV = 3700;
+// An update cut short by a brownout never boots the new slot; the old firmware
+// keeps running, so the floor only has to cover the ~40 s download.
+inline constexpr int16_t OTA_MIN_BATTERY_MV = 3500;
 
 // Hive -> controllers, broadcast (3x). only_mac all zero = everyone.
 struct OtaBeginPacket {
@@ -382,3 +500,66 @@ struct OtaSessionPacket {
   uint8_t type;  // PKT_OTA_ACTIVATE or PKT_OTA_ABORT
   uint16_t session;
 } __attribute__((packed));
+
+// --- Power lab (fw 1.5.0, bench only) ----------------------------------
+// Hive -> one controller, broadcast 3x 20 ms apart (the controller acts
+// once per seq). Puts the controller in a test setting for hold_s
+// seconds, then it goes back to normal by itself, so a setting that
+// silences the radio still comes back. tools/power_matrix.py steps
+// through settings while reading the AirMeter. hold_s 0 = back to
+// normal now. Never on show day: the radio settings below can make a
+// controller miss the game state.
+//   radio POWER_RADIO_ON: listening all the time (normal).
+//   POWER_RADIO_PS: ESP-NOW power save: the radio listens for
+//     window_ms in every interval_ms and dozes in between.
+//   POWER_RADIO_LIGHT: awake (radio on) window_ms, then light sleep
+//     for the rest of interval_ms (CPU and radio off; a button wakes it).
+//   POWER_RADIO_OFF: Wi-Fi stopped for hold_s; restarts after.
+//   POWER_RADIO_DEEP: deep sleep for hold_s (timer or a button wakes;
+//     the controller boots as from power-on).
+// cpu_mhz 0, tx_qdbm 0 (quarter dBm, 8..84), hello_s 0: unchanged.
+// led: POWER_LED_*. flags: POWER_FLAG_*.
+inline constexpr uint8_t POWER_RADIO_ON = 0;
+inline constexpr uint8_t POWER_RADIO_PS = 1;
+inline constexpr uint8_t POWER_RADIO_LIGHT = 2;
+inline constexpr uint8_t POWER_RADIO_OFF = 3;
+inline constexpr uint8_t POWER_RADIO_DEEP = 4;
+inline constexpr uint8_t POWER_LED_GAME = 0;   // normal game LED
+inline constexpr uint8_t POWER_LED_OFF = 1;
+inline constexpr uint8_t POWER_LED_WHITE = 2;  // full brightness white
+inline constexpr uint8_t POWER_FLAG_NO_SENSORS = 1;  // no battery/temp reads
+inline constexpr uint8_t POWER_FLAG_MARKER = 2;  // 200 ms white flash at the start
+// Light sleep variants (fw 1.5.1), to find what keeps its floor up:
+inline constexpr uint8_t POWER_FLAG_LIGHT_PS = 4;  // modem sleep on during the step
+inline constexpr uint8_t POWER_FLAG_LIGHT_WIFI_OFF = 8;  // Wi-Fi stopped for each sleep
+struct PowerPacket {
+  uint8_t type;  // PKT_POWER
+  uint16_t seq;
+  uint8_t mac[6];  // the controller this is for
+  uint16_t hold_s;
+  uint8_t radio;   // POWER_RADIO_*
+  uint16_t interval_ms;
+  uint16_t window_ms;
+  uint16_t cpu_mhz;
+  uint8_t tx_qdbm;
+  uint8_t led;     // POWER_LED_*
+  uint8_t hello_s;
+  uint8_t flags;   // POWER_FLAG_*
+} __attribute__((packed));
+
+// Controller -> Hive, broadcast once when a test setting ends (fw
+// 1.5.1). USB serial goes dead after the S3's first light sleep, so the
+// counts come back by radio. The Hive prints {"buzzair":"power_done",...}.
+// early: sleeps that ended before 90 % of the time asked (a wake-up
+// other than the timer).
+struct PowerReportPacket {
+  uint8_t type;  // PKT_POWER_REPORT
+  uint16_t seq;  // the PowerPacket's
+  uint8_t radio;
+  uint32_t held_ms;
+  uint32_t sleeps;
+  uint32_t rejected;
+  uint32_t early;
+  uint32_t slept_ms;  // total time in light sleep
+} __attribute__((packed));
+

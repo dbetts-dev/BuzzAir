@@ -1,0 +1,2 @@
+time,board,id,mac,fw,step,settings,avg_ma,vs_baseline_ma,peak_ma,min_ma,cell_v,samples,back_s,rssi,temp_c,sleeps,rejected,early,slept_pct
+2026-12-17 16:59:57,#16,11,10:BD:A3:CE:82:E4,1.5.2,light_10,"{""radio"": ""light"", ""interval_ms"": 500, ""window_ms"": 50}",18.80,,61,13.0,3.852,301,,,,,,,
