@@ -10,6 +10,7 @@ Which board is which controller: `docs/operations.md`.
 | `xiao-esp32c3/` | Seeed XIAO ESP32-C3 — BuzzAirHive (board 13) and spare (14) |
 | `adafruit-esp32-s3-feather-5323/` | Adafruit ESP32-S3 Feather — Hive Bridge (board 10), planned |
 | `adafruit-oled-938/` | Adafruit 1.3" 128x64 OLED — Hive Bridge's screen |
+| `buzztouch-case/` | BuzzTouch case (DFR0669 3.5" touch + FireBeetle 2 C5 + 2000 mAh): front bezel v1 |
 | `common/` | Parts not tied to one board: battery, power switch, LED strip, cables, light pipe, buttons, housings, Brian's Pi and Pico |
 
 BuzzAirHive is a XIAO ESP32-C3 with an external U.FL antenna (board
