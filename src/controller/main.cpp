@@ -1795,6 +1795,8 @@ static bool draw_lab_led() {
 static void strip_update() {
   // Writing 14 pixels takes ~0.4 ms: presses go first.
   if (isr_press_pending || presses_pending()) return;
+  if (led_strip_serial_test(game_state == GameState::IDLE && !show_on && !soak_active &&
+                            !ota_busy() && !power_lab_active())) return;
   StripLook look = StripLook::DARK;
   StripPx c{0, 0, 0};
   if (power_lab_active() || soak_active || ota_busy()) {

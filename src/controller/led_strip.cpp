@@ -25,6 +25,7 @@ uint32_t look_since = 0;
 uint32_t wrote_ms = 0;
 uint32_t budget_ma = LED_STRIP_MAX_MA;
 StripPx drawn[N];
+uint32_t writes = 0, write_fails = 0, write_max_us = 0;
 
 void power(bool on) {
   if (on == powered) return;
@@ -50,7 +51,11 @@ void write_px(const StripPx *px) {
       }
     }
   }
-  rmtWrite(LED_STRIP_PIN, sym, k, 20);
+  const uint32_t t0 = micros();
+  if (!rmtWrite(LED_STRIP_PIN, sym, k, 20)) write_fails++;
+  const uint32_t took = micros() - t0;
+  if (took > write_max_us) write_max_us = took;
+  writes++;
   memcpy(drawn, px, sizeof(drawn));
   wrote_ms = millis();
 }
@@ -109,6 +114,107 @@ void led_strip_show(StripLook look, StripPx c) {
   StripPx px[N];
   strip_frame(look, millis() - look_since, c, px, N);
   draw(px);
+}
+
+// --- Test over serial ------------------------------------------------------
+namespace {
+
+struct TestStep {
+  const char *name;
+  uint16_t ms;
+};
+constexpr TestStep TEST[] = {
+    {"count: one white pixel walks 1 to 14", N * 400},
+    {"all red", 3000},
+    {"all green", 3000},
+    {"all blue", 3000},
+    {"armed: soft white", 4000},
+    {"winner: three green flashes, then steady", 4000},
+    {"hive lost: first pixel amber", 3000},
+    {"white at the limit", 3000},
+    {"dark", 3000},
+};
+constexpr int TEST_N = sizeof(TEST) / sizeof(TEST[0]);
+constexpr uint32_t TEST_MAX_MS = 10UL * 60UL * 1000UL;
+bool test_on = false, test_hold = false;
+int test_step = 0;
+uint32_t test_from = 0, test_step_from = 0;
+
+void test_go(int step) {
+  test_step = step;
+  test_step_from = millis();
+  Serial.printf("[strip] test %d: %s\n", step, TEST[step].name);
+}
+
+void test_stop(const char *why) {
+  if (!test_on) return;
+  test_on = false;
+  StripPx px[N] = {};
+  write_px(px);
+  power(false);
+  look_now = StripLook::DARK;
+  Serial.printf("[strip] test stopped (%s)\n", why);
+}
+
+void test_command(const char *line) {
+  if (strncmp(line, "strip ", 6) != 0) return;
+  const char *arg = line + 6;
+  if (!strcmp(arg, "state")) {
+    Serial.printf("[strip] ready=%d power=%d limit=%u mA writes=%u failed=%u longest_us=%u\n",
+                  ready, powered, (unsigned)budget_ma, (unsigned)writes,
+                  (unsigned)write_fails, (unsigned)write_max_us);
+  } else if (!strcmp(arg, "stop")) {
+    test_stop("asked");
+  } else if (ready && (!strcmp(arg, "test") || (arg[0] >= '0' && arg[0] < '0' + TEST_N && !arg[1]))) {
+    test_on = true;
+    test_hold = arg[0] != 't';
+    test_from = millis();
+    test_go(test_hold ? arg[0] - '0' : 0);
+  } else {
+    Serial.println("[strip] commands: strip test | strip 0-8 | strip stop | strip state");
+  }
+}
+
+void test_draw() {
+  StripPx px[N] = {};
+  const uint32_t t = millis() - test_step_from;
+  switch (test_step) {
+    case 0: px[(t / 400) % N] = {40, 40, 40}; break;
+    case 1: strip_frame(StripLook::SHOW, t, {64, 0, 0}, px, N); break;
+    case 2: strip_frame(StripLook::SHOW, t, {0, 64, 0}, px, N); break;
+    case 3: strip_frame(StripLook::SHOW, t, {0, 0, 64}, px, N); break;
+    case 4: strip_frame(StripLook::ARMED, t, {}, px, N); break;
+    case 5: strip_frame(StripLook::WIN, t, {}, px, N); break;
+    case 6: strip_frame(StripLook::LOST, t, {102, 36, 0}, px, N); break;
+    case 7: strip_frame(StripLook::SHOW, t, {255, 255, 255}, px, N); break;
+    default: break;
+  }
+  draw(px);
+}
+
+}  // namespace
+
+bool led_strip_serial_test(bool allowed) {
+  static char line[24];
+  static uint8_t len = 0;
+  while (Serial.available()) {
+    const char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      line[len] = 0;
+      if (len) test_command(line);
+      len = 0;
+    } else if (len < sizeof(line) - 1) {
+      line[len++] = c;
+    }
+  }
+  if (!test_on) return false;
+  if (!allowed) test_stop("a game or update started");
+  else if (millis() - test_from > TEST_MAX_MS) test_stop("10 minutes");
+  if (!test_on) return false;
+  if (!test_hold && millis() - test_step_from >= TEST[test_step].ms)
+    test_go((test_step + 1) % TEST_N);
+  if (millis() - wrote_ms >= LED_STRIP_FRAME_MS) test_draw();
+  return true;
 }
 
 void led_strip_demo_check() {

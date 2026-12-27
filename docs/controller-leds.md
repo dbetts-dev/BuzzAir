@@ -60,6 +60,11 @@ winner, red, blue, white at the limit, power cut, powered but dark. Put the
 AirMeter in the cell lead and note each one. RST or 10 minutes untouched
 goes back to normal.
 
+Or over USB serial, in the running controller, while no round is on:
+`strip test` runs count (one pixel walking), red, green, blue, armed,
+winner, Hive lost, white at the limit and dark, round and round; `strip 0`
+to `strip 8` hold one; `strip stop`; `strip state` prints write counters.
+
 To measure: dark with power cut and with power on, armed, winner, white at
 the limit, and whether the board restarts on a low cell.
 
