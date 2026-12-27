@@ -124,7 +124,7 @@ struct TestStep {
   uint16_t ms;
 };
 constexpr TestStep TEST[] = {
-    {"count: one white pixel walks 1 to 14", N * 400},
+    {"count: one white pixel walks the strip", N * 400},
     {"all red", 3000},
     {"all green", 3000},
     {"all blue", 3000},

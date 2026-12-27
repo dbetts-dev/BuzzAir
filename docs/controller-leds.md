@@ -44,6 +44,8 @@ The pictures come from `tools/draw_led_strip_wiring.py`.
 
 Looks and limits: `lib/common/strip_look.h` (test:
 `tests/strip_look_test.cpp`) and `LED_STRIP_*` in `lib/common/config.h`.
+The number of LEDs is `LED_STRIP_COUNT` there (14), or
+`-D LED_STRIP_COUNT=13` in the build flags; nothing else changes.
 Every frame is dimmed to fit **200 mA**, or 80 mA once the reported cell is
 under 3.5 V. The XIAO C3 reports no cell voltage without its divider, so it
 always uses 200. The estimate counts 20 mA per color at full plus 1 mA per
