@@ -27,7 +27,12 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
+// 7 characters at most (HelloPacket.fw_version).
+#ifdef BUZZAIR_LED_STRIP
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.11L";  // L = LED strip build
+#else
 inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.11";
+#endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -242,6 +247,32 @@ inline constexpr uint32_t BAT_SENSE_FITTED_MIN_MV = 300;
 // Production customer button (both boards): GPIO4 + GND, 2 wires
 // from the existing button contacts. See README.
 inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
+
+#ifdef BUZZAIR_LED_STRIP
+// The controller's own WS2812B strip (prototype, envs controller_*_leds;
+// docs/controller-leds.md). Data on GPIO5 on both boards (XIAO C3: D3).
+// Power switch, high = on: GPIO6 on the S3, GPIO10 (D10) on the XIAO C3,
+// whose GPIO6 has a pull-up at reset that could turn the strip on.
+#ifndef LED_STRIP_COUNT
+#define LED_STRIP_COUNT 14
+#endif
+inline constexpr uint8_t LED_STRIP_PIN = 5;
+#ifdef BUZZAIR_S3
+inline constexpr uint8_t LED_STRIP_POWER_PIN = 6;
+#else
+inline constexpr uint8_t LED_STRIP_POWER_PIN = 10;
+#endif
+// The strip runs from the cell, next to a board that itself peaks at a
+// few hundred mA on radio sends: frames are dimmed to fit this estimate
+// (strip_look.h), less once the reported cell is under LED_STRIP_LOW_MV.
+inline constexpr uint32_t LED_STRIP_MAX_MA = 200;
+inline constexpr uint32_t LED_STRIP_LOW_MA = 80;
+inline constexpr int LED_STRIP_LOW_MV = 3500;
+inline constexpr uint32_t LED_STRIP_POWER_UP_MS = 2;
+inline constexpr uint32_t LED_STRIP_FRAME_MS = 20;
+inline constexpr uint32_t LED_STRIP_DEMO_HOLD_MS = 3000;
+inline constexpr uint32_t LED_STRIP_DEMO_IDLE_MS = 10UL * 60UL * 1000UL;
+#endif
 
 // Battery. C3 SuperMini: none. XIAO C3: only with the added divider.
 // S3 SuperMini (published schematic, to be confirmed on our boards):

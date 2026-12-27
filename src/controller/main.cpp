@@ -47,6 +47,7 @@
 #include "packet.h"
 #include "show_xmas.h"
 #include "ota.h"
+#include "led_strip.h"
 #include "power_lab.h"
 
 // --- State shared with the ISR -------------------------------------------
@@ -1241,9 +1242,12 @@ static void hive_lost_led_write(bool on, bool red) {
   else if (red) led_write_rgb(255, 0, 0);
   else led_write_rgb(255, 90, 0);  // amber
 #else
-  (void)red;
   led_level(on ? 255 : 0);
 #endif
+  // The strip repeats it on one pixel (the XIAO C3 has no other LED).
+  led_strip_show(StripLook::LOST, !on   ? StripPx{0, 0, 0}
+                                  : red ? StripPx{102, 0, 0}
+                                        : StripPx{102, 36, 0});
 }
 
 static void draw_hive_lost_led() {
@@ -1306,6 +1310,7 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
                : strstr(why, "brownout") ? SLEEP_WHY_BROWNOUT
                                            : SLEEP_WHY_NO_HIVE);
   }
+  led_strip_show(StripLook::DARK);
   rtc_channel = espnow_channel;
   if (recheck) esp_sleep_enable_timer_wakeup((uint64_t)NO_HIVE_RECHECK_MS * 1000ULL);
   Serial.flush();
@@ -1526,6 +1531,7 @@ static uint8_t rest_block() {
   if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
   if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
   if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
+  if (led_strip_lit()) return REST_BLOCK_BUSY;
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
   if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
@@ -1784,6 +1790,33 @@ static bool draw_lab_led() {
   return true;
 }
 
+// The LED strip follows the game LED's state. Hive lost is drawn by
+// hive_lost_led_write, which also runs during the channel scan.
+static void strip_update() {
+  // Writing 14 pixels takes ~0.4 ms: presses go first.
+  if (isr_press_pending || presses_pending()) return;
+  StripLook look = StripLook::DARK;
+  StripPx c{0, 0, 0};
+  if (power_lab_active() || soak_active || ota_busy()) {
+    // dark: keep bench numbers and updates free of it
+  } else if (hive_lost()) {
+    return;
+  } else if (show_on && game_state == GameState::IDLE) {
+    // As a white pulse or a strobe may be up for only 50 ms, the strip
+    // follows within LED_STRIP_FRAME_MS of the board's own LED.
+    const uint32_t rgb = show_last_rgb == 0xFFFFFFFF ? 0 : show_last_rgb;
+    const uint32_t b = show.brightness ? show.brightness : 40;
+    c = {(uint8_t)((rgb >> 16 & 0xFF) * b / 255), (uint8_t)((rgb >> 8 & 0xFF) * b / 255),
+         (uint8_t)((rgb & 0xFF) * b / 255)};
+    look = StripLook::SHOW;
+  } else if (led_pattern == LedPattern::SOLID) {
+    look = StripLook::ARMED;
+  } else if (led_pattern == LedPattern::FAST_BLINK) {
+    look = StripLook::WIN;
+  }
+  led_strip_show(look, c);
+}
+
 void setup() {
   ota_boot_check();
 #ifdef BUZZAIR_TEST_CRASH
@@ -1904,6 +1937,8 @@ void setup() {
 #else
   led_write(false);
 #endif
+  led_strip_demo_check();
+  led_strip_begin();
   pinMode(BUTTON_PIN, INPUT_PULLUP);
   pinMode(CUSTOMER_BUTTON_PIN, INPUT_PULLUP);
 
@@ -1981,6 +2016,7 @@ void loop() {
     hive_lost_drawn = false;
     led_update();
   }
+  strip_update();
 
   // Held-at-arm release: this must be polled every loop, NOT only
   // when a press interrupt fires. The button interrupt is FALLING
@@ -2022,6 +2058,7 @@ void loop() {
     if (millis() - batt_ms > 2000 && !power_lab_sensors_off()) {
       batt_ms = millis();  // the ADC read is not for every pass
       batt = read_battery_mv();
+      led_strip_battery(batt);
       if (!power_lab_active()) {
         no_hive_sleep_check();
         nap_check();

@@ -3,6 +3,9 @@
 On hand: BTF-LIGHTING WS2812B strip, 160 LEDs/m, 5 V only. Nothing is
 wired or built yet.
 
+Prototype wiring for 14 pixels on a controller, S3 and XIAO C3:
+`docs/controller-leds.md`.
+
 Planned (`docs/roadmap.md`): 1–3 pixels cut from the input end as a
 BuzzAirHive status light, keeping the factory wires.
 
