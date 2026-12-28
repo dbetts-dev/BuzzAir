@@ -1,6 +1,6 @@
-# 14 LEDs on a controller (prototype)
+# 13 LEDs on a controller (prototype)
 
-A 14-pixel piece of the WS2812B strip on a battery-powered controller.
+A 13-pixel piece (14 until Dec 28; the case's ring holds 13) of the WS2812B strip on a battery-powered controller.
 **Compiles; not yet on hardware, nothing below is measured.**
 
 | | S3 SuperMini | XIAO ESP32-C3 |
@@ -24,7 +24,7 @@ The pictures come from `tools/draw_led_strip_wiring.py`.
   spec: expect blue and white to fade first. To be seen on ours.
 - **The switch** (AO3401A P-MOSFET, 2N3904, 100k / 10k / 100k) is what
   makes it workable on a cell: each pixel draws 0.6–1 mA doing nothing, so
-  14 add 8–14 mA to a controller that rests at 2–5 mA. A bare GPIO can't
+  13 add 8–13 mA to a controller that rests at 2–5 mA. A bare GPIO can't
   drive the MOSFET: 3.3 V on the gate of a part fed 4.2 V leaves it partly
   on. R3 keeps the strip off while the chip sleeps or boots.
 - C1 is on the cell side of the switch, so turning the strip on doesn't
@@ -44,8 +44,8 @@ The pictures come from `tools/draw_led_strip_wiring.py`.
 
 Looks and limits: `lib/common/strip_look.h` (test:
 `tests/strip_look_test.cpp`) and `LED_STRIP_*` in `lib/common/config.h`.
-The number of LEDs is `LED_STRIP_COUNT` there (14), or
-`-D LED_STRIP_COUNT=13` in the build flags; nothing else changes.
+The number of LEDs is `LED_STRIP_COUNT` there (13), or
+`-D LED_STRIP_COUNT=14` in the build flags; nothing else changes.
 Every frame is dimmed to fit **200 mA**, or 80 mA once the reported cell is
 under 3.5 V. The XIAO C3 reports no cell voltage without its divider, so it
 always uses 200. The estimate counts 20 mA per color at full plus 1 mA per

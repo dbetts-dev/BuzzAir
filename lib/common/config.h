@@ -254,7 +254,7 @@ inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 // Power switch, high = on: GPIO6 on the S3, GPIO10 (D10) on the XIAO C3,
 // whose GPIO6 has a pull-up at reset that could turn the strip on.
 #ifndef LED_STRIP_COUNT
-#define LED_STRIP_COUNT 14
+#define LED_STRIP_COUNT 13  // what the wand cap case holds
 #endif
 inline constexpr uint8_t LED_STRIP_PIN = 5;
 #ifdef BUZZAIR_S3
