@@ -1131,7 +1131,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
     // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
     // v5 (Hive 0.12.0+): the Hive's clock, for the blink patterns.
-    if (len >= (int)sizeof(BeaconPacket)) {
+    if (len >= BEACON_V5_LEN) {
       const uint32_t cand = rx_us - b->host_us;
       const int32_t d = (int32_t)(cand - host_offset_us);
       if (!host_clock_ok || d < 0 || d > 20000) {
@@ -1141,6 +1141,8 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       }
       host_clock_ok = true;
     }
+    // v6 (Hive 1.9.13+): brightness of an LED strip.
+    if (len > BEACON_V5_LEN) led_strip_level(b->strip_pct);
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
       beacon_seen = true;
@@ -1236,6 +1238,19 @@ static bool hive_lost() {
   return ms_since(last_hive_heard_ms) > BEACON_LOST_MS;
 }
 
+// Hive lost and going to sleep, on the strip: red or amber, dim.
+static void strip_status(bool on, bool red) {
+#ifdef BUZZAIR_LED_STRIP
+  constexpr uint8_t L = LED_STRIP_IDLE_LEVEL;
+  led_strip_show(!on   ? StripPx{0, 0, 0}
+                 : red ? StripPx{L, 0, 0}
+                       : StripPx{L, (uint8_t)(L * 90 / 255), 0});
+#else
+  (void)on;
+  (void)red;
+#endif
+}
+
 static void hive_lost_led_write(bool on, bool red) {
 #ifdef BUZZAIR_S3
   if (!on) led_write_rgb(0, 0, 0);
@@ -1244,10 +1259,7 @@ static void hive_lost_led_write(bool on, bool red) {
 #else
   led_level(on ? 255 : 0);
 #endif
-  // The strip repeats it on one pixel (the XIAO C3 has no other LED).
-  led_strip_show(StripLook::LOST, !on   ? StripPx{0, 0, 0}
-                                  : red ? StripPx{102, 0, 0}
-                                        : StripPx{102, 36, 0});
+  strip_status(on, red);
 }
 
 static void draw_hive_lost_led() {
@@ -1310,11 +1322,12 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
                : strstr(why, "brownout") ? SLEEP_WHY_BROWNOUT
                                            : SLEEP_WHY_NO_HIVE);
   }
-  led_strip_show(StripLook::DARK);
+  strip_status(false, false);
   rtc_channel = espnow_channel;
   if (recheck) esp_sleep_enable_timer_wakeup((uint64_t)NO_HIVE_RECHECK_MS * 1000ULL);
   Serial.flush();
   for (uint8_t i = 0; i < flashes; i++) {
+    strip_status(true, true);
 #ifdef BUZZAIR_S3
     led_write_rgb(255, 0, 0);
     delay(120);
@@ -1324,6 +1337,7 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
     delay(120);
     led_level(0);
 #endif
+    strip_status(false, false);
     delay(120);
   }
   TEST_MARK(11);
@@ -1549,7 +1563,7 @@ static uint8_t rest_block() {
   if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
   if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
   if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
-  if (led_strip_lit()) return REST_BLOCK_BUSY;
+  if (led_strip_testing()) return REST_BLOCK_BUSY;
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
   if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
@@ -1586,9 +1600,11 @@ static bool rest_sleep_until(uint32_t until_us) {
   // keeps it awake), so latching the pin's level holds it.
   gpio_hold_en((gpio_num_t)LED_PIN);
 #endif
+  led_strip_hold(true);  // the pixels keep their color without data
   const uint32_t t0 = micros();
   const bool slept = esp_light_sleep_start() == ESP_OK;
   const uint32_t woke = micros();
+  led_strip_hold(false);
 #ifndef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);
 #endif
@@ -1613,6 +1629,8 @@ static bool rest_sleep_until(uint32_t until_us) {
   }
   return by_button;
 }
+
+static void strip_follow();
 
 static void rest_tick() {
   if (rest_waiting) {
@@ -1689,11 +1707,17 @@ static void rest_tick() {
       const uint32_t t = micros();
       const uint32_t host_ms = (t - host_offset_us) / 1000;
       const uint32_t edge = t + (500 - host_ms % 500) * 1000UL + 300;
-      if ((int32_t)(seg - edge) > 2000) seg = edge;
+#ifdef BUZZAIR_LED_STRIP
+      constexpr int32_t EDGE_ROOM_US = 5000;  // switching the strip on takes ~3 ms
+#else
+      constexpr int32_t EDGE_ROOM_US = 2000;
+#endif
+      if ((int32_t)(seg - edge) > EDGE_ROOM_US) seg = edge;
     }
     if (rest_sleep_until(seg)) break;  // a press: radio up now
     led_update();
     if ((int32_t)(micros() - wake_at) >= -1000) break;
+    strip_follow();  // not at the last wake: the radio must be up in time
   }
   // fw 1.9.11: a press that began just as a timer wake started was
   // reported as the timer, and its falling edge came while the edge
@@ -1815,33 +1839,43 @@ static bool draw_lab_led() {
   return true;
 }
 
-// The LED strip follows the game LED's state. Hive lost is drawn by
-// hive_lost_led_write, which also runs during the channel scan.
-static void strip_update() {
-  // Writing 14 pixels takes ~0.4 ms: presses go first.
-  if (isr_press_pending || presses_pending()) return;
-  if (led_strip_serial_test(game_state == GameState::IDLE && !show_on && !soak_active &&
-                            !ota_busy() && !power_lab_active())) return;
-  StripLook look = StripLook::DARK;
+// Copies what the onboard LED shows onto the whole strip. Hive lost is
+// drawn by hive_lost_led_write, which also runs during the channel scan.
+static void strip_follow() {
+#ifdef BUZZAIR_LED_STRIP
   StripPx c{0, 0, 0};
+  bool blinking = false;  // keep the strip powered between fast changes
   if (power_lab_active() || soak_active || ota_busy()) {
     // dark: keep bench numbers and updates free of it
   } else if (hive_lost()) {
     return;
   } else if (show_on && game_state == GameState::IDLE) {
-    // As a white pulse or a strobe may be up for only 50 ms, the strip
-    // follows within LED_STRIP_FRAME_MS of the board's own LED.
+    // The show's color at the strip's own brightness: the show's
+    // "brightness" is for the onboard LEDs and BuzzLight.
     const uint32_t rgb = show_last_rgb == 0xFFFFFFFF ? 0 : show_last_rgb;
-    const uint32_t b = show.brightness ? show.brightness : 40;
-    c = {(uint8_t)((rgb >> 16 & 0xFF) * b / 255), (uint8_t)((rgb >> 8 & 0xFF) * b / 255),
-         (uint8_t)((rgb & 0xFF) * b / 255)};
-    look = StripLook::SHOW;
-  } else if (led_pattern == LedPattern::SOLID) {
-    look = StripLook::ARMED;
-  } else if (led_pattern == LedPattern::FAST_BLINK) {
-    look = StripLook::WIN;
+    c = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+    blinking = true;
+  } else {
+    blinking = led_pattern == LedPattern::FAST_BLINK;
+    if (led_on) {
+      switch (led_pattern) {
+        case LedPattern::SOLID: c = {255, 255, 255}; break;
+        case LedPattern::FAST_BLINK: c = {0, 255, 0}; break;
+        case LedPattern::SLOW_BLINK: c = {0, 0, LED_STRIP_IDLE_LEVEL}; break;
+        case LedPattern::OFF: break;
+      }
+    }
   }
-  led_strip_show(look, c);
+  led_strip_show(c, blinking);
+#endif
+}
+
+static void strip_update() {
+  // Writing the strip takes ~0.4 ms: presses go first.
+  if (isr_press_pending || presses_pending()) return;
+  if (led_strip_serial_test(game_state == GameState::IDLE && !show_on && !soak_active &&
+                            !ota_busy() && !power_lab_active())) return;
+  strip_follow();
 }
 
 void setup() {

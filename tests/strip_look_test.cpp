@@ -12,50 +12,75 @@ static int bad = 0;
   } while (0)
 
 int main() {
-  constexpr int N = 14;
+  constexpr int N = 13;
   StripPx px[N];
 
   // No color, at any budget used, goes over it; hue is kept.
-  for (uint32_t budget : {80u, 200u}) {
+  for (uint32_t budget : {80u, 300u, 400u, 806u}) {
     for (int r = 0; r < 256; r += 15)
       for (int g = 0; g < 256; g += 15)
         for (int b = 0; b < 256; b += 15) {
-          strip_frame(StripLook::SHOW, 0, {(uint8_t)r, (uint8_t)g, (uint8_t)b}, px, N);
+          strip_fill(px, N, {(uint8_t)r, (uint8_t)g, (uint8_t)b}, 100);
           strip_limit(px, N, budget);
           CHECK(strip_ma(px, N) <= budget);
           if (r > g) CHECK(px[0].r >= px[0].g);
         }
   }
   // A budget under the dark draw: black, no wrap-around.
-  strip_frame(StripLook::SHOW, 0, {255, 255, 255}, px, N);
+  strip_fill(px, N, {255, 255, 255}, 100);
   strip_limit(px, N, 5);
-  CHECK(px[0].r == 0 && px[13].b == 0);
+  CHECK(px[0].r == 0 && px[N - 1].b == 0);
 
-  // Armed is not dimmed at the normal budget.
-  strip_frame(StripLook::ARMED, 0, {}, px, N);
-  printf("armed %u mA\n", strip_ma(px, N));
-  strip_limit(px, N, 200);
-  CHECK(px[0].r == 26 && px[13].b == 26);
+  // 100 % is really full white at the full budget, on every pixel.
+  strip_fill(px, N, {255, 255, 255}, 100);
+  printf("white %u mA\n", strip_ma(px, N));
+  strip_limit(px, N, N * 62);
+  CHECK(px[0].r == 255 && px[N - 1].b == 255);
+  strip_fill(px, N, {0, 255, 0}, 100);
+  printf("green %u mA\n", strip_ma(px, N));
+  strip_fill(px, N, {0, 0, 40}, 100);
+  printf("idle blue %u mA while lit\n", strip_ma(px, N));
 
-  // Winner: lit at once, three flashes, then steady green.
-  int flashes = 0;
-  bool on = false;
-  for (uint32_t t = 0; t < 750; t++) {
-    strip_frame(StripLook::WIN, t, {}, px, N);
-    if (px[0].g && !on) flashes++;
-    on = px[0].g;
-    if (t == 0) CHECK(on);
+  // The console's level: 0 is off, over 100 is 100.
+  strip_fill(px, N, {255, 100, 0}, 50);
+  CHECK(px[5].r == 127 && px[5].g == 50 && px[5].b == 0);
+  strip_fill(px, N, {255, 255, 255}, 0);
+  CHECK(px[0].r == 0);
+  strip_fill(px, N, {255, 255, 255}, 200);
+  CHECK(px[0].r == 255);
+
+  // Cell tiers: mid until a reading, and 100 mV to climb back.
+  StripBudget b{806, 400, 80, 300, 3700, 3500};
+  CHECK(b.ma() == 400);
+  b.cell(3750); CHECK(b.ma() == 400);
+  b.cell(3800); CHECK(b.ma() == 806);
+  b.cell(3710); CHECK(b.ma() == 806);
+  b.cell(3690); CHECK(b.ma() == 400);
+  b.cell(3790); CHECK(b.ma() == 400);
+  b.cell(3490); CHECK(b.ma() == 80);
+  b.cell(3590); CHECK(b.ma() == 80);
+  b.cell(3610); CHECK(b.ma() == 400);
+  b.cell(4200); CHECK(b.ma() == 806);
+
+  // Full white: held back after 20 to 40 s, and it stays held back
+  // (no pumping); free again after a dark rest.
+  uint32_t ms = 0, held = 0;
+  int changes = 0;
+  bool was = false;
+  for (; ms < 600000; ms += 20) {
+    b.spent(b.ma() < 806 ? b.ma() : 806, 20);
+    if (b.warm && !held) held = ms;
+    if (b.warm != was) changes++;
+    was = b.warm;
   }
-  CHECK(flashes == 3);
-  for (uint32_t t : {750u, 5000u, 4000000000u}) {
-    strip_frame(StripLook::WIN, t, {}, px, N);
-    CHECK(px[0].g == 102 && px[0].r == 0 && px[13].g == 102);
-  }
-  printf("winner steady %u mA\n", strip_ma(px, N));
+  printf("full white for %u s\n", held / 1000);
+  CHECK(held > 20000 && held < 40000 && changes == 1 && b.ma() == 300);
+  for (ms = 0; ms < 60000; ms += 500) b.spent(0, 500);
+  CHECK(b.ma() == 806);
+  // Winner green blinking, or steady green, for 10 minutes: never.
+  for (ms = 0; ms < 600000; ms += 20) b.spent(273, 20);
+  CHECK(!b.warm);
 
-  // Hive lost: one pixel.
-  strip_frame(StripLook::LOST, 0, {102, 36, 0}, px, N);
-  CHECK(px[0].r == 102 && px[1].r == 0 && px[13].r == 0);
   printf(bad ? "%d failed\n" : "all passed\n", bad);
   return bad != 0;
 }

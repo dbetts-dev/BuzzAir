@@ -77,6 +77,10 @@
 //                               between beacons (BEACON_FLAG_REST).
 //                               Off = they listen all the time, as
 //                               before 1.9.0. Answers {"buzzair":"rest"}
+//   {"buzzair":"strip_level","pct":60}  brightness of the controllers'
+//                               own LED strips in games and shows, 0-100
+//                               (fw 1.9.13, default 100, stored in NVS;
+//                               in the beacon). Without "pct": report it
 //   {"buzzair":"nap","idle_min":30}  nap by itself after this long with
 //                               no game command or press (0 = never,
 //                               the default); stored in NVS
@@ -574,6 +578,7 @@ static bool nap_on = false;
 static uint16_t nap_idle_min = 0;   // 0 = only from the console
 // Radio rest (fw 1.9.0): see BEACON_FLAG_REST and rest_now.
 static bool rest_on = true;
+static uint8_t strip_pct = 100;  // controllers' LED strips (beacon v6)
 static uint32_t activity_ms = 0;    // last game command or press
 static void nap_set(bool on, const char *why);  // nap, below
 
@@ -1498,6 +1503,7 @@ static void send_status() {
   doc["nap"] = nap_on;
   doc["nap_idle_min"] = nap_idle_min;
   doc["rest"] = rest_on;
+  doc["strip_level"] = strip_pct;
   JsonObject gb = doc["grid"].to<JsonObject>();
   gb["sent"] = grid_sent;
   gb["late"] = grid_late;
@@ -1699,6 +1705,7 @@ static void send_beacon(bool grid = false) {
   beacon.flags = BEACON_FLAG_FORWARD_ALL | (nap_on ? BEACON_FLAG_NAP : 0) |
                  (rest_now() ? BEACON_FLAG_REST : 0) | (grid ? BEACON_FLAG_GRID : 0);
   beacon.press_rate = press_rate;
+  beacon.strip_pct = strip_pct;
   beacon.host_us = (uint32_t)((uint64_t)esp_timer_get_time() % HOST_CLOCK_WRAP_US);  // stamp last: blink clock
   const esp_err_t err = esp_now_send(bcast_mac, reinterpret_cast<const uint8_t *>(&beacon),
                                      sizeof(beacon));
@@ -2179,6 +2186,17 @@ static void handle_buzzair_cmd(JsonDocument &in) {
     JsonDocument doc;
     doc["buzzair"] = "rest";
     doc["on"] = rest_on;
+    send_line(doc);
+  } else if (strcmp(cmd, "strip_level") == 0) {
+    if (in["pct"].is<int>()) {
+      const int p = in["pct"];
+      strip_pct = p < 0 ? 0 : (p > 100 ? 100 : p);
+      prefs.putUChar("strip_pct", strip_pct);
+      // The next grid beacon carries it (<= 500 ms); no burst needed.
+    }
+    JsonDocument doc;
+    doc["buzzair"] = "strip_level";
+    doc["pct"] = strip_pct;
     send_line(doc);
   } else if (strcmp(cmd, "power") == 0) {
     power_command(in);
@@ -2742,6 +2760,7 @@ void setup() {
   press_rate = prefs.getUChar("rate", PRESS_RATE_DEFAULT_MBPS);
   nap_idle_min = prefs.getUShort("nap_idle", 0);
   rest_on = prefs.getBool("rest", true);
+  strip_pct = prefs.getUChar("strip_pct", 100);
   if (channel < 1 || channel > 13) channel = ESPNOW_CHANNEL;
   memset(stats, 0, sizeof(stats));
   // Random start, so controllers see a Hive reboot as a state change.

@@ -2,6 +2,7 @@
 #include "led_strip.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 #include <esp_system.h>
 
 namespace {
@@ -20,10 +21,10 @@ constexpr rmt_reserve_memsize_t RMT_BLOCKS = RMT_MEM_NUM_BLOCKS_2;
 
 bool ready = false;
 bool powered = false;
-StripLook look_now = StripLook::DARK;
-uint32_t look_since = 0;
 uint32_t wrote_ms = 0;
-uint32_t budget_ma = LED_STRIP_MAX_MA;
+volatile uint8_t level_pct = 100;  // until a beacon says otherwise
+StripBudget budget{LED_STRIP_MAX_MA, LED_STRIP_MID_MA, LED_STRIP_LOW_MA,
+                   LED_STRIP_WARM_MA, LED_STRIP_MID_MV, LED_STRIP_LOW_MV};
 StripPx drawn[N];
 uint32_t writes = 0, write_fails = 0, write_max_us = 0;
 
@@ -60,8 +61,18 @@ void write_px(const StripPx *px) {
   wrote_ms = millis();
 }
 
+// Keep the running average up to date: what was on since the last call.
+void account() {
+  static uint32_t last = 0;
+  const uint32_t now = millis();
+  if (now == last) return;
+  budget.spent(powered ? strip_ma(drawn, N) : 0, now - last);
+  last = now;
+}
+
 void draw(StripPx *px) {
-  strip_limit(px, N, budget_ma);
+  account();
+  strip_limit(px, N, budget.ma());
   const bool was_off = !powered;
   power(true);
   // Repeat an unchanged frame now and then: a pixel that caught a bad
@@ -73,6 +84,7 @@ void draw(StripPx *px) {
 }  // namespace
 
 void led_strip_begin() {
+  led_strip_hold(false);  // in case a restart came during a light sleep
   pinMode(LED_STRIP_POWER_PIN, OUTPUT);
   digitalWrite(LED_STRIP_POWER_PIN, LOW);
   ready = rmtInit(LED_STRIP_PIN, RMT_TX_MODE, RMT_BLOCKS, 10000000);
@@ -88,31 +100,38 @@ void led_strip_begin() {
   power(false);
 }
 
-bool led_strip_lit() { return powered; }
+void led_strip_level(uint8_t pct) { level_pct = pct > 100 ? 100 : pct; }
 
-void led_strip_battery(int16_t mv) {
-  budget_ma = mv != BATTERY_MV_NOT_PRESENT && mv < LED_STRIP_LOW_MV ? LED_STRIP_LOW_MA
-                                                                     : LED_STRIP_MAX_MA;
+void led_strip_hold(bool on) {
+  for (uint8_t pin : {LED_STRIP_PIN, LED_STRIP_POWER_PIN}) {
+    if (on) gpio_hold_en((gpio_num_t)pin);
+    else gpio_hold_dis((gpio_num_t)pin);
+  }
 }
 
-void led_strip_show(StripLook look, StripPx c) {
+void led_strip_battery(int16_t mv) {
+#ifdef BUZZAIR_S3
+  // No cell reading on the S3 means USB power: the strip still runs from
+  // the cell, but that is on the charger.
+  budget.cell(mv == BATTERY_MV_NOT_PRESENT ? 4200 : mv);
+#else
+  if (mv != BATTERY_MV_NOT_PRESENT) budget.cell(mv);  // else stays at mid
+#endif
+}
+
+void led_strip_show(StripPx c, bool keep_power) {
   if (!ready) return;
-  if (look != look_now) {
-    look_now = look;
-    look_since = millis();
-  } else if (powered && millis() - wrote_ms < LED_STRIP_FRAME_MS) {
-    return;
-  }
-  if (look == StripLook::LOST && !(c.r | c.g | c.b)) look = StripLook::DARK;  // between blinks
-  if (look == StripLook::DARK) {
+  StripPx px[N];
+  strip_fill(px, N, c, level_pct);
+  if (!(px[0].r | px[0].g | px[0].b) && !keep_power) {
+    account();
     if (!powered) return;
-    StripPx px[N] = {};
     write_px(px);  // dark even without the power switch
     power(false);
     return;
   }
-  StripPx px[N];
-  strip_frame(look, millis() - look_since, c, px, N);
+  // A changed frame waits for the next pass if the last one just went out.
+  if (powered && millis() - wrote_ms < LED_STRIP_FRAME_MS) return;
   draw(px);
 }
 
@@ -128,10 +147,10 @@ constexpr TestStep TEST[] = {
     {"all red", 3000},
     {"all green", 3000},
     {"all blue", 3000},
-    {"armed: soft white", 4000},
-    {"winner: three green flashes, then steady", 4000},
-    {"hive lost: first pixel amber", 3000},
-    {"white at the limit", 3000},
+    {"armed: white at the console's brightness", 4000},
+    {"winner: green, blinking fast", 4000},
+    {"idle: blue, blinking slowly, dim", 4000},
+    {"hive lost: amber double blink, dim", 4000},
     {"dark", 3000},
 };
 constexpr int TEST_N = sizeof(TEST) / sizeof(TEST[0]);
@@ -152,7 +171,6 @@ void test_stop(const char *why) {
   StripPx px[N] = {};
   write_px(px);
   power(false);
-  look_now = StripLook::DARK;
   Serial.printf("[strip] test stopped (%s)\n", why);
 }
 
@@ -160,8 +178,9 @@ void test_command(const char *line) {
   if (strncmp(line, "strip ", 6) != 0) return;
   const char *arg = line + 6;
   if (!strcmp(arg, "state")) {
-    Serial.printf("[strip] ready=%d power=%d limit=%u mA writes=%u failed=%u longest_us=%u\n",
-                  ready, powered, (unsigned)budget_ma, (unsigned)writes,
+    Serial.printf("[strip] ready=%d power=%d level=%u limit=%u mA avg=%u mA writes=%u failed=%u longest_us=%u\n",
+                  ready, powered, level_pct, (unsigned)budget.ma(),
+                  (unsigned)budget.avg_ma, (unsigned)writes,
                   (unsigned)write_fails, (unsigned)write_max_us);
   } else if (!strcmp(arg, "stop")) {
     test_stop("asked");
@@ -180,19 +199,24 @@ void test_draw() {
   const uint32_t t = millis() - test_step_from;
   switch (test_step) {
     case 0: px[(t / 400) % N] = {40, 40, 40}; break;
-    case 1: strip_frame(StripLook::SHOW, t, {64, 0, 0}, px, N); break;
-    case 2: strip_frame(StripLook::SHOW, t, {0, 64, 0}, px, N); break;
-    case 3: strip_frame(StripLook::SHOW, t, {0, 0, 64}, px, N); break;
-    case 4: strip_frame(StripLook::ARMED, t, {}, px, N); break;
-    case 5: strip_frame(StripLook::WIN, t, {}, px, N); break;
-    case 6: strip_frame(StripLook::LOST, t, {102, 36, 0}, px, N); break;
-    case 7: strip_frame(StripLook::SHOW, t, {255, 255, 255}, px, N); break;
+    case 1: strip_fill(px, N, {64, 0, 0}, 100); break;
+    case 2: strip_fill(px, N, {0, 64, 0}, 100); break;
+    case 3: strip_fill(px, N, {0, 0, 64}, 100); break;
+    case 4: strip_fill(px, N, {255, 255, 255}, level_pct); break;
+    case 5: if (t % 200 < 100) strip_fill(px, N, {0, 255, 0}, level_pct); break;
+    case 6: if (t % 1000 < 500) strip_fill(px, N, {0, 0, LED_STRIP_IDLE_LEVEL}, level_pct); break;
+    case 7:
+      if (t % 2000 < 120 || (t % 2000 >= 250 && t % 2000 < 370))
+        strip_fill(px, N, {LED_STRIP_IDLE_LEVEL, LED_STRIP_IDLE_LEVEL * 90 / 255, 0}, level_pct);
+      break;
     default: break;
   }
   draw(px);
 }
 
 }  // namespace
+
+bool led_strip_testing() { return test_on; }
 
 bool led_strip_serial_test(bool allowed) {
   static char line[24];
@@ -226,8 +250,8 @@ void led_strip_demo_check() {
     delay(5);
   }
   led_strip_begin();
-  static const char *const names[] = {"power cut", "powered, dark", "armed", "winner",
-                                      "red 40 %", "blue 40 %", "white at the limit"};
+  static const char *const names[] = {"power cut", "powered, dark", "armed: white", "winner: green blink",
+                                      "red", "blue", "idle: dim blue blink"};
   constexpr int STEPS = sizeof(names) / sizeof(names[0]);
   int step = 2;  // start with something visible
   bool was_down = true;
@@ -239,14 +263,13 @@ void led_strip_demo_check() {
       since = millis();
     }
     StripPx px[N] = {};
-    StripPx full{255, 255, 255};
     const uint32_t t = millis() - since;
     switch (step) {
-      case 2: strip_frame(StripLook::ARMED, t, {}, px, N); break;
-      case 3: strip_frame(StripLook::WIN, t, {}, px, N); break;
-      case 4: strip_frame(StripLook::SHOW, t, {102, 0, 0}, px, N); break;
-      case 5: strip_frame(StripLook::SHOW, t, {0, 0, 102}, px, N); break;
-      case 6: strip_frame(StripLook::SHOW, t, full, px, N); break;
+      case 2: strip_fill(px, N, {255, 255, 255}, 100); break;
+      case 3: if (t % 200 < 100) strip_fill(px, N, {0, 255, 0}, 100); break;
+      case 4: strip_fill(px, N, {255, 0, 0}, 100); break;
+      case 5: strip_fill(px, N, {0, 0, 255}, 100); break;
+      case 6: if (t % 1000 < 500) strip_fill(px, N, {0, 0, LED_STRIP_IDLE_LEVEL}, 100); break;
       default: break;
     }
     if (step == 0) {

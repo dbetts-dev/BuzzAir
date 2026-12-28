@@ -13,9 +13,16 @@
 // one per press, radio off. Does not return once it starts.
 void led_strip_demo_check();
 void led_strip_begin();
-// Show a look; call every loop pass. Writes only when the frame changed.
-void led_strip_show(StripLook look, StripPx c = {0, 0, 0});
-bool led_strip_lit();
+// All pixels in color c, dimmed to the console's brightness and the
+// current limits. Call every loop pass: it writes only when the frame
+// changed. Black also cuts the strip's power, unless keep_power (between
+// fast blinks).
+void led_strip_show(StripPx c, bool keep_power = false);
+// Brightness from the Hive's beacon, 0 to 100 %. Any task.
+void led_strip_level(uint8_t pct);
+bool led_strip_testing();
+// Around a light sleep: keep the strip's pins where they are.
+void led_strip_hold(bool on);
 // Reported cell voltage, or BATTERY_MV_NOT_PRESENT: a low cell gets less.
 void led_strip_battery(int16_t mv);
 // Bench test over USB serial, one command per line:
@@ -27,8 +34,10 @@ bool led_strip_serial_test(bool allowed);
 #else
 inline void led_strip_demo_check() {}
 inline void led_strip_begin() {}
-inline void led_strip_show(StripLook, StripPx = {0, 0, 0}) {}
-inline bool led_strip_lit() { return false; }
+inline void led_strip_show(StripPx, bool = false) {}
+inline void led_strip_level(uint8_t) {}
+inline bool led_strip_testing() { return false; }
+inline void led_strip_hold(bool) {}
 inline void led_strip_battery(int16_t) {}
 inline bool led_strip_serial_test(bool) { return false; }
 #endif

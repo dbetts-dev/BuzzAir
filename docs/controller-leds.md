@@ -1,7 +1,8 @@
 # 13 LEDs on a controller (prototype)
 
 A 13-pixel piece (14 until Dec 28; the case's ring holds 13) of the WS2812B strip on a battery-powered controller.
-**Compiles; not yet on hardware, nothing below is measured.**
+On board #38 (S3) since Dec 27, wired without the power switch.
+**Currents below are estimates, nothing is measured yet.**
 
 | | S3 SuperMini | XIAO ESP32-C3 |
 | --- | --- | --- |
@@ -32,46 +33,60 @@ The pictures come from `tools/draw_led_strip_wiring.py`.
 - Without the switch the firmware works the same; the dark draw stays.
 - C3: not D4 (GPIO6), which has a pull-up at reset.
 
-## What it shows (first guess, to be settled with Dave)
+## What it shows
 
-| State | Strip | Estimated LED current, at most |
+The whole strip copies the onboard LED (Dave, Dec 28), from fw 1.9.13L:
+
+| State | Strip | Estimated strip current while lit, at most |
 | --- | --- | --- |
-| Idle, locked out | off, power cut | 0 |
-| Armed | all soft white, 10 % | 100 mA |
-| Winner | three green flashes, then steady green 40 % | 200 / 126 mA |
-| Hive lost | first pixel: amber double blink, red before sleep | ~25 mA |
-| LED show | all in this controller's show color | up to the limit |
+| Idle | slow blue blink, dim (40/255) | 54 mA, half the time |
+| Armed | solid white, 100 % | 790 mA |
+| Winner | fast green blink, 100 % | 270 mA, half the time |
+| Locked out | off | 0 |
+| Hive lost | amber double blink, red before sleep, dim | ~70 mA, briefly |
+| LED show | this controller's show color, 100 % | 270 to 790 mA |
 
-Looks and limits: `lib/common/strip_look.h` (test:
-`tests/strip_look_test.cpp`) and `LED_STRIP_*` in `lib/common/config.h`.
-The number of LEDs is `LED_STRIP_COUNT` there (13), or
+**Brightness:** the console's LED shows tab, "Controller LED strips", 0 to
+100 %. The Hive (fw 1.9.13) saves it and sends it in the beacon, so every
+strip follows within half a second; raw command
+`{"buzzair":"strip_level","pct":60}`. With an older Hive the strip runs at
+100 %. The brightness of a show is for the onboard LEDs and BuzzLight only.
+
+**Limits** (`StripBudget` in `lib/common/strip_look.h`, test
+`tests/strip_look_test.cpp`; values `LED_STRIP_*` in
+`lib/common/config.h`). A frame over the limit is dimmed evenly:
+
+- Reported cell under 3.7 V: 400 mA. Under 3.5 V: 80 mA. A XIAO C3 without
+  the battery divider can't tell, so it always uses 400.
+- Heat: full white is about 3 W inside a small PLA cap. Once the one-minute
+  average reaches 300 mA (about 27 s of full white from cold) the strip is
+  held to 300 mA until it has cooled down. One color alone never gets there.
+
+The estimate counts 20 mA per color at full plus 1 mA per pixel, the high
+end for these parts. The number of LEDs is `LED_STRIP_COUNT` (13), or
 `-D LED_STRIP_COUNT=14` in the build flags; nothing else changes.
-Every frame is dimmed to fit **200 mA**, or 80 mA once the reported cell is
-under 3.5 V. The XIAO C3 reports no cell voltage without its divider, so it
-always uses 200. The estimate counts 20 mA per color at full plus 1 mA per
-pixel, the high end for these parts.
 
 Presses go first: the strip isn't written while one is waiting to be sent.
-Radio rest only starts once the strip is off.
+Radio rest goes on between rounds with the strip blinking: it is written at
+the onboard LED's blink edges, except right before a beacon.
 
 ## Bench check without a Hive
 
 Hold the game button (GPIO4 to GND, not BOOT) while switching the power on,
 for 3 s. The radio stays off and each press steps to the next look: armed,
-winner, red, blue, white at the limit, power cut, powered but dark. Put the
+winner, red, blue, idle blink, power cut, powered but dark. Put the
 AirMeter in the cell lead and note each one. RST or 10 minutes untouched
 goes back to normal.
 
 Or over USB serial, in the running controller, while no round is on:
 `strip test` runs count (one pixel walking), red, green, blue, armed,
-winner, Hive lost, white at the limit and dark, round and round; `strip 0`
+winner, idle, Hive lost and dark, round and round; `strip 0`
 to `strip 8` hold one; `strip stop`; `strip state` prints write counters.
 
-To measure: dark with power cut and with power on, armed, winner, white at
-the limit, and whether the board restarts on a low cell.
+To measure: dark with power cut and with power on, idle, armed, winner, and whether the board restarts on a low cell.
 
 ## Updates
 
-The version ends in `L` (`1.9.11L`). The image carries the same marker as
+The version ends in `L` (`1.9.13L`). The image carries the same marker as
 the plain controllers', so it can go by radio to one controller
 (`"only"`). A fleet-wide update puts the plain firmware back.

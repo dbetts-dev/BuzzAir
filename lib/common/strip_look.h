@@ -1,18 +1,12 @@
 #pragma once
-// BuzzAir — what the controller's own LED strip shows (14 WS2812B on a
-// battery-powered controller; builds with -D BUZZAIR_LED_STRIP).
+// BuzzAir — current and brightness math for the controller's own LED
+// strip (WS2812B on a battery-powered controller; builds with
+// -D BUZZAIR_LED_STRIP). The strip copies the onboard LED, all pixels
+// alike.
 //
 // Pure math, no Arduino calls, so tests/strip_look_test.cpp can check it
 // on a computer. src/controller/led_strip.cpp does the wiring side.
 #include <stdint.h>
-
-enum class StripLook : uint8_t {
-  DARK,   // strip power cut
-  ARMED,  // all pixels soft white
-  WIN,    // three green flashes, then steady green
-  SHOW,   // LED show: all pixels in this controller's show color
-  LOST,   // first pixel only: amber (searching) or red (about to sleep)
-};
 
 struct StripPx {
   uint8_t r, g, b;
@@ -45,26 +39,45 @@ inline void strip_limit(StripPx *px, int n, uint32_t budget_ma) {
   }
 }
 
-// One frame. t_ms: time since the look began. c: the color for SHOW and
-// LOST (brightness already in it); ignored by the others.
-inline void strip_frame(StripLook look, uint32_t t_ms, StripPx c, StripPx *px, int n) {
-  StripPx fill{0, 0, 0};
-  switch (look) {
-    case StripLook::ARMED:
-      fill = {26, 26, 26};  // 10 %: readable across a room, ~100 mA at most for 14
-      break;
-    case StripLook::WIN:
-      // On first, so the winner lights at once: 150 ms on, 100 ms off.
-      fill = {0, (uint8_t)(t_ms < 750 ? (t_ms % 250 < 150 ? 255 : 0) : 102), 0};
-      break;
-    case StripLook::SHOW:
-    case StripLook::LOST:
-      fill = c;
-      break;
-    case StripLook::DARK:
-      break;
-  }
-  for (int i = 0; i < n; i++) {
-    px[i] = (look == StripLook::LOST && i > 0) ? StripPx{0, 0, 0} : fill;
-  }
+// All pixels one color, at the console's strip brightness (0 to 100 %).
+inline void strip_fill(StripPx *px, int n, StripPx c, uint8_t pct) {
+  if (pct > 100) pct = 100;
+  c = {(uint8_t)(c.r * pct / 100), (uint8_t)(c.g * pct / 100), (uint8_t)(c.b * pct / 100)};
+  for (int i = 0; i < n; i++) px[i] = c;
 }
+
+// How much current the strip may use now.
+// - The cell: less as it runs down (a sagging cell restarts the board).
+//   Going back up takes STRIP_HYST_MV more, as the load itself pulls the
+//   reading down and would make the light pump.
+// - Heat: 13 pixels at full white are ~3 W inside a small PLA cap. A
+//   running average (STRIP_AVG_MS) over warm_ma brings the budget down
+//   to warm_ma, until the average is well under it again. From cold, full
+//   white lasts ~28 s; one color alone, or a blink, is never held back.
+inline constexpr int STRIP_HYST_MV = 100;
+inline constexpr float STRIP_AVG_MS = 60000.0f;
+
+struct StripBudget {
+  uint32_t max_ma, mid_ma, low_ma, warm_ma;
+  int mid_mv, low_mv;
+  uint8_t tier = 1;  // 0 full, 1 mid, 2 low; mid until the first reading
+  float avg_ma = 0;
+  bool warm = false;
+
+  void cell(int mv) {
+    const int up_mid = tier >= 1 ? STRIP_HYST_MV : 0;
+    const int up_low = tier >= 2 ? STRIP_HYST_MV : 0;
+    tier = mv < low_mv + up_low ? 2 : mv < mid_mv + up_mid ? 1 : 0;
+  }
+  // drawn_ma: what the strip has been drawing for the last dt_ms.
+  void spent(uint32_t drawn_ma, uint32_t dt_ms) {
+    const float k = dt_ms >= STRIP_AVG_MS ? 1.0f : dt_ms / STRIP_AVG_MS;
+    avg_ma += (drawn_ma - avg_ma) * k;
+    if (avg_ma >= warm_ma) warm = true;
+    else if (avg_ma < warm_ma * 2 / 3) warm = false;
+  }
+  uint32_t ma() const {
+    const uint32_t b = tier == 0 ? max_ma : tier == 1 ? mid_ma : low_ma;
+    return warm && b > warm_ma ? warm_ma : b;
+  }
+};
