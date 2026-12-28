@@ -29,9 +29,9 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 // line. Bump on any behavior change so a stale binary is obvious.
 // 7 characters at most (HelloPacket.fw_version).
 #ifdef BUZZAIR_LED_STRIP
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.16L";  // L = LED strip build
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.17L";  // L = LED strip build
 #else
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.16";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.17";
 #endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
@@ -89,6 +89,9 @@ inline constexpr uint32_t REST_QUIET_MS = 5000;
 inline constexpr uint8_t REST_MISS_MAX = 3;
 // A computer's USB must be gone this long before radio rest starts.
 inline constexpr uint32_t USB_GONE_MS = 2000;
+// And this long after a start, for the computer to find the board (#51 and
+// #52 rested within 15 s of a restart and never came back on USB).
+inline constexpr uint32_t USB_BOOT_MS = 30000;
 // Grid tracking (fw 1.9.3): a beacon later than the grid moves it by at
 // most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
 inline constexpr uint32_t GRID_CREEP_US = 300;

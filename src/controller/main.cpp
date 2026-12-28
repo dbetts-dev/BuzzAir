@@ -1601,7 +1601,8 @@ static uint8_t rest_block() {
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
   if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
-  if (plugged) return REST_BLOCK_USB;
+  // After a restart the computer can take a while to find the board.
+  if (plugged || millis() < USB_BOOT_MS) return REST_BLOCK_USB;
 #if defined(BUZZAIR_LED_STRIP) && defined(BUZZAIR_S3)
   // Bench builds: isPlugged() can miss for a moment, and a single light
   // sleep then takes the S3's USB away until a reset (#38, Dec 28, went
