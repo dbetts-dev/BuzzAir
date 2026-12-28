@@ -195,7 +195,7 @@ inline constexpr uint8_t RESET_REASON_NOT_PRESENT = 0xFF;
 // Controllers run their blink patterns on it, so idle / locked-out /
 // winner blinks are in step on every controller, whenever each was
 // powered on. Older controllers ignore it.
-// v6 (fw 1.9.13): strip_pct appended, for controllers with an LED strip.
+// v6 (fw 1.9.14): strip_pct appended, for controllers with an LED strip.
 // Older controllers and plain builds ignore it; a strip build that hears
 // a v5 beacon uses 100.
 struct BeaconPacket {

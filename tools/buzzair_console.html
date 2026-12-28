@@ -1275,7 +1275,7 @@ function drawStripLevel() {
   const old = v === undefined;
   if (!old && document.activeElement !== el) el.value = v;
   $("sl-v").textContent = old ? "" : `${el.value}%`;
-  $("sl-note").textContent = old ? "Needs Hive fw 1.9.13. Until then strips run at 100%." :
+  $("sl-note").textContent = old ? "Needs Hive fw 1.9.14. Until then strips run at 100%." :
     "For controllers with their own LED strip. Saved on the Hive; idle blinks scale with it. A low battery or a long bright stretch still dims a strip.";
 }
 function drawBuzzLight() {

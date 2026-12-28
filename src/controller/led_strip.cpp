@@ -110,13 +110,8 @@ void led_strip_hold(bool on) {
 }
 
 void led_strip_battery(int16_t mv) {
-#ifdef BUZZAIR_S3
-  // No cell reading on the S3 means USB power: the strip still runs from
-  // the cell, but that is on the charger.
+  // No reading: USB power on the S3, no divider on a XIAO C3.
   budget.cell(mv == BATTERY_MV_NOT_PRESENT ? 4200 : mv);
-#else
-  if (mv != BATTERY_MV_NOT_PRESENT) budget.cell(mv);  // else stays at mid
-#endif
 }
 
 void led_strip_show(StripPx c, bool keep_power) {

@@ -16,7 +16,7 @@ int main() {
   StripPx px[N];
 
   // No color, at any budget used, goes over it; hue is kept.
-  for (uint32_t budget : {80u, 300u, 400u, 806u}) {
+  for (uint32_t budget : {80u, 150u, 160u, 260u}) {
     for (int r = 0; r < 256; r += 15)
       for (int g = 0; g < 256; g += 15)
         for (int b = 0; b < 256; b += 15) {
@@ -34,7 +34,7 @@ int main() {
   // 100 % is really full white at the full budget, on every pixel.
   strip_fill(px, N, {255, 255, 255}, 100);
   printf("white %u mA\n", strip_ma(px, N));
-  strip_limit(px, N, N * 62);
+  strip_limit(px, N, N * 20);
   CHECK(px[0].r == 255 && px[N - 1].b == 255);
   strip_fill(px, N, {0, 255, 0}, 100);
   printf("green %u mA\n", strip_ma(px, N));
@@ -50,35 +50,35 @@ int main() {
   CHECK(px[0].r == 255);
 
   // Cell tiers: mid until a reading, and 100 mV to climb back.
-  StripBudget b{806, 400, 80, 300, 3700, 3500};
-  CHECK(b.ma() == 400);
-  b.cell(3750); CHECK(b.ma() == 400);
-  b.cell(3800); CHECK(b.ma() == 806);
-  b.cell(3710); CHECK(b.ma() == 806);
-  b.cell(3690); CHECK(b.ma() == 400);
-  b.cell(3790); CHECK(b.ma() == 400);
+  StripBudget b{260, 160, 80, 150, 3700, 3500};
+  CHECK(b.ma() == 160);
+  b.cell(3750); CHECK(b.ma() == 160);
+  b.cell(3800); CHECK(b.ma() == 260);
+  b.cell(3710); CHECK(b.ma() == 260);
+  b.cell(3690); CHECK(b.ma() == 160);
+  b.cell(3790); CHECK(b.ma() == 160);
   b.cell(3490); CHECK(b.ma() == 80);
   b.cell(3590); CHECK(b.ma() == 80);
-  b.cell(3610); CHECK(b.ma() == 400);
-  b.cell(4200); CHECK(b.ma() == 806);
+  b.cell(3610); CHECK(b.ma() == 160);
+  b.cell(4200); CHECK(b.ma() == 260);
 
-  // Full white: held back after 20 to 40 s, and it stays held back
+  // Full white: held back after about a minute, and it stays held back
   // (no pumping); free again after a dark rest.
   uint32_t ms = 0, held = 0;
   int changes = 0;
   bool was = false;
   for (; ms < 600000; ms += 20) {
-    b.spent(b.ma() < 806 ? b.ma() : 806, 20);
+    b.spent(b.ma() < 242 ? b.ma() : 242, 20);
     if (b.warm && !held) held = ms;
     if (b.warm != was) changes++;
     was = b.warm;
   }
   printf("full white for %u s\n", held / 1000);
-  CHECK(held > 20000 && held < 40000 && changes == 1 && b.ma() == 300);
+  CHECK(held > 40000 && held < 80000 && changes == 1 && b.ma() == 150);
   for (ms = 0; ms < 60000; ms += 500) b.spent(0, 500);
-  CHECK(b.ma() == 806);
-  // Winner green blinking, or steady green, for 10 minutes: never.
-  for (ms = 0; ms < 600000; ms += 20) b.spent(273, 20);
+  CHECK(b.ma() == 260);
+  // Show colors (one and a half of three lit on average), 10 min: never.
+  for (ms = 0; ms < 600000; ms += 20) b.spent(125, 20);
   CHECK(!b.warm);
 
   printf(bad ? "%d failed\n" : "all passed\n", bad);

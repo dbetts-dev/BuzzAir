@@ -79,7 +79,7 @@
 //                               before 1.9.0. Answers {"buzzair":"rest"}
 //   {"buzzair":"strip_level","pct":60}  brightness of the controllers'
 //                               own LED strips in games and shows, 0-100
-//                               (fw 1.9.13, default 100, stored in NVS;
+//                               (fw 1.9.14, default 100, stored in NVS;
 //                               in the beacon). Without "pct": report it
 //   {"buzzair":"nap","idle_min":30}  nap by itself after this long with
 //                               no game command or press (0 = never,

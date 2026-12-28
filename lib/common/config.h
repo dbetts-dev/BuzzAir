@@ -29,9 +29,9 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 // line. Bump on any behavior change so a stale binary is obvious.
 // 7 characters at most (HelloPacket.fw_version).
 #ifdef BUZZAIR_LED_STRIP
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.13L";  // L = LED strip build
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.14L";  // L = LED strip build
 #else
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.13";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.14";
 #endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
@@ -263,12 +263,12 @@ inline constexpr uint8_t LED_STRIP_POWER_PIN = 6;
 inline constexpr uint8_t LED_STRIP_POWER_PIN = 10;
 #endif
 // The strip runs from the cell, next to a board that itself peaks at a
-// few hundred mA on radio sends: frames are dimmed to fit an estimated
+// few hundred mA on radio sends: frames are dimmed to fit a calculated
 // current (StripBudget in strip_look.h). Full: all pixels white at 255.
-inline constexpr uint32_t LED_STRIP_MAX_MA = LED_STRIP_COUNT * 62;
-inline constexpr uint32_t LED_STRIP_MID_MA = 400;  // under LED_STRIP_MID_MV, or not known
+inline constexpr uint32_t LED_STRIP_MAX_MA = LED_STRIP_COUNT * 20;
+inline constexpr uint32_t LED_STRIP_MID_MA = 160;  // under LED_STRIP_MID_MV
 inline constexpr uint32_t LED_STRIP_LOW_MA = 80;   // under LED_STRIP_LOW_MV
-inline constexpr uint32_t LED_STRIP_WARM_MA = 300;  // long-run average, for the cap's sake
+inline constexpr uint32_t LED_STRIP_WARM_MA = 150;  // long-run average, for the cap's sake
 inline constexpr int LED_STRIP_MID_MV = 3700;
 inline constexpr int LED_STRIP_LOW_MV = 3500;
 // Idle and Hive-lost blinks run for hours: at the onboard LED's own

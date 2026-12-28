@@ -2,7 +2,7 @@
 
 A 13-pixel piece (14 until Dec 28; the case's ring holds 13) of the WS2812B strip on a battery-powered controller.
 On board #38 (S3) since Dec 27, wired without the power switch.
-**Currents below are estimates, nothing is measured yet.**
+Currents are measured on that board, except where marked.
 
 | | S3 SuperMini | XIAO ESP32-C3 |
 | --- | --- | --- |
@@ -35,16 +35,24 @@ The pictures come from `tools/draw_led_strip_wiring.py`.
 
 ## What it shows
 
-The whole strip copies the onboard LED (Dave, Dec 28), from fw 1.9.13L:
+The whole strip copies the onboard LED (Dave, Dec 28), from fw 1.9.14L:
 
-| State | Strip | Estimated strip current while lit, at most |
+| State | Strip | Strip current while lit |
 | --- | --- | --- |
-| Idle | slow blue blink, dim (40/255) | 54 mA, half the time |
-| Armed | solid white, 100 % | 790 mA |
-| Winner | fast green blink, 100 % | 270 mA, half the time |
-| Locked out | off | 0 |
-| Hive lost | amber double blink, red before sleep, dim | ~70 mA, briefly |
-| LED show | each LED its own part of the effect, 100 % | up to 790 mA |
+| Idle | slow blue blink, dim (40/255) | see below |
+| Armed | solid white, 100 % | ~224 mA |
+| Winner | fast green blink, 100 % | ~80 mA (calculated), half the time |
+| Locked out | off | ~8 mA without the power switch |
+| Hive lost | amber double blink, red before sleep, dim | ~20 mA (calculated), briefly |
+| LED show | each LED its own part of the effect, 100 % | up to ~224 mA |
+
+Whole controller (#38, no power switch, AirMeter, Dec 28, cell 4.0 to 4.1 V):
+
+| | Average |
+| --- | --- |
+| Idle, strip blinking, radio resting | 16 mA (about 8 mA more than without a strip), ~44 h on 700 mAh |
+| Breathe show, green / red / blue | 120 / 127 / 128 mA, of which ~100 is the radio kept awake |
+| Full white | 324 mA, 440 mA peak; the cell dipped 0.1 V, no restart |
 
 In a show the strip is a row of its own, like BuzzLight: rainbow, wave,
 chase, bounce, sparkle, fire, police, fill and the Christmas effects move
@@ -53,7 +61,7 @@ Breathe, strobe, count and sync light all of them together. The onboard LED
 still shows this controller's place in the row of controllers.
 
 **Brightness:** the console's LED shows tab, "Controller LED strips", 0 to
-100 %. The Hive (fw 1.9.13) saves it and sends it in the beacon, so every
+100 %. The Hive (fw 1.9.14) saves it and sends it in the beacon, so every
 strip follows within half a second; raw command
 `{"buzzair":"strip_level","pct":60}`. With an older Hive the strip runs at
 100 %. The brightness of a show is for the onboard LEDs and BuzzLight only.
@@ -62,15 +70,18 @@ strip follows within half a second; raw command
 `tests/strip_look_test.cpp`; values `LED_STRIP_*` in
 `lib/common/config.h`). A frame over the limit is dimmed evenly:
 
-- Reported cell under 3.7 V: 400 mA. Under 3.5 V: 80 mA. A XIAO C3 without
-  the battery divider can't tell, so it always uses 400.
-- Heat: full white is about 3 W inside a small PLA cap. Once the one-minute
-  average reaches 300 mA (about 27 s of full white from cold) the strip is
-  held to 300 mA until it has cooled down. One color alone never gets there; a
-  colorful show does after a minute or two.
+- Reported cell under 3.7 V: 160 mA. Under 3.5 V: 80 mA. A XIAO C3 without
+  the battery divider can't tell and has no such limit.
+- Heat: full white is about 0.9 W inside a small PLA cap (cap temperature
+  not measured). Once the one-minute average reaches 150 mA, after about a
+  minute of full white from cold, the strip is held to 150 mA until it has
+  cooled down. The colors of a show don't get there.
 
-The estimate counts 20 mA per color at full plus 1 mA per pixel, the high
-end for these parts. The number of LEDs is `LED_STRIP_COUNT` (13), or
+**Always fit a cell.** On USB alone the strip runs from the board's charger
+(~100 mA): #38's chip sat at 66 °C that way, 22 to 30 °C with a cell.
+
+The calculation counts 6 mA per color at full plus 0.6 mA per pixel, for
+this strip; another kind may take two or three times that. The number of LEDs is `LED_STRIP_COUNT` (13), or
 `-D LED_STRIP_COUNT=14` in the build flags; nothing else changes.
 
 Presses go first: the strip isn't written while one is waiting to be sent.
@@ -90,10 +101,11 @@ Or over USB serial, in the running controller, while no round is on:
 winner, idle, Hive lost and dark, round and round; `strip 0`
 to `strip 8` hold one; `strip stop`; `strip state` prints write counters.
 
-To measure: dark with power cut and with power on, idle, armed, winner, and whether the board restarts on a low cell.
+Still to measure: a real armed round, the cap's temperature at full white,
+and whether the board restarts on a low cell.
 
 ## Updates
 
-The version ends in `L` (`1.9.13L`). The image carries the same marker as
+The version ends in `L` (`1.9.14L`). The image carries the same marker as
 the plain controllers', so it can go by radio to one controller
 (`"only"`). A fleet-wide update puts the plain firmware back.

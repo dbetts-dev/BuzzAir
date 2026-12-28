@@ -12,11 +12,12 @@ struct StripPx {
   uint8_t r, g, b;
 };
 
-// Current estimate. WS2812B parts differ: about 12 to 20 mA per color at
-// full. The high figure is used, so the real draw should come in under it.
-// Estimates until the AirMeter has measured this strip.
-inline constexpr uint32_t STRIP_UA_PER_COLOR = 20000;  // one color at 255
-inline constexpr uint32_t STRIP_UA_DARK = 1000;        // per pixel, lit or not
+// Current, from the AirMeter on board #38 (Dec 28, 13 pixels on a cell at
+// 4.0 V): full white took ~224 mA over the board's own ~100, so ~5.6 mA per
+// color; dark ~8 mA for the strip. Rounded up a little. Other WS2812B
+// parts can take 12 to 20 mA per color: measure a new kind of strip.
+inline constexpr uint32_t STRIP_UA_PER_COLOR = 6000;  // one color at 255
+inline constexpr uint32_t STRIP_UA_DARK = 600;        // per pixel, lit or not
 
 inline uint32_t strip_ma(const StripPx *px, int n) {
   uint32_t sum = 0;
@@ -50,10 +51,10 @@ inline void strip_fill(StripPx *px, int n, StripPx c, uint8_t pct) {
 // - The cell: less as it runs down (a sagging cell restarts the board).
 //   Going back up takes STRIP_HYST_MV more, as the load itself pulls the
 //   reading down and would make the light pump.
-// - Heat: 13 pixels at full white are ~3 W inside a small PLA cap. A
+// - Heat: 13 pixels at full white are ~0.9 W inside a small PLA cap. A
 //   running average (STRIP_AVG_MS) over warm_ma brings the budget down
 //   to warm_ma, until the average is well under it again. From cold, full
-//   white lasts ~28 s; one color alone, or a blink, is never held back.
+//   white lasts about a minute; the colors of a show are never held back.
 inline constexpr int STRIP_HYST_MV = 100;
 inline constexpr float STRIP_AVG_MS = 60000.0f;
 

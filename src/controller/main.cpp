@@ -1140,7 +1140,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       }
       host_clock_ok = true;
     }
-    // v6 (Hive 1.9.13+): brightness of an LED strip.
+    // v6 (Hive 1.9.14+): brightness of an LED strip.
     if (len > BEACON_V5_LEN) led_strip_level(b->strip_pct);
     if (b->channel >= 1 && b->channel <= 13) {
       beacon_channel_seen = b->channel;
