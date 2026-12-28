@@ -57,9 +57,16 @@ static volatile uint32_t isr_ts_us = 0;
 static volatile bool isr_press_pending = false;
 static volatile uint32_t isr_last_us = 0;
 
+// When loop() last saw a button held. A falling edge this soon after is
+// the contact bouncing as it is let go, not a press (fw 1.9.15; #52's
+// BFF button, Dec 28: 2 of 15 presses counted again 0.16-0.18 s later).
+// A first press is never held back: the button was up long before it.
+static volatile uint32_t held_last_us = 0;
+
 static void IRAM_ATTR on_button_isr() {
   uint32_t now = micros();
   if (now - isr_last_us < DEBOUNCE_US) return;  // bounce, ignore
+  if (now - held_last_us < DEBOUNCE_US) return;  // bounce on release
   isr_last_us = now;
   isr_ts_us = now;
   isr_press_pending = true;
@@ -2078,6 +2085,12 @@ void setup() {
 }
 
 void loop() {
+  // For on_button_isr. Only from the second pass in a row, so a press
+  // whose interrupt is still on its way can't be taken for a release.
+  static bool was_down = false;
+  const bool down = button_down();
+  if (down && was_down) held_last_us = micros();
+  was_down = down;
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
     show_end("Hive silent");
   }
