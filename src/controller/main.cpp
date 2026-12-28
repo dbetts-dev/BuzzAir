@@ -63,8 +63,24 @@ static volatile uint32_t isr_last_us = 0;
 // A first press is never held back: the button was up long before it.
 static volatile uint32_t held_last_us = 0;
 
+#ifdef BUZZAIR_BUTTON_TRACE
+// Bench only: every edge of the game button, printed once it has been
+// quiet for a while. Set bit 0 = the level after the edge was high (up).
+static constexpr uint8_t TRACE_N = 128;
+static volatile uint32_t trace_us[TRACE_N];
+static volatile uint8_t trace_n = 0;
+#endif
+
 static void IRAM_ATTR on_button_isr() {
   uint32_t now = micros();
+#ifdef BUZZAIR_BUTTON_TRACE
+  const bool up = gpio_get_level((gpio_num_t)CUSTOMER_BUTTON_PIN);
+  if (trace_n < TRACE_N) {
+    trace_us[trace_n] = (now & ~1UL) | up;
+    trace_n = trace_n + 1;
+  }
+  if (up) return;  // the interrupt is on both edges in this build
+#endif
   if (now - isr_last_us < DEBOUNCE_US) return;  // bounce, ignore
   if (now - held_last_us < DEBOUNCE_US) return;  // bounce on release
   isr_last_us = now;
@@ -2086,13 +2102,29 @@ void setup() {
   // BOOT and the GPIO4 game button share one ISR, so one debounce
   // window covers both: pressing both at once is still one press.
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
+#ifdef BUZZAIR_BUTTON_TRACE
+  attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr, CHANGE);
+#else
   attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr,
                   FALLING);
+#endif
   send_hello();
   rest_quiet_from_ms = millis();
   rest_stats_from_us = micros();
   Serial.println("[buzzair] controller ready — waiting for ARM");
 }
+
+#ifdef BUZZAIR_BUTTON_TRACE
+static void trace_print() {
+  const uint8_t n = trace_n;
+  if (!n || button_down() || micros() - trace_us[n - 1] < 400000UL) return;
+  Serial.printf("[trace] %u edges, us from the first (D = down, U = up):", n);
+  for (uint8_t i = 0; i < n; i++)
+    Serial.printf(" %s%u", (trace_us[i] & 1) ? "U" : "D", (unsigned)(trace_us[i] - trace_us[0]));
+  Serial.println(n == TRACE_N ? " (full)" : "");
+  trace_n = 0;
+}
+#endif
 
 void loop() {
   // For on_button_isr. Only from the second pass in a row, so a press
@@ -2101,6 +2133,9 @@ void loop() {
   const bool down = button_down();
   if (down && was_down) held_last_us = micros();
   was_down = down;
+#ifdef BUZZAIR_BUTTON_TRACE
+  trace_print();
+#endif
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
     show_end("Hive silent");
   }
