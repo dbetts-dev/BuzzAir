@@ -1526,6 +1526,24 @@ static bool presses_pending() {
   return false;
 }
 
+#if defined(BUZZAIR_LED_STRIP) && defined(BUZZAIR_S3)
+// A computer was on USB this boot and USB power is still there. The rail
+// is read only once a second: this runs every loop pass. USB power with
+// no computer seen yet also holds for the first 30 s, as the laptop may
+// take a while to enumerate the board.
+static bool usb_host_seen() {
+  static bool seen = false, rail = true;
+  static uint32_t read_ms = 0;
+  if (Serial.isPlugged()) seen = true;
+  if (!read_ms || millis() - read_ms > 1000) {
+    read_ms = millis() | 1;
+    rail = read_rail_mv() >= RAIL_USB_MIN_MV;
+    if (!rail) seen = false;
+  }
+  return rail && (seen || millis() < 30000);
+}
+#endif
+
 // REST_BLOCK_* why rest is not allowed now, or REST_BLOCK_N if it is.
 static uint8_t rest_block() {
   if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
@@ -1538,6 +1556,13 @@ static uint8_t rest_block() {
   // A computer on USB: bench work, and the S3's USB serial does not come
   // back after a light sleep.
   if (Serial.isPlugged()) return REST_BLOCK_USB;
+#if defined(BUZZAIR_LED_STRIP) && defined(BUZZAIR_S3)
+  // Bench builds: isPlugged() can miss for a moment, and a single light
+  // sleep then takes the S3's USB away until a reset (#38, Dec 28, went
+  // silent ~5 s after a power cycle on a laptop). Once a computer has been
+  // seen, stay awake until the 5V rail says the cable is out.
+  if (usb_host_seen()) return REST_BLOCK_USB;
+#endif
   if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return REST_BLOCK_QUIET;
   return REST_BLOCK_N;
 }
