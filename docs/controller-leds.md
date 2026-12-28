@@ -115,6 +115,6 @@ XIAO needs its U.FL antenna.
 
 ## Updates
 
-The version ends in `L` (`1.9.15L`). The image carries the same marker as
+The version ends in `L` (`1.9.16L`). The image carries the same marker as
 the plain controllers', so it can go by radio to one controller
 (`"only"`). A fleet-wide update puts the plain firmware back.

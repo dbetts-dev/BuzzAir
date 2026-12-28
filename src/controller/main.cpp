@@ -1566,6 +1566,18 @@ static bool usb_host_seen() {
 
 // REST_BLOCK_* why rest is not allowed now, or REST_BLOCK_N if it is.
 static uint8_t rest_block() {
+  // A computer on USB: bench work, and the USB serial does not come
+  // back after a light sleep. isPlugged() can miss for a moment, and one
+  // sleep in that moment ended the USB output for good (fw 1.9.16; C3 #52,
+  // Dec 28), so it must have been out for USB_GONE_MS.
+  static uint32_t plugged_ms = 0;
+  static bool plugged = false;
+  if (Serial.isPlugged()) {
+    plugged = true;
+    plugged_ms = millis();
+  } else if (plugged && millis() - plugged_ms >= USB_GONE_MS) {
+    plugged = false;
+  }
   if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
   if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
   if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
@@ -1573,9 +1585,7 @@ static uint8_t rest_block() {
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
   if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
-  // A computer on USB: bench work, and the S3's USB serial does not come
-  // back after a light sleep.
-  if (Serial.isPlugged()) return REST_BLOCK_USB;
+  if (plugged) return REST_BLOCK_USB;
 #if defined(BUZZAIR_LED_STRIP) && defined(BUZZAIR_S3)
   // Bench builds: isPlugged() can miss for a moment, and a single light
   // sleep then takes the S3's USB away until a reset (#38, Dec 28, went
