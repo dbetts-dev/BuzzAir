@@ -782,19 +782,18 @@ static uint16_t show_default_period(uint8_t effect) {
   }
 }
 
-// The color for this controller at show time t_ms.
-static Rgb show_color(uint32_t t_ms) {
+// The color at show time t_ms for position k of n: this controller's place
+// in the row, or one pixel of its own LED strip. id seeds the random looks.
+static Rgb show_color(uint32_t t_ms, int k, int n, uint32_t id) {
   const uint32_t P = show.period_ms ? show.period_ms : show_default_period(show.effect);
   const float ph = (float)(t_ms % P) / P;  // phase in the cycle, 0..1
   const uint32_t cycle = t_ms / P;
-  const int k = show_pos;
-  const int n = show.count ? show.count : 1;
   const bool custom = show.rgb[0] || show.rgb[1] || show.rgb[2];
   const Rgb c = {show.rgb[0], show.rgb[1], show.rgb[2]};
   const Rgb white = {255, 255, 255};
 
   if (show_is_xmas(show.effect)) {
-    const XmasRgb x = xmas_color(show.effect, show.show_id, show.period_ms,
+    const XmasRgb x = xmas_color(show.effect, id, show.period_ms,
                                  {c.r, c.g, c.b}, custom, t_ms, k, n);
     return {x.r, x.g, x.b};
   }
@@ -830,7 +829,7 @@ static Rgb show_color(uint32_t t_ms) {
       const uint32_t slot = t_ms / 60;
       float v = 0;
       for (uint32_t j = 0; j < 3 && j <= slot; j++) {
-        if (rand01(show.show_id, k, slot - j) < 0.07f) {
+        if (rand01(id, k, slot - j) < 0.07f) {
           float f = 1 - (float)(t_ms - (slot - j) * 60) / 180;
           if (f > v) v = f;
         }
@@ -842,8 +841,8 @@ static Rgb show_color(uint32_t t_ms) {
     case SHOW_FIRE: {
       // Smoothed random flicker, its own on every controller.
       const uint32_t slot = t_ms / 80;
-      const float a = rand01(show.show_id, k, slot);
-      const float b = rand01(show.show_id, k, slot + 1);
+      const float a = rand01(id, k, slot);
+      const float b = rand01(id, k, slot + 1);
       float v = a + (b - a) * (t_ms % 80) / 80.0f;
       v = 0.3f + 0.7f * v;
       return {(uint8_t)(255 * v), (uint8_t)(255 * v * v * 0.45f), 0};
@@ -873,8 +872,8 @@ static Rgb show_color(uint32_t t_ms) {
       // Blink this controller's number: a long white blink per ten,
       // a short green blink per one, then a pause. Not in step with
       // the others on purpose — it is for finding a controller.
-      const uint8_t id = show.ids[k];
-      const uint32_t tens = id / 10, ones = id % 10;
+      const uint8_t number = show.ids[show_pos];
+      const uint32_t tens = number / 10, ones = number % 10;
       const uint32_t L = tens * 900 + ones * 500 + 1500;
       uint32_t t = t_ms % L;
       if (t < tens * 900) return (t % 900) < 600 ? white : Rgb{0, 0, 0};
@@ -886,6 +885,15 @@ static Rgb show_color(uint32_t t_ms) {
   return {0, 0, 0};
 }
 
+// A real press during the show: a white pulse spreading out from that
+// controller, 70 ms per position. Its strength on this one now, 0..255.
+static uint8_t show_ripple(uint32_t t_ms) {
+  if (show.ripple_pos == SHOW_NO_RIPPLE) return 0;
+  const int dist = abs((int)show_pos - (int)show.ripple_pos);
+  const int32_t rt = (int32_t)(t_ms - show.ripple_us / 1000) - dist * 70;
+  return rt >= 0 && rt < 300 ? (uint8_t)(255 * (1 - rt / 300.0f)) : 0;
+}
+
 static void show_end(const char *why) {
   show_on = false;
   show_last_rgb = 0xFFFFFFFF;
@@ -895,18 +903,9 @@ static void show_end(const char *why) {
 
 static void show_draw() {
   const uint32_t t_ms = (micros() - show_anchor_us) / 1000;
-  Rgb c = show_color(t_ms);
-
-  // A real press during the show: a white pulse spreading out from
-  // that controller, 70 ms per position.
-  if (show.ripple_pos != SHOW_NO_RIPPLE) {
-    const int dist = abs((int)show_pos - (int)show.ripple_pos);
-    const int32_t rt = (int32_t)(t_ms - show.ripple_us / 1000) - dist * 70;
-    if (rt >= 0 && rt < 300) {
-      const uint8_t w = (uint8_t)(255 * (1 - rt / 300.0f));
-      c = {max(c.r, w), max(c.g, w), max(c.b, w)};
-    }
-  }
+  Rgb c = show_color(t_ms, show_pos, show.count ? show.count : 1, show.show_id);
+  const uint8_t w = show_ripple(t_ms);
+  c = {max(c.r, w), max(c.g, w), max(c.b, w)};
 
   const uint32_t key = (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
   const uint32_t draw_us = micros();
@@ -1850,11 +1849,27 @@ static void strip_follow() {
   } else if (hive_lost()) {
     return;
   } else if (show_on && game_state == GameState::IDLE) {
-    // The show's color at the strip's own brightness: the show's
-    // "brightness" is for the onboard LEDs and BuzzLight.
-    const uint32_t rgb = show_last_rgb == 0xFFFFFFFF ? 0 : show_last_rgb;
-    c = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
-    blinking = true;
+    // Each pixel is one position of the row, as on BuzzLight, so waves
+    // and chases run around the strip. At the strip's own brightness: the
+    // show's "brightness" is for the onboard LEDs and BuzzLight.
+    static uint32_t drawn_ms = 0;
+    if (millis() - drawn_ms < LED_STRIP_FRAME_MS) return;
+    drawn_ms = millis();
+    const uint32_t t_ms = (micros() - show_anchor_us) / 1000;
+    const uint8_t w = show_ripple(t_ms);
+    StripPx px[LED_STRIP_COUNT];
+    for (int i = 0; i < LED_STRIP_COUNT; i++) {
+      Rgb p;
+      if (show.effect == SHOW_RAINBOW) {  // one color per controller: here a turning wheel
+        const uint32_t P = show.period_ms ? show.period_ms : show_default_period(SHOW_RAINBOW);
+        p = hue((float)(t_ms % P) / P + (float)i / LED_STRIP_COUNT);
+      } else {
+        p = show_color(t_ms, i, LED_STRIP_COUNT, show.show_id + show_pos);
+      }
+      px[i] = {max(p.r, w), max(p.g, w), max(p.b, w)};
+    }
+    led_strip_show_px(px);
+    return;
   } else {
     blinking = led_pattern == LedPattern::FAST_BLINK;
     if (led_on) {

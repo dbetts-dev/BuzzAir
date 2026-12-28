@@ -44,7 +44,13 @@ The whole strip copies the onboard LED (Dave, Dec 28), from fw 1.9.13L:
 | Winner | fast green blink, 100 % | 270 mA, half the time |
 | Locked out | off | 0 |
 | Hive lost | amber double blink, red before sleep, dim | ~70 mA, briefly |
-| LED show | this controller's show color, 100 % | 270 to 790 mA |
+| LED show | each LED its own part of the effect, 100 % | up to 790 mA |
+
+In a show the strip is a row of its own, like BuzzLight: rainbow, wave,
+chase, bounce, sparkle, fire, police, fill and the Christmas effects move
+around the 13 LEDs, the same on every controller except the random ones.
+Breathe, strobe, count and sync light all of them together. The onboard LED
+still shows this controller's place in the row of controllers.
 
 **Brightness:** the console's LED shows tab, "Controller LED strips", 0 to
 100 %. The Hive (fw 1.9.13) saves it and sends it in the beacon, so every
@@ -60,7 +66,8 @@ strip follows within half a second; raw command
   the battery divider can't tell, so it always uses 400.
 - Heat: full white is about 3 W inside a small PLA cap. Once the one-minute
   average reaches 300 mA (about 27 s of full white from cold) the strip is
-  held to 300 mA until it has cooled down. One color alone never gets there.
+  held to 300 mA until it has cooled down. One color alone never gets there; a
+  colorful show does after a minute or two.
 
 The estimate counts 20 mA per color at full plus 1 mA per pixel, the high
 end for these parts. The number of LEDs is `LED_STRIP_COUNT` (13), or

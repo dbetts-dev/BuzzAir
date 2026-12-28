@@ -135,6 +135,13 @@ void led_strip_show(StripPx c, bool keep_power) {
   draw(px);
 }
 
+void led_strip_show_px(const StripPx *in) {
+  if (!ready || (powered && millis() - wrote_ms < LED_STRIP_FRAME_MS)) return;
+  StripPx px[N];
+  for (int i = 0; i < N; i++) strip_fill(&px[i], 1, in[i], level_pct);
+  draw(px);
+}
+
 // --- Test over serial ------------------------------------------------------
 namespace {
 

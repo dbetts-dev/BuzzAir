@@ -18,6 +18,8 @@ void led_strip_begin();
 // changed. Black also cuts the strip's power, unless keep_power (between
 // fast blinks).
 void led_strip_show(StripPx c, bool keep_power = false);
+// A frame of LED_STRIP_COUNT pixels, for the LED shows. Keeps the power on.
+void led_strip_show_px(const StripPx *px);
 // Brightness from the Hive's beacon, 0 to 100 %. Any task.
 void led_strip_level(uint8_t pct);
 bool led_strip_testing();
@@ -35,6 +37,7 @@ bool led_strip_serial_test(bool allowed);
 inline void led_strip_demo_check() {}
 inline void led_strip_begin() {}
 inline void led_strip_show(StripPx, bool = false) {}
+inline void led_strip_show_px(const StripPx *) {}
 inline void led_strip_level(uint8_t) {}
 inline bool led_strip_testing() { return false; }
 inline void led_strip_hold(bool) {}
