@@ -104,6 +104,15 @@ to `strip 8` hold one; `strip stop`; `strip state` prints write counters.
 Still to measure: a real armed round, the cap's temperature at full white,
 and whether the board restarts on a low cell.
 
+## XIAO C3 with the IoT Button BFF
+
+Env `controller_c3_bff`: a XIAO ESP32-C3 with Adafruit's IoT Button with
+NeoPixel BFF (5666) on its back, no other wiring. The BFF's button is on A2
+(GPIO4, the game button) and its NeoPixel on A3 (GPIO5, the strip's data
+pin), powered from 3V3, so it also lights on battery. The firmware treats
+it as a strip of one pixel, and `tools/strip_test.py` works on it. The
+XIAO needs its U.FL antenna.
+
 ## Updates
 
 The version ends in `L` (`1.9.14L`). The image carries the same marker as
