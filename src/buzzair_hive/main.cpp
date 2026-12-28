@@ -162,7 +162,11 @@ static void save_labels() {
 // behind a long "window" diagnostic. Now: an 8 KB buffer (status with
 // 20 controllers is ~6 KB), whole lines
 // only, diagnostics skipped when space is short, and both counted.
-static constexpr size_t SERIAL_TX_BUF = 8192;
+// fw 1.9.12: 16 KB. Each controller's entry grew with the rest
+// diagnostics (1.9.7) to ~700 bytes, so with 12 controllers the status
+// line passed 8 KB and the Bridge got none (Dec 28, #52 joining).
+// The Bridge's receive buffer is already 16 KB.
+static constexpr size_t SERIAL_TX_BUF = 16384;
 // Room kept free for game lines when deciding to print a diagnostic.
 static constexpr size_t SERIAL_DIAG_RESERVE = 512;
 static uint32_t serial_short = 0;    // lines cut short (lost to the Pi)
