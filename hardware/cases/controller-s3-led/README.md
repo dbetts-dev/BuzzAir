@@ -6,7 +6,7 @@ ring of 13 LEDs. 30 x 38 x 112 mm. Open `viewer.html` in a browser to turn
 it, cut it in half or pull it apart. The other design is
 [C3 + BFF](../controller-c3-bff/).
 
-![Assembled, pulled apart and cut in half](render.png)
+![Assembled, logo side, pulled apart and cut in half](render.png)
 
 ## Print these
 
@@ -15,7 +15,7 @@ nozzle, 3 walls, PLA unless noted.
 
 | File | Part | How it was printed |
 | --- | --- | --- |
-| `BuzzAir_S3LED_Grip_v8.5.stl` | Grip | 0.20 mm layers, no supports, 5 mm outer brim |
+| `BuzzAir_S3LED_Grip_v8.5_etched_v2.stl` | Grip with the bee and BuzzAir name | 0.20 mm layers, no supports, 5 mm outer brim |
 | `BuzzAir_S3LED_Holder_v9.6.stl` | Holder for the S3 and battery | flat on its back, 0.20 mm, no supports, no brim |
 | `BuzzAir_S3LED_LEDRing_v9.10.stl` | LED ring | 0.20 mm, Arachne walls, no supports, no brim |
 | `BuzzAir_S3LED_LitCap_v9.8.stl` | Lit cap | lid down, 0.12 mm, solid infill, tree supports from the plate only; clear PETG |
@@ -52,8 +52,12 @@ raised strip. Connected battery plug: 25.54 x 11.52 x 8.94. LED strip:
 sizes at the top. `python build_case.py check` compares them with the
 saved STLs and tests that no parts overlap.
 
-The grip and the two parts in `source/` are STL only: no build script for
-them was found, so changes to those start from the mesh. The lit cap is
+The etched grip is the same one as in [C3 + BFF](../controller-c3-bff/),
+whose `build_case.py` cuts the logo into the plain grip.
+`source/grip_v8.5.stl` is that plain grip, and can be printed instead.
+
+The three parts in `source/` are STL only: no build script for them was
+found, so changes to those start from the mesh. The lit cap is
 cut from `source/cap_v6.3.stl`, a plain cap that also fits this grip and
 holder. Holder v9.6 is `source/holder_v8.5.stl` plus the prongs and posts
 that take the LED ring.

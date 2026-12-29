@@ -6,7 +6,9 @@ Rebuilds the lit cap v9.8, holder v9.6 and LED ring v9.10, or checks the saved S
     python build_case.py OUT_DIR      # write the three rebuilt STLs to OUT_DIR
 
 Wand coordinates, mm: z 0 = bottom of the grip, z 84 = cap/grip seam, z 112 = top of the cap; long axis = y.
-The grip v8.5, cap v6.3 and holder v8.5 exist as STL only, so changes to those start from the mesh:
+The grip v8.5, cap v6.3 and holder v8.5 exist as STL only, so changes to those start from the mesh.
+The etched grip is source/grip_v8.5.stl with the logo cut in by ../controller-c3-bff/build_case.py; both designs use the same one.
+
   lit cap v9.8 = source/cap_v6.3.stl (a plain cap) with room for the LEDs and a keyed button hole
   holder v9.6  = source/holder_v8.5.stl with two prongs and two posts that take the LED ring
 """
@@ -19,7 +21,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GRIP, LIT, HOLDER, RING = ("BuzzAir_S3LED_" + n + ".stl" for n in ("Grip_v8.5", "LitCap_v9.8", "Holder_v9.6", "LEDRing_v9.10"))
+GRIP, LIT, HOLDER, RING = ("BuzzAir_S3LED_" + n + ".stl" for n in ("Grip_v8.5_etched_v2", "LitCap_v9.8", "Holder_v9.6", "LEDRing_v9.10"))
 CAP = "source/cap_v6.3.stl"
 
 # lit cap
@@ -73,10 +75,8 @@ def ring_up(m):
     return m
 
 
-def grip_up(m):                 # the saved grip sits 20 mm off centre
-    m = m.copy()
-    m.apply_translation([20, 0, 0])
-    return m
+def grip_up(m):                 # the grip prints upright, as it sits in the wand
+    return m.copy()
 
 
 def flat(m, angle=0, axis=(1, 0, 0)):
