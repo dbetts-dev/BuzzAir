@@ -10,8 +10,9 @@ The other design is [S3 + LED strip](../controller-s3-led/).
 
 ![Assembled, pulled apart and cut in half](render.png)
 
-**Status: fit-tested.** Cap v6, tray v9, the button, the keeper and the
-light pipe are printed and fit. Radio strength in the closed case is not
+**Status: fit-tested.** Cap v6, tray v9, the button and the light
+pipe are printed and fit. Keeper v5 is v4 (which fits) plus the resistor
+pocket, not printed yet. Radio strength in the closed case is not
 measured yet; the battery covers the lowest quarter of the antenna.
 
 ## Print these
@@ -25,7 +26,7 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | `BuzzAir_C3BFF_Cap_v6.stl` | Cap, lid down, no supports | PLA |
 | `BuzzAir_C3BFF_Tray_v9.stl` | Tray for battery and antenna, on its back, no brim | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
-| `BuzzAir_C3BFF_Keeper_v4.stl` | Keeper, holds the boards up from below | PLA |
+| `BuzzAir_C3BFF_Keeper_v5.stl` | Keeper, holds the boards up from below; pocket for a 1/4 W resistor across the XIAO | PLA |
 | `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
 
 PLA and PETG need different bed temperatures, so the light pipe

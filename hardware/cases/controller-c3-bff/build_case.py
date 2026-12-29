@@ -130,6 +130,16 @@ def keeper4():
           B.intersection([bx(-12.4, -8.75, -6.6, -3.3, SEAT-.5, XB+.6), ex(pill(12.35), 89, 105)]))      # one backstop; the cable takes the place of the other
     return D(m, ex(SLOT4, 88, 100), *[bx(PINS_X-8.4, PINS_X+8.4, s*6.5, s*8.75, 88, 95) for s in (1, -1)])
 
+RES_X, RES_Y = 5.8, .65                 # resistor across the back of the XIAO, read from a photo with the pins as scale (about 0.5)
+
+def resistor():                         # body as high as it can sit, on the metal can; leads to the second pins from the USB end
+    r, z = 1.2, CAN-1.2
+    lead = [[7.05, -7.9, XB-1.9], [6.4, -6.9, z+.3], [RES_X, RES_Y-3.2, z], [RES_X, RES_Y+3.2, z], [6.4, 6.9, z+.3], [7.05, 7.9, XB-1.9]]
+    return U(trimesh.creation.cylinder(r, segment=([RES_X, RES_Y-3.2, z], [RES_X, RES_Y+3.2, z])), tube(lead, .3, 8))
+
+def keeper5():                          # keeper4 with a pocket for that resistor and a shallow channel for its leads
+    return D(keeper4(), bx(3.4, 8.2, RES_Y-4.6, RES_Y+4.6, 91.2, 96), bx(3.4, 8.2, -9.0, 9.0, 92.4, 96))
+
 def button4(up=5.0):                     # up = mm above the cap top; v2 was 2.5
     return U(ex(disc(0, R_FL), P, P+FL_T), ex(disc(0, R_BTN), P+.5, TOP+up-.9), loft(disc(0, R_BTN), TOP+up-1, disc(0, R_BTN-.9), TOP+up))
 
@@ -239,7 +249,7 @@ def cap_up(m):                          # print position (lid down) to wand posi
 def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 0])
 
 def build():
-    return {'Grip_v10': grip10(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'Keeper_v4': keeper4(),
+    return {'Grip_v10': grip10(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'Keeper_v5': keeper5(),
             'LightPipe_v5': pipe5(), 'Tray_v9': tray9()}
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
@@ -257,7 +267,7 @@ def check(new):
     I = lambda a, b: sum(B.intersection([q, b]).volume for q in a.split()); mv = lambda m, x=0, z=0: m.copy().apply_translation([x, 0, z])
     bff, xiao, pins = stack()
     bumps = U(*[ex(Point(PINS_X+2.54*i, s*7.75).buffer(1.1), BFF-.1, BFF+1) for i in range(-3, 4) for s in (1, -1)])   # solder on top of the BFF
-    inside = dict(bff=bff, xiao=xiao, pins=pins, bumps=bumps, plug=plug(), antenna=ant(), battery=cell(), connector=bplug(), coax=tube(coax(), COAX/2))
+    inside = dict(bff=bff, xiao=xiao, pins=pins, bumps=bumps, plug=plug(), antenna=ant(), battery=cell(), connector=bplug(), coax=tube(coax(), COAX/2), resistor=resistor())
     k = list(new)
     v = {(a, b): I(new[a], new[b]) for i, a in enumerate(k) for b in k[i+1:]}
     v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
