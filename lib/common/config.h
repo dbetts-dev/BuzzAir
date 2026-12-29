@@ -29,9 +29,9 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 // line. Bump on any behavior change so a stale binary is obvious.
 // 7 characters at most (HelloPacket.fw_version).
 #ifdef BUZZAIR_LED_STRIP
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.17L";  // L = LED strip build
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.18L";  // L = LED strip build
 #else
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.17";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.18";
 #endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
@@ -295,6 +295,9 @@ inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
+// And no second press this soon after one that counted: #52's extra counts
+// came up to 176 ms later, its quickest real repeat 258 ms (Dec 28-29).
+inline constexpr uint32_t PRESS_REPEAT_US = 200000;
 
 // --- Game state ----------------------------------------------------------
 // Controller-side round state, driven by Hive commands.

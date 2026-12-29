@@ -85,7 +85,7 @@ static void IRAM_ATTR on_button_isr() {
 #ifdef BUZZAIR_BUTTON_TRACE
   const bool was_up = button.up;
 #endif
-  const bool press = button.edge(now, game_up && boot_up, DEBOUNCE_US);
+  const bool press = button.edge(now, game_up && boot_up, DEBOUNCE_US, PRESS_REPEAT_US);
 #ifdef BUZZAIR_BUTTON_TRACE
   trace_add(now, (game_up ? TR_UP : 0) | (boot_up ? TR_BOOT_UP : 0) |
                      (was_up ? TR_WAS_UP : 0) | (press ? TR_COUNTED : 0));
@@ -1663,7 +1663,7 @@ static bool rest_sleep_until(uint32_t until_us) {
   if (by_button && !isr_press_pending && woke - button.edge_us >= DEBOUNCE_US) {
     // The falling edge came while asleep, so the ISR never saw it: this
     // is the press. Stamped at the wake (well under a millisecond late).
-    button.edge(woke, false, 0);
+    button.pressed(woke);
     isr_ts_us = woke;
     isr_press_pending = true;
   }
@@ -1766,7 +1766,7 @@ static void rest_tick() {
   if (!isr_press_pending && button_down()) {
     const uint32_t t = micros();
     if (t - button.edge_us >= DEBOUNCE_US) {
-      button.edge(t, false, 0);
+      button.pressed(t);
       isr_ts_us = t;
       isr_press_pending = true;
     }
@@ -2147,7 +2147,7 @@ void loop() {
 #ifdef BUZZAIR_BUTTON_TRACE
   const bool up_before = button.up;
 #endif
-  button.settle(micros(), !button_down(), DEBOUNCE_US);
+  button.settle(micros(), !button_down(), DEBOUNCE_US, PRESS_REPEAT_US);
 #ifdef BUZZAIR_BUTTON_TRACE
   if (button.up != up_before)
     trace_add(micros(), TR_SETTLED | TR_BOOT_UP | (button.up ? TR_UP : 0) | (up_before ? TR_WAS_UP : 0));
