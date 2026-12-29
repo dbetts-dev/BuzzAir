@@ -236,7 +236,9 @@ def cutters():                          # u runs up the grip (+z), v to the left
         m = ex(p.simplify(.01), 0, 8); v = m.vertices.copy(); m.vertices = np.c_[v[:, 2]-17, v[:, 1], v[:, 0]+MID]; m.fix_normals(); cuts.append(B.intersection([m, shell]))
     return cuts
 
-def grip10(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *cutters())
+def grip11():                           # the name on both flat sides; it reads the same way from either one
+    c = cutters(); b = [m.copy() for m in c]; [m.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1])) for m in b]
+    return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *c, *b)
 
 # ---- build, save, check ----
 rot = trimesh.transformations.rotation_matrix
@@ -249,7 +251,7 @@ def cap_up(m):                          # print position (lid down) to wand posi
 def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 0])
 
 def build():
-    return {'Grip_v10': grip10(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'Keeper_v5': keeper5(),
+    return {'Grip_v11': grip11(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'Keeper_v5': keeper5(),
             'LightPipe_v5': pipe5(), 'Tray_v9': tray9()}
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
@@ -273,7 +275,7 @@ def check(new):
     v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
     cap, load_ = new['Cap_v6'], U(new['Tray_v9'], inside['battery'], inside['connector'], inside['antenna'])
     v['boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
-    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v10']) for z in range(0, 91, 6))
+    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v11']) for z in range(0, 91, 6))
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
     ok &= not bad; print('overlaps:', bad or 'none')
     print('OK' if ok else 'PROBLEM'); return ok

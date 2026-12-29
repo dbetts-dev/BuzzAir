@@ -22,7 +22,7 @@ nozzle. Use a 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_C3BFF_Grip_v10.stl` | Grip, closed bottom, name etched to paint in; 5 mm outer brim | PLA |
+| `BuzzAir_C3BFF_Grip_v11.stl` | Grip, closed bottom, name etched on both flat sides to paint in; 5 mm outer brim | PLA |
 | `BuzzAir_C3BFF_Cap_v6.stl` | Cap, lid down, no supports | PLA |
 | `BuzzAir_C3BFF_Tray_v9.stl` | Tray for battery and antenna, on its back, no brim | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
@@ -32,8 +32,8 @@ nozzle. Use a 0.2 mm gap between brim and part.
 PLA and PETG need different bed temperatures, so the light pipe
 goes on its own plate.
 
-For clean letters, print the grip at 0.16 mm layers with the seam on the
-side away from the name.
+For clean letters, print the grip at 0.16 mm layers with the seam on one of
+the two narrow rounded edges, because both flat sides carry the name.
 
 ## Putting it together
 
