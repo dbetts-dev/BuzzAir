@@ -58,6 +58,8 @@
 static volatile uint32_t isr_ts_us = 0;
 static volatile bool isr_press_pending = false;
 static ButtonDebounce button;  // BOOT and the game button together
+static DRAM_ATTR const DebounceTimes BUTTON_TIMES = {DEBOUNCE_US, PRESS_REPEAT_US, PRESS_GAP_US,
+                                                     PRESS_HOLD_US};
 
 #ifdef BUZZAIR_BUTTON_TRACE
 // Bench only: every edge of the buttons, printed once they have been quiet
@@ -85,7 +87,7 @@ static void IRAM_ATTR on_button_isr() {
 #ifdef BUZZAIR_BUTTON_TRACE
   const bool was_up = button.up;
 #endif
-  const bool press = button.edge(now, game_up && boot_up, DEBOUNCE_US, PRESS_REPEAT_US);
+  const bool press = button.edge(now, game_up && boot_up, BUTTON_TIMES);
 #ifdef BUZZAIR_BUTTON_TRACE
   trace_add(now, (game_up ? TR_UP : 0) | (boot_up ? TR_BOOT_UP : 0) |
                      (was_up ? TR_WAS_UP : 0) | (press ? TR_COUNTED : 0));
@@ -2147,7 +2149,7 @@ void loop() {
 #ifdef BUZZAIR_BUTTON_TRACE
   const bool up_before = button.up;
 #endif
-  button.settle(micros(), !button_down(), DEBOUNCE_US, PRESS_REPEAT_US);
+  button.settle(micros(), !button_down(), BUTTON_TIMES);
 #ifdef BUZZAIR_BUTTON_TRACE
   if (button.up != up_before)
     trace_add(micros(), TR_SETTLED | TR_BOOT_UP | (button.up ? TR_UP : 0) | (up_before ? TR_WAS_UP : 0));
