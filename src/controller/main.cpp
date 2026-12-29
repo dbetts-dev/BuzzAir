@@ -49,19 +49,15 @@
 #include "ota.h"
 #include "led_strip.h"
 #include "power_lab.h"
+#include "button_debounce.h"
+#include <hal/gpio_ll.h>
 
 // --- State shared with the ISR -------------------------------------------
 // ISR does the minimum: capture micros(), set a flag. No Serial, no
 // Wi-Fi, no allocation in the ISR — that is what keeps the timestamp fair.
 static volatile uint32_t isr_ts_us = 0;
 static volatile bool isr_press_pending = false;
-static volatile uint32_t isr_last_us = 0;
-
-// When loop() last saw a button held. A falling edge this soon after is
-// the contact bouncing as it is let go, not a press (fw 1.9.15; #52's
-// BFF button, Dec 28: 2 of 15 presses counted again 0.16-0.18 s later).
-// A first press is never held back: the button was up long before it.
-static volatile uint32_t held_last_us = 0;
+static ButtonDebounce button;  // BOOT and the game button together
 
 #ifdef BUZZAIR_BUTTON_TRACE
 // Bench only: every edge of the game button, printed once it has been
@@ -72,18 +68,16 @@ static volatile uint8_t trace_n = 0;
 #endif
 
 static void IRAM_ATTR on_button_isr() {
-  uint32_t now = micros();
+  const uint32_t now = micros();
+  const bool game_up = gpio_ll_get_level(&GPIO, (gpio_num_t)CUSTOMER_BUTTON_PIN);
+  const bool boot_up = gpio_ll_get_level(&GPIO, (gpio_num_t)BUTTON_PIN);
 #ifdef BUZZAIR_BUTTON_TRACE
-  const bool up = gpio_get_level((gpio_num_t)CUSTOMER_BUTTON_PIN);
   if (trace_n < TRACE_N) {
-    trace_us[trace_n] = (now & ~1UL) | up;
+    trace_us[trace_n] = (now & ~1UL) | game_up;
     trace_n = trace_n + 1;
   }
-  if (up) return;  // the interrupt is on both edges in this build
 #endif
-  if (now - isr_last_us < DEBOUNCE_US) return;  // bounce, ignore
-  if (now - held_last_us < DEBOUNCE_US) return;  // bounce on release
-  isr_last_us = now;
+  if (!button.edge(now, game_up && boot_up, DEBOUNCE_US)) return;
   isr_ts_us = now;
   isr_press_pending = true;
 }
@@ -1650,13 +1644,13 @@ static bool rest_sleep_until(uint32_t until_us) {
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
   for (gpio_num_t g : pins) {
     gpio_wakeup_disable(g);
-    gpio_set_intr_type(g, GPIO_INTR_NEGEDGE);
+    gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
     gpio_intr_enable(g);
   }
-  if (by_button && woke - isr_last_us >= DEBOUNCE_US) {
+  if (by_button && !isr_press_pending && woke - button.edge_us >= DEBOUNCE_US) {
     // The falling edge came while asleep, so the ISR never saw it: this
     // is the press. Stamped at the wake (well under a millisecond late).
-    isr_last_us = woke;
+    button.edge(woke, false, 0);
     isr_ts_us = woke;
     isr_press_pending = true;
   }
@@ -1758,8 +1752,8 @@ static void rest_tick() {
   // held, so a button down now is a new press.
   if (!isr_press_pending && button_down()) {
     const uint32_t t = micros();
-    if (t - isr_last_us >= DEBOUNCE_US) {
-      isr_last_us = t;
+    if (t - button.edge_us >= DEBOUNCE_US) {
+      button.edge(t, false, 0);
       isr_ts_us = t;
       isr_press_pending = true;
     }
@@ -2102,13 +2096,9 @@ void setup() {
 
   // BOOT and the GPIO4 game button share one ISR, so one debounce
   // window covers both: pressing both at once is still one press.
-  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
-#ifdef BUZZAIR_BUTTON_TRACE
+  button.up = !button_down();  // held at power-on: letting go is no press
+  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, CHANGE);
   attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr, CHANGE);
-#else
-  attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr,
-                  FALLING);
-#endif
   send_hello();
   rest_quiet_from_ms = millis();
   rest_stats_from_us = micros();
@@ -2128,12 +2118,9 @@ static void trace_print() {
 #endif
 
 void loop() {
-  // For on_button_isr. Only from the second pass in a row, so a press
-  // whose interrupt is still on its way can't be taken for a release.
-  static bool was_down = false;
-  const bool down = button_down();
-  if (down && was_down) held_last_us = micros();
-  was_down = down;
+  noInterrupts();
+  button.settle(micros(), !button_down(), DEBOUNCE_US);
+  interrupts();
 #ifdef BUZZAIR_BUTTON_TRACE
   trace_print();
 #endif
@@ -2154,9 +2141,8 @@ void loop() {
   strip_update();
 
   // Held-at-arm release: this must be polled every loop, NOT only
-  // when a press interrupt fires. The button interrupt is FALLING
-  // only, so releasing a held button generates no interrupt — polling
-  // here is what clears the held flag. Until the button is released
+  // when a press interrupt fires: letting go of a held button is not
+  // a press, so polling here is what clears the held flag. Until then
   // the hold is still ignored; after release a fresh press counts,
   // in the same round, with no reset / re-arm needed.
   if (button_was_down_at_arm && !button_down()) {

@@ -198,7 +198,7 @@ static void light_sleep_once(uint32_t ms, bool wifi_off) {
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
   for (gpio_num_t g : pins) {
     gpio_wakeup_disable(g);
-    gpio_set_intr_type(g, GPIO_INTR_NEGEDGE);
+    gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
     gpio_intr_enable(g);
   }
 }
