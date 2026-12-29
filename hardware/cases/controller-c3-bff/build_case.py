@@ -237,16 +237,22 @@ def word(txt='BuzzAir', italic='Air'):
     k = CAPH/f['OS/2'].sCapHeight; w = af.scale(unary_union(out), k, k, origin=(0, 0))
     return af.translate(w, -w.bounds[0], -CAPH/2)
 
-def cutters():                          # u runs up the grip (+z), v to the left (+y), seen from the -X side
-    w = word(); w = af.translate(w, -(w.bounds[0]+w.bounds[2])/2, 0); shell = ex(pill(15.5).difference(pill(15-DEPTH)), 0, 90)
+BEE_S, BEE_LINE = .26, 1.2               # bee: mm per logo unit (about 50 x 23 mm), thinnest line
+def bee():
+    sys.path.insert(0, os.path.join(HERE, '..', 'controller-s3-led')); import etch_grip
+    return etch_grip.bee(BEE_S, BEE_LINE).buffer(.45).buffer(-.45)       # closes gaps too thin to print
+
+def cutters(art):                       # u runs up the grip (+z), v to the left (+y), seen from the -X side
+    w = af.translate(art, -(art.bounds[0]+art.bounds[2])/2, 0); shell = ex(pill(15.5).difference(pill(15-DEPTH)), 0, 90)
     cuts = []
     for p in w.geoms:
-        m = ex(p.simplify(.01), 0, 8); v = m.vertices.copy(); m.vertices = np.c_[v[:, 2]-17, v[:, 1], v[:, 0]+MID]; m.fix_normals(); cuts.append(B.intersection([m, shell]))
+        m = ex(p.simplify(.01), 0, 9); v = m.vertices.copy(); m.vertices = np.c_[v[:, 2]-17, v[:, 1], v[:, 0]+MID]; m.fix_normals(); cuts.append(B.intersection([m, shell]))
     return cuts
 
-def grip11():                           # the name on both flat sides; it reads the same way from either one
-    c = cutters(); b = [m.copy() for m in c]; [m.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1])) for m in b]
-    return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *c, *b)
+def usb_side(ms):                       # the same cutters on the +X side
+    ms = [m.copy() for m in ms]; [m.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1])) for m in ms]; return ms
+
+def grip12(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *cutters(word()), *usb_side(cutters(bee())))      # name on one flat side, bee on the USB side
 
 # ---- build, save, check ----
 rot = trimesh.transformations.rotation_matrix
@@ -259,7 +265,7 @@ def cap_up(m):                          # print position (lid down) to wand posi
 def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 0])
 
 def build():
-    return {'Grip_v11': grip11(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
+    return {'Grip_v12': grip12(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
             'Tray_v10': tray10()}
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
@@ -283,7 +289,7 @@ def check(new):
     v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
     cap, load_ = new['Cap_v6'], U(new['Tray_v10'], inside['battery'], inside['connector'], inside['antenna'])
     v['boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
-    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v11']) for z in range(0, 91, 6))
+    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v12']) for z in range(0, 91, 6))
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
     ok &= not bad; print('overlaps:', bad or 'none')
     print('OK' if ok else 'PROBLEM'); return ok

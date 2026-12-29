@@ -11,8 +11,8 @@ The other design is [S3 + LED strip](../controller-s3-led/).
 ![Assembled, pulled apart and cut in half](render.png)
 
 **Status: fit-tested.** Cap v6, tray v10, the button and the light
-pipe are printed and fit. Grip v11 is v10 (printed) with the name on the
-second side too, not printed yet. Wire runs are still being checked. Radio strength in the closed case is not
+pipe are printed and fit. Grip v12 is v10 (printed) plus the bee on
+the USB side, not printed yet. Wire runs are still being checked. Radio strength in the closed case is not
 measured yet; the battery covers the lowest quarter of the antenna.
 
 ## Print these
@@ -22,7 +22,7 @@ nozzle. Use a 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_C3BFF_Grip_v11.stl` | Grip, closed bottom, name etched on both flat sides to paint in; 5 mm outer brim | PLA |
+| `BuzzAir_C3BFF_Grip_v12.stl` | Grip, closed bottom, name etched on one flat side and the bee on the USB side, to paint in; 5 mm outer brim | PLA |
 | `BuzzAir_C3BFF_Cap_v6.stl` | Cap, lid down, no supports | PLA |
 | `BuzzAir_C3BFF_Tray_v10.stl` | Tray for battery and antenna; its top holds the boards up and has a pocket for a 1/4 W resistor across the XIAO. On its back, no brim, supports only at that end | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
@@ -32,7 +32,7 @@ PLA and PETG need different bed temperatures, so the light pipe
 goes on its own plate.
 
 For clean letters, print the grip at 0.16 mm layers with the seam on one of
-the two narrow rounded edges, because both flat sides carry the name.
+the two narrow rounded edges, because both flat sides are etched.
 
 ## Putting it together
 
@@ -64,4 +64,5 @@ antenna, also while the boards and the tray go in.
 
 `source/` holds the two STL-only starting points: the plain cap v6.3
 (outside shape and snap joint) and the plain grip v8.5, which has an open
-bottom. The font in `fonts/` is Space Grotesk, under the SIL Open Font License (`fonts/OFL.txt`).
+bottom. The bee comes from
+`../controller-s3-led/etch_grip.py`. The font in `fonts/` is Space Grotesk, under the SIL Open Font License (`fonts/OFL.txt`).

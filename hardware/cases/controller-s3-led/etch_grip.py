@@ -22,13 +22,13 @@ ex = lambda p, a, b: trimesh.creation.extrude_polygon(p, b-a).apply_translation(
 # ---- bee and name etched into the grip (bee = design/buzzair-mark.svg) ----
 DEPTH, S, LINE = 0.6, 0.165, 0.8        # etch depth, bee mm per logo unit, thinnest line
 Z0, GAPW, CAPH = 6.0, 3.2, 7.2          # start height, gap between bee and name, height of the capitals
-S_LINE = lambda w: max(w*S, LINE)/S/2   # half width in logo units
 
 def bez(a, b, c, d): t = np.linspace(0, 1, 30)[:, None]; a, b, c, d = map(np.array, (a, b, c, d)); return LineString((1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d)
 ell = lambda x, y, a, b, r=0: af.rotate(af.scale(Point(x, y).buffer(1, quad_segs=48), a, b), r, origin=(x, y))
 def arc(x, y, r): h = np.arcsin((y)/r); t = np.linspace(-h, h, 40); cx = x-r*np.cos(h); return LineString(np.c_[cx+r*np.cos(t), 80+r*np.sin(t)])
 
-def bee():
+def bee(S=S, LINE=LINE):                # also used, larger, by ../controller-c3-bff/build_case.py
+    S_LINE = lambda w: max(w*S, LINE)/S/2   # half width in logo units
     body = ell(102, 80, 44, 27); w = S_LINE(1.5); head = Point(50, 80).buffer(17, quad_segs=48)
     w1, w2 = ell(82, 50, 25, 15, -18), ell(112, 47, 27, 16, 12)
     ring = lambda e: e.buffer(w).difference(e.buffer(-w))
