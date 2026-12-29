@@ -4,15 +4,15 @@ Handheld controller for the Seeed XIAO ESP32C3 under an Adafruit IoT
 Button BFF (#5666): a grip, and a snap-on cap that holds both boards, a
 printed push button and a light pipe over the BFF's LED. USB-C comes out
 of the side of the cap. A tray in the grip holds the battery, its
-connector and the antenna. 30 x 38 x 112 mm, plus 5 mm of button. Open
+connector and the antenna, and its top holds the boards up from below. 30 x 38 x 112 mm, plus 5 mm of button. Open
 `viewer.html` in a browser to turn it, cut it in half or pull it apart.
 The other design is [S3 + LED strip](../controller-s3-led/).
 
 ![Assembled, pulled apart and cut in half](render.png)
 
-**Status: fit-tested.** Cap v6, tray v9, the button and the light
-pipe are printed and fit. Keeper v5 is v4 (which fits) plus the resistor
-pocket, not printed yet. Radio strength in the closed case is not
+**Status: fit-tested.** Cap v6, tray v10, the button and the light
+pipe are printed and fit. Grip v11 is v10 (printed) with the name on the
+second side too, not printed yet. Wire runs are still being checked. Radio strength in the closed case is not
 measured yet; the battery covers the lowest quarter of the antenna.
 
 ## Print these
@@ -24,9 +24,8 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | --- | --- | --- |
 | `BuzzAir_C3BFF_Grip_v11.stl` | Grip, closed bottom, name etched on both flat sides to paint in; 5 mm outer brim | PLA |
 | `BuzzAir_C3BFF_Cap_v6.stl` | Cap, lid down, no supports | PLA |
-| `BuzzAir_C3BFF_Tray_v9.stl` | Tray for battery and antenna, on its back, no brim | PLA |
+| `BuzzAir_C3BFF_Tray_v10.stl` | Tray for battery and antenna; its top holds the boards up and has a pocket for a 1/4 W resistor across the XIAO. On its back, no brim, supports only at that end | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
-| `BuzzAir_C3BFF_Keeper_v5.stl` | Keeper, holds the boards up from below; pocket for a 1/4 W resistor across the XIAO | PLA |
 | `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
 
 PLA and PETG need different bed temperatures, so the light pipe
@@ -41,12 +40,11 @@ the two narrow rounded edges, because both flat sides carry the name.
 2. Lower the boards in, BFF first, 2 to 3 mm back from the USB side. The
    two long supports beside the light hold that end up. Then slide them
    forward until the USB socket sits in its hole.
-3. Keeper on, with the antenna cable and battery wires through its slot.
-4. Battery in the tray's clips, connector in the bay above it, antenna
-   flat on the tray's back. Plug everything in.
-5. Slide the tray into the grip and snap the cap on. The keeper rests on
-   the rim of the grip and holds the tray down. The tab at the top of the
-   tray pulls it out again.
+3. Battery in the tray's clips, connector in the bay above it, antenna
+   flat on the tray's back. Lay the battery wires and the antenna cable
+   into the open slot at the top of the tray and plug everything in.
+4. Slide the tray into the grip until its three tabs rest on the rim,
+   then snap the cap on.
 
 ## Sizes it is built around
 
