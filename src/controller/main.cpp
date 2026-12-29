@@ -60,11 +60,22 @@ static volatile bool isr_press_pending = false;
 static ButtonDebounce button;  // BOOT and the game button together
 
 #ifdef BUZZAIR_BUTTON_TRACE
-// Bench only: every edge of the game button, printed once it has been
-// quiet for a while. Set bit 0 = the level after the edge was high (up).
+// Bench only: every edge of the buttons, printed once they have been quiet
+// for a while, with the debounce's own view of each.
 static constexpr uint8_t TRACE_N = 128;
+enum : uint8_t { TR_UP = 1, TR_BOOT_UP = 2, TR_WAS_UP = 4, TR_COUNTED = 8, TR_SETTLED = 16 };
 static volatile uint32_t trace_us[TRACE_N];
+static volatile uint8_t trace_f[TRACE_N];
 static volatile uint8_t trace_n = 0;
+static uint32_t trace_pass_max_us = 0;  // longest loop() pass
+
+static void IRAM_ATTR trace_add(uint32_t t, uint8_t f) {
+  const uint8_t n = trace_n;
+  if (n >= TRACE_N) return;
+  trace_us[n] = t;
+  trace_f[n] = f;
+  trace_n = n + 1;
+}
 #endif
 
 static void IRAM_ATTR on_button_isr() {
@@ -72,12 +83,14 @@ static void IRAM_ATTR on_button_isr() {
   const bool game_up = gpio_ll_get_level(&GPIO, (gpio_num_t)CUSTOMER_BUTTON_PIN);
   const bool boot_up = gpio_ll_get_level(&GPIO, (gpio_num_t)BUTTON_PIN);
 #ifdef BUZZAIR_BUTTON_TRACE
-  if (trace_n < TRACE_N) {
-    trace_us[trace_n] = (now & ~1UL) | game_up;
-    trace_n = trace_n + 1;
-  }
+  const bool was_up = button.up;
 #endif
-  if (!button.edge(now, game_up && boot_up, DEBOUNCE_US)) return;
+  const bool press = button.edge(now, game_up && boot_up, DEBOUNCE_US);
+#ifdef BUZZAIR_BUTTON_TRACE
+  trace_add(now, (game_up ? TR_UP : 0) | (boot_up ? TR_BOOT_UP : 0) |
+                     (was_up ? TR_WAS_UP : 0) | (press ? TR_COUNTED : 0));
+#endif
+  if (!press) return;
   isr_ts_us = now;
   isr_press_pending = true;
 }
@@ -2107,19 +2120,38 @@ void setup() {
 
 #ifdef BUZZAIR_BUTTON_TRACE
 static void trace_print() {
+  static uint32_t pass_us = 0;
+  const uint32_t t = micros();
+  if (pass_us && t - pass_us > trace_pass_max_us) trace_pass_max_us = t - pass_us;
+  pass_us = t;
   const uint8_t n = trace_n;
-  if (!n || button_down() || micros() - trace_us[n - 1] < 400000UL) return;
-  Serial.printf("[trace] %u edges, us from the first (D = down, U = up):", n);
-  for (uint8_t i = 0; i < n; i++)
-    Serial.printf(" %s%u", (trace_us[i] & 1) ? "U" : "D", (unsigned)(trace_us[i] - trace_us[0]));
+  if (!n || button_down() || t - trace_us[n - 1] < 400000UL) return;
+  // D/U = level after the edge, b = BOOT read low, (u)/(d) = what the
+  // debounce thought before it, ! = counted, S = settle() changed it.
+  Serial.printf("[trace] %u, longest pass %u us:", n, (unsigned)trace_pass_max_us);
+  for (uint8_t i = 0; i < n; i++) {
+    const uint8_t f = trace_f[i];
+    Serial.printf(" %s%s%u%s%s%s", (f & TR_SETTLED) ? "S" : "", (f & TR_UP) ? "U" : "D",
+                  (unsigned)(trace_us[i] - trace_us[0]), (f & TR_BOOT_UP) ? "" : "b",
+                  (f & TR_WAS_UP) ? "(u)" : "(d)", (f & TR_COUNTED) ? "!" : "");
+  }
   Serial.println(n == TRACE_N ? " (full)" : "");
   trace_n = 0;
+  trace_pass_max_us = 0;
+  pass_us = micros();
 }
 #endif
 
 void loop() {
   noInterrupts();
+#ifdef BUZZAIR_BUTTON_TRACE
+  const bool up_before = button.up;
+#endif
   button.settle(micros(), !button_down(), DEBOUNCE_US);
+#ifdef BUZZAIR_BUTTON_TRACE
+  if (button.up != up_before)
+    trace_add(micros(), TR_SETTLED | TR_BOOT_UP | (button.up ? TR_UP : 0) | (up_before ? TR_WAS_UP : 0));
+#endif
   interrupts();
 #ifdef BUZZAIR_BUTTON_TRACE
   trace_print();
