@@ -1,6 +1,6 @@
 // AirMeter 2 case v1: base + snap lid
 // One Seeed XIAO ESP32-C5 + two Adafruit 5832 INA228 breakouts in a row (Dave's layout B, Dec 18).
-// Built on the AirMeter v9 case (hardware/airmeter-case/): same board holds, snap lid, wall, heights.
+// Built on the AirMeter v9 case (hardware/cases/airmeter/): same board holds, snap lid, wall, heights.
 //
 // Seen from the top: +X from the USB end, +Y up. XIAO centred on the USB wall. INA #1 sits against
 // the bottom wall with its terminal block up; INA #2 is turned 180° and sits against the top wall

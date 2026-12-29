@@ -1,12 +1,13 @@
-"""Rebuild the BuzzAir wand's lit cap v9.8, holder v9.6 and LED ring v9.10, or check the saved STLs against a rebuild.
+"""BuzzAir controller case, ESP32-S3 SuperMini + push button + LED strip design.
+Rebuilds the lit cap v9.8, holder v9.6 and LED ring v9.10, or checks the saved STLs and the fit.
 
     pip install trimesh shapely manifold3d mapbox_earcut scipy networkx
-    python build_wand.py check        # rebuild, compare with the saved STLs, test the fit of the whole wand
-    python build_wand.py OUT_DIR      # write the three rebuilt STLs to OUT_DIR
+    python build_case.py check        # rebuild, compare with the saved STLs, test the fit
+    python build_case.py OUT_DIR      # write the three rebuilt STLs to OUT_DIR
 
 Wand coordinates, mm: z 0 = bottom of the grip, z 84 = cap/grip seam, z 112 = top of the cap; long axis = y.
 The grip v8.5, cap v6.3 and holder v8.5 exist as STL only, so changes to those start from the mesh:
-  lit cap v9.8 = cap v6.3 with room for the LEDs and a keyed button hole
+  lit cap v9.8 = source/cap_v6.3.stl (a plain cap) with room for the LEDs and a keyed button hole
   holder v9.6  = source/holder_v8.5.stl with two prongs and two posts that take the LED ring
 """
 import os
@@ -18,7 +19,8 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GRIP, CAP, LIT, HOLDER, RING = ("BuzzAir_Wand_" + n + ".stl" for n in ("Grip_v8.5", "Cap_v6.3", "LitCap_v9.8", "Holder_v9.6", "LEDRing_v9.10"))
+GRIP, LIT, HOLDER, RING = ("BuzzAir_S3LED_" + n + ".stl" for n in ("Grip_v8.5", "LitCap_v9.8", "Holder_v9.6", "LEDRing_v9.10"))
+CAP = "source/cap_v6.3.stl"
 
 # lit cap
 R_LIT = 13.7                    # inside of the thin wall beside the LEDs (outside is 15, so 1.3 mm wall)
@@ -134,14 +136,11 @@ def check(new):
         d = D(saved, new[name]).volume + D(new[name], saved).volume
         ok &= d < .5 and new[name].is_watertight
         print(f"{name}: rebuilt {new[name].volume:.1f} mm3, saved {saved.volume:.1f}, difference {d:.3f}")
-    for cap in (LIT, CAP):
-        parts = {"grip": grip_up(load(GRIP)), "holder": holder_up(load(HOLDER)), "cap": cap_up(load(cap))}
-        if cap == LIT:
-            parts["ring"] = ring_up(load(RING))
-        k = list(parts)
-        v = {f"{a}/{b}": round(I(parts[a], parts[b]), 3) for i, a in enumerate(k) for b in k[i+1:]}
-        ok &= max(v.values()) < .1   # the cap snaps on with a slight preload
-        print("overlap in mm3 with", cap, v)
+    parts = {"grip": grip_up(load(GRIP)), "holder": holder_up(load(HOLDER)), "ring": ring_up(load(RING)), "cap": cap_up(load(LIT))}
+    k = list(parts)
+    v = {f"{a}/{b}": round(float(I(parts[a], parts[b])), 3) for i, a in enumerate(k) for b in k[i+1:]}
+    ok &= max(v.values()) < .1   # the cap snaps on with a slight preload
+    print("overlap in mm3:", v)
     print("OK" if ok else "PROBLEM")
     return ok
 

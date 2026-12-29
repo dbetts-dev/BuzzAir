@@ -2,7 +2,7 @@
 
 Role: the current sensor in the AirMeter (power meter, board #17), in
 the controller's battery lead. See `docs/power-meter.md`; the case is
-`hardware/airmeter-case/`.
+`hardware/cases/airmeter/`.
 
 ## Facts
 
