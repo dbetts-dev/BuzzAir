@@ -137,7 +137,7 @@ def button4(up=5.0):                     # up = mm above the cap top; v2 was 2.5
 
 # ---- tray for the battery, its connector and the antenna, with the plate that holds the boards up; drops into the grip ----
 CELL_R, STRIP, CELL_L = 7.25, 17.30, 50.41      # elxjar 14.5 round; C 17.30 across the raised strip; C length
-BACK, NECK = 8.2, 10.55                         # antenna face; the grip's neck is pill(10.7)
+BACK, NECK = 8.2, 10.4                          # antenna face; the grip's neck is pill(10.7)
 Z0H, ZTOP = 2.6, 89.2                           # grip floor is at 2.4
 CX, BORE = -.15, 7.45                           # cell centre, bore
 ZC0_, ZC1_ = 4.0, 55.0                          # cell bay
@@ -154,7 +154,7 @@ def bays():                              # battery clips, plug bay, antenna face
     parts = [ex(trough, Z0H, ZC1_+1.4), ex(h.intersection(box(-7.4, -7, BACK, 7)), Z0H, ZC0_), ex(box(2.0, -9.05, BACK, 9.05), ZC1_, ZC1_+1.4),
              *[ex(lip, z0, z1) for z0, z1 in CLIP]]
     for s in (1, -1):
-        fin = Polygon([(BACK, 7*s), (BACK, 10.6*s), (5.6, 11.75*s), (3.0, 11.75*s), (3.0, 12.7*s), (1.6, 14.6*s), (-7.8, 14.6*s), (-7.8, 9.3*s), (0, 9.0*s)])
+        fin = Polygon([(BACK, 7*s), (BACK, 10.6*s), (5.6, 11.75*s), (3.0, 11.75*s), (3.0, 12.7*s), (1.6, 14.6*s), (-7.65, 14.6*s), (-7.65, 9.3*s), (0, 9.0*s)])
         parts.append(ex(fin, Z0H, FIN))
         yb = lambda a_, b_: sorted((s*a_, s*b_))
         q = yb(6.0, 7.4); parts.append(bx(-8.2, BACK, *q, ZC1_, 86))                                       # plug bay walls
@@ -175,7 +175,7 @@ def bays():                              # battery clips, plug bay, antenna face
 
 TB, PINF = 88.8, 91.0                           # underside of the board plate, bottom of the pin slots (0.7 below the pins)
 def plate():                                    # only what touches the boards (pad, backstop) and the grip rim (three tabs)
-    m = U(ex(pill(10.4), TB, GRIP+.2), ex(pill(12.35), GRIP+.1, SEAT-.1), bx(-5, 4, -4.5, 4.5, SEAT-.5, CAN-.2),
+    m = U(ex(pill(NECK-.05), TB, GRIP+.2), ex(pill(12.35), GRIP+.1, SEAT-.1), bx(-5, 4, -4.5, 4.5, SEAT-.5, CAN-.2),
           B.intersection([bx(-12.4, -8.75, -6.6, -3.3, SEAT-.5, XB+.6), ex(pill(12.35), 89, 105)]))      # one backstop; the cable takes the place of the other
     m = D(m, ex(SLOT4, TB-1, 100), *[bx(PINS_X-8.4, 14, s*6.5, s*8.75, PINF, 95) for s in (1, -1)],
           bx(3.4, 14, RES_Y-4.6, RES_Y+4.6, 91.2, 96), bx(3.4, 14, -9, 9, 92.4, 96),                     # pocket for the resistor, shallow channel for its leads
@@ -184,7 +184,7 @@ def plate():                                    # only what touches the boards (
                                 bx(-13, -4, -6.6, -3.0, 80, 110),        # arm to the backstop, and the front rim tab
                                 bx(1.5, BACK, -20, 20, 80, 110))])       # cross bar under the pins, a rim tab at each end
 
-def tray10():                                   # bays and plate in one piece, so no wire can get pinched between them
+def tray11():                                   # bays and plate in one piece, so no wire can get pinched between them
     t = D(bays(), bx(-3, BACK-1.2, -2.7, 2.7, ZP1+1.45, 95), bx(BACK-1.3, BACK+1, -2.7, 2.7, 85, 95),
           bx(-20, 20, 5.5, 20, 85, 95), bx(5.4, BACK+1, 5.9, 14.5, 85, 95))                              # +Y side stays open: the antenna cable is laid in from there
     link = [bx(-5, BACK, -7.4, -5.2, 82, TB+.1), bx(5.5, BACK, -14, -6, 83, TB+.1), bx(4.6, BACK, -1.2, 1.2, 84, TB+.1)]   # the -Y side carries the plate
@@ -266,7 +266,7 @@ def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 
 
 def build():
     return {'Grip_v12': grip12(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
-            'Tray_v10': tray10()}
+            'Tray_v11': tray11()}
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
     m = m.copy()
@@ -287,7 +287,7 @@ def check(new):
     k = list(new)
     v = {(a, b): I(new[a], new[b]) for i, a in enumerate(k) for b in k[i+1:]}
     v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
-    cap, load_ = new['Cap_v6'], U(new['Tray_v10'], inside['battery'], inside['connector'], inside['antenna'])
+    cap, load_ = new['Cap_v6'], U(new['Tray_v11'], inside['battery'], inside['connector'], inside['antenna'])
     v['boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
     v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v12']) for z in range(0, 91, 6))
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
