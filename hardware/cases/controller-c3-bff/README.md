@@ -26,22 +26,14 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | `BuzzAir_C3BFF_Cap_v5.stl` | Cap, lid down, no supports | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
 | `BuzzAir_C3BFF_Keeper_v4.stl` | Keeper, holds the boards up from below | PLA |
+| `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
 
-Plus one light. All three fit the same cap; the pick is still open:
-
-| Light | Files (`BuzzAir_C3BFF_...`) | Material |
-| --- | --- | --- |
-| All clear | `LightPipe_v5` | clear PETG |
-| White tip | `LightTip_v6` + `LightCore_v6` | white PLA + clear PETG |
-| Thin white tip | `LightTip_thin_v6` + `LightCore_thin_v6` | white PLA + clear PETG |
-
-PLA and PETG need different bed temperatures, so the clear parts go on
-their own plate.
+PLA and PETG need different bed temperatures, so the light pipe
+goes on its own plate.
 
 ## Putting it together
 
-1. Cap upside down: drop in the light, then the button. A white tip goes
-   in first, then the clear core with its narrow end into the tip.
+1. Cap upside down: drop in the light pipe, then the button.
 2. Drop in the boards, BFF first, and push them 2 to 3 mm toward the USB
    hole.
 3. Keeper on, with the antenna cable and battery wires through its slot.

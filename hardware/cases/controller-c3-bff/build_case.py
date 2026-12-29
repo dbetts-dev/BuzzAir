@@ -51,7 +51,7 @@ def stadium(w, h, x0, x1, z):           # slot through the +X wall
     m = ex(LineString([(-(w-h)/2, 0), ((w-h)/2, 0)]).buffer(h/2, quad_segs=24), 0, x1-x0)
     v = m.vertices.copy(); m.vertices = np.c_[v[:, 2]+x0, v[:, 0], v[:, 1]+z]; m.fix_normals(); return m
 
-# ---- light: all-clear pipe, or a white tip over a clear core ----
+# ---- light: an all-clear pipe ----
 LP_X, LP_R, LP_UP = 10.45, 2.4, 1.0     # as big as fits between the button's hole and the cap wall
 
 EAR = 3.4                               # two ears along y keep the pipe from being pulled out
@@ -60,18 +60,6 @@ def pipe5():
     z0, z1 = BFF+LED_H+.35, LID-.25
     return U(ex(disc(LP_X, LP_R), z0, TOP+LP_UP-.6), loft(disc(LP_X, LP_R), TOP+LP_UP-.7, disc(LP_X, LP_R-.7), TOP+LP_UP),
              bx(LP_X-1.0, LP_X+1.0, -EAR, EAR, z0, z1))
-
-ZC0 = 107.8                             # where the cup starts, above the core's wide part
-
-SKIN, WALL = 0.8, 0.75                  # white the light shines through, cup side wall
-
-def tip(SKIN=SKIN, WALL=WALL, bev=.6):                              # white; prints as it sits, open end down
-    top = TOP+LP_UP
-    m = U(ex(disc(LP_X, LP_R), ZC0, top-bev), loft(disc(LP_X, LP_R), top-bev-.1, disc(LP_X, LP_R-bev), top), bx(LP_X-1.0, LP_X+1.0, -EAR, EAR, ZC0, LID-.25))
-    return D(m, ex(disc(LP_X, LP_R-WALL), ZC0-1, top-SKIN))
-
-def core(SKIN=SKIN, WALL=WALL):                             # clear
-    return U(ex(disc(LP_X, LP_R), BFF+LED_H+.35, ZC0-.1), ex(disc(LP_X, LP_R-WALL-.15), ZC0-.2, TOP+LP_UP-SKIN-.1))
 
 # ---- cap ----
 def cap5(old):                          # the v2 cap with a new sleeve and hole for the pipe
@@ -232,7 +220,7 @@ def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 
 
 def build():
     return {'Grip_v8.5_etched_v2': etched(grip_plain()), 'Cap_v5': cap5(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'Keeper_v4': keeper4(),
-            'LightPipe_v5': pipe5(), 'LightTip_v6': tip(), 'LightCore_v6': core(), 'LightTip_thin_v6': tip(.6, .45, .35), 'LightCore_thin_v6': core(.6, .45)}
+            'LightPipe_v5': pipe5()}
 
 def flat(n, m):                         # wand position to print position; only the cap is turned over
     m = m.copy()
@@ -248,12 +236,11 @@ def check(new):
     bff, xiao, pins = stack()
     inside = dict(bff=bff, xiao=xiao, pins=pins, plug=plug(), antenna=antenna(), battery=battery())
     I = lambda a, b: sum(B.intersection([q, b]).volume for q in a.split())
-    for light in (('LightPipe_v5',), ('LightTip_v6', 'LightCore_v6'), ('LightTip_thin_v6', 'LightCore_thin_v6')):
-        printed = {n: new[n] for n in ('Grip_v8.5_etched_v2', 'Cap_v5', 'Button_v4_5mm', 'Keeper_v4')+light}; k = list(printed)
-        v = {(a, b): I(printed[a], printed[b]) for i, a in enumerate(k) for b in k[i+1:]}
-        v.update({(a, b): I(inside[a], printed[b]) for a in inside for b in k})
-        bad = {p: round(x, 3) for p, x in v.items() if x > .1}   # the cap snaps on with a slight preload
-        ok &= not bad; print('overlaps with', ' + '.join(light)+':', bad or 'none')
+    k = list(new)
+    v = {(a, b): I(new[a], new[b]) for i, a in enumerate(k) for b in k[i+1:]}
+    v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
+    bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
+    ok &= not bad; print('overlaps:', bad or 'none')
     print('OK' if ok else 'PROBLEM'); return ok
 
 if __name__ == '__main__':
