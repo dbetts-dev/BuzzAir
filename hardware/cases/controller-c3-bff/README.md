@@ -13,8 +13,11 @@ The other design is [S3 + LED strip](../controller-s3-led/).
 **Status: fit-tested.** Cap v6, the button and the light pipe are
 printed and fit. Grip v13 is v12 (printed, good) with ramps on the two
 short tray guides, not printed yet. Tray v11 is printed and being tried.
-Radio strength in the closed case is not measured yet; the battery covers
-the lowest quarter of the antenna.
+With cap v6 the antenna sits in the grip, and the signal drops when a hand
+is around it. Cap v7, not printed yet, is 3 mm taller and holds the antenna
+on the inside of its wall instead: above the hand, opposite the USB socket,
+4 mm or more from the boards. The viewer shows cap v7. Signal gain is not
+measured yet.
 
 ## Print these
 
@@ -28,6 +31,9 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | `BuzzAir_C3BFF_Tray_v11.stl` | Tray for battery and antenna; its top holds the boards up and has a pocket for a 1/4 W resistor across the XIAO. On its back, no brim, supports only at that end | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
 | `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
+| `BuzzAir_C3BFF_Cap_v7_antenna.stl` | To test: 3 mm taller cap with the antenna in it, lid down, no supports. Needs the two parts below; same grip and tray | PLA |
+| `BuzzAir_C3BFF_Button_v5_5mm.stl` | Button for cap v7, stands 5 mm above it | PLA |
+| `BuzzAir_C3BFF_LightPipe_v6.stl` | Light pipe for cap v7 | clear PETG |
 
 PLA and PETG need different bed temperatures, so the light pipe
 goes on its own plate.
@@ -46,6 +52,13 @@ the two narrow rounded edges, because both flat sides are etched.
    into the open slot at the top of the tray and plug everything in.
 4. Slide the tray into the grip until its three tabs rest on the rim,
    then snap the cap on.
+
+With cap v7, the antenna goes in before the boards. Stick it to the inside of
+the wall between the two small stops, behind the free-standing rib, its
+long edge against the lid, with the cable leaving at the end near
+the antenna plug on the XIAO. Lay the spare cable through the opening in the
+next rib and back. Then put in the boards and plug the antenna in; no
+antenna cable goes into the grip.
 
 ## Sizes it is built around
 

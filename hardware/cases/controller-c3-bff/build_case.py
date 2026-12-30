@@ -210,6 +210,46 @@ def coax():
     k = [[*e, ZC], [-11.05, 5.4, ZC-.3], [-10.6, 5.6, 93.6], [-9.3, 4.9, 91.0], [-7.4, 4.5, 88.4], [-4.0, 4.4, 87.4], [0.0, 4.4, 86.8], [5.0, 4.0, 86.6], [8.0, 3.8, 86.5], [9.2, 3.6, 84.0], [9.2, 2.6, 78.0], [9.2, 1.8, 64.5]]
     return spline(k)
 
+# ---- taller cap with the antenna on the inside of its wall, above the hand ----
+UP = 3.0                                # taller than cap v6 by this; the 20 mm wide antenna needs it
+ANT_Z0 = 92.4                           # lower edge of the antenna, just above the grip's rim
+ANT_S = 15.2                            # middle of the antenna, mm along the wall from the -Y end towards -X: away from the USB socket, 4 mm or more from the boards
+R_ANT = 12.9                            # radius the antenna lies on
+
+def arc(a, b, r, w):                    # strip w thick along the wall at radius r, from a to b mm (measured at R_ANT) from the -Y end towards -X
+    from shapely.ops import substring
+    pts = [(r*np.sin(t), -4-r*np.cos(t)) for t in np.radians(np.linspace(90, -90, 361))]
+    pts += [(-r*np.cos(t), 4+r*np.sin(t)) for t in np.radians(np.linspace(0, 90, 181))]
+    l = LineString(pts); mid = l.project(Point(0, -4-r)); return substring(l, mid+a, mid+b).buffer(w/2, cap_style=2, quad_segs=16)
+
+def exs(p, a, b): return U(*[ex(q, a, b) for q in getattr(p, 'geoms', [p]) if q.area > .05])
+
+def ant7(): return ex(arc(ANT_S-ANT_L/2, ANT_S+ANT_L/2, R_ANT, .3), ANT_Z0, ANT_Z0+ANT_W)
+
+def cap7(old):
+    m, top = cap6(old), LID+UP; cut = 108.9                       # cap v6 pulled apart just under its rounded top edge
+    sec = m.section(plane_origin=[0, 0, 109.2], plane_normal=[0, 0, 1]).to_2D(to_2D=np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, -109.2], [0, 0, 0, 1.]]))[0]
+    solid = unary_union(sec.polygons_full); box_ = lambda a, b: ex(pill(40), a, b)
+    low, high = B.intersection([m, box_(0, cut)]), B.intersection([m, box_(cut, 200)]).apply_translation([0, 0, UP])
+    keep = unary_union([solid, disc(0, 9.95), disc(LP_X, 4.7)])    # around the button and the light the lid stays where it was, so their flange and ears still fit
+    m = U(low, ex(pill(15.0), cut, cut+UP), high, ex(pill(13.5), cut+UP-.01, top))
+    m = D(m, exs(pill(R_CAV).difference(solid), cut-.1, LID), exs(pill(R_CAV).difference(keep), LID-.1, top), ex(disc(0, R_BORE), 107, 120), ex(disc(LP_X, LP_R+.15), 107, 120))
+    a, b = ANT_S-ANT_L/2, ANT_S+ANT_L/2; room = pill(R_CAV).difference(pill(R_CAV-1.2))
+    m = D(m, ex(arc(a-.6, b+.6, 12.8, .6), ANT_Z0-.2, 94.5),                                   # the antenna's lower edge reaches past the ring over the grip
+          exs(room.intersection(box(-9, -20, -4, -9)), 90, top),                                # rear rib on the -Y side stands free of the wall: the antenna goes behind it
+          exs(pill(R_CAV).difference(pill(10.6)).intersection(box(-7.2, 9, -4.5, 20)), 90, 104))      # opening in the rear rib on the +Y side for the spare cable
+    rib = exs(pill(R_CAV-1.2).difference(pill(R_CAV-2.4)).intersection(box(-8.1, -20, -3.5, -9)), SEAT, top+.5)      # stiffens the free rib, holds the antenna to the wall
+    stop = [ex(arc(e, f, R_ANT-.05, .7), 95, top+.5) for e, f in ((a-1.5, a-.5), (b+.5, b+1.5))]          # a small stop at each end shows where the antenna goes
+    return U(m, rib, *stop)
+
+def button7(up=5.0): return U(button4(up).slice_plane([0, 0, 110], [0, 0, -1], cap=True), ex(disc(0, R_BTN), 109.9, 110+UP+.1), button4(up).slice_plane([0, 0, 110], [0, 0, 1], cap=True).apply_translation([0, 0, UP]))
+def pipe7(): return U(pipe5().slice_plane([0, 0, 110], [0, 0, -1], cap=True), ex(disc(LP_X, LP_R), 109.9, 110+UP+.1), pipe5().slice_plane([0, 0, 110], [0, 0, 1], cap=True).apply_translation([0, 0, UP]))
+
+def coax7():                            # leaves the antenna's end near the plug, lies in the pocket at the +Y end and comes back
+    d = np.array([np.cos(TURN), np.sin(TURN)]); e = UFL+d*4.6; w = lambda t, r=12.0: [-r*np.cos(t), 4+r*np.sin(t)]
+    k = [[-12.05, -4.0, 102.4], [-12.05, 2.0, 102.4], [*w(.35), 102.4], [*w(.8), 102.4], [*w(1.15), 101.8], [*w(1.6, 11.8), 101.4], [*w(1.97, 11.7), 98.3], [*w(1.6, 11.7), 95.3], [*w(1.1, 11.8), 95.0], [*w(.7, 11.9), 94.8], [*w(.35, 12.0), 94.7], [*e, ZC]]
+    return spline(k)
+
 # ---- grip: closed floor, name etched into the side ----
 DEPTH, CAPH, MID = 0.6, 11.4, 43.0      # etch depth, height of the capitals, middle of the name
 
@@ -277,7 +317,8 @@ def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 
 
 def build():
     return {'Grip_v13': grip13(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
-            'Tray_v11': tray11()}
+            'Tray_v11': tray11(),
+            'Cap_v7_antenna': cap7(cap_up(load('source/cap_v6.3.stl'))), 'Button_v5_5mm': button7(5), 'LightPipe_v6': pipe7()}      # the taller cap and what goes with it
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
     m = m.copy()
@@ -295,11 +336,13 @@ def check(new):
     bff, xiao, pins = stack()
     bumps = U(*[ex(Point(PINS_X+2.54*i, s*7.75).buffer(1.1), BFF-.1, BFF+1) for i in range(-3, 4) for s in (1, -1)])   # solder on top of the BFF
     inside = dict(bff=bff, xiao=xiao, pins=pins, bumps=bumps, plug=plug(), antenna=ant(), battery=cell(), connector=bplug(), coax=tube(coax(), COAX/2), resistor=resistor())
-    k = list(new)
-    v = {(a, b): I(new[a], new[b]) for i, a in enumerate(k) for b in k[i+1:]}
-    v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
+    v, tall, short = {}, ['Cap_v7_antenna', 'Button_v5_5mm', 'LightPipe_v6'], ['Cap_v6', 'Button_v4_5mm', 'LightPipe_v5']
+    for out, ins in ((tall, inside), (short, {**inside, 'antenna': ant7(), 'coax': tube(coax7(), COAX/2)})):      # each cap with its own button, pipe and antenna place
+        k = [n for n in new if n not in out]
+        v.update({(a, b): I(new[a], new[b]) for i, a in enumerate(k) for b in k[i+1:]})
+        v.update({(a, b): I(ins[a], new[b]) for a in ins for b in k})
     cap, load_ = new['Cap_v6'], U(new['Tray_v11'], inside['battery'], inside['connector'], inside['antenna'])
-    v['boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
+    for c, cap in (('v6', cap), ('v7', U(new['Cap_v7_antenna'], ant7()))): v[f'cap {c}: boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
     v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v13']) for z in range(0, 91, 6))
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
     ok &= not bad; print('overlaps:', bad or 'none')
