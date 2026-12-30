@@ -14,10 +14,11 @@ The other design is [S3 + LED strip](../controller-s3-led/).
 printed and fit. Grip v13 is v12 (printed, good) with ramps on the two
 short tray guides, not printed yet. Tray v11 is printed and being tried.
 With cap v6 the antenna sits in the grip, and the signal drops when a hand
-is around it. Cap v7, a proposal not printed yet, is 3 mm taller and holds the antenna
+is around it. Cap v8 is 3 mm taller and holds the antenna
 on the inside of its wall instead: above the hand, opposite the USB socket,
-4 mm or more from the boards. The viewer shows cap v7. Signal gain is not
-measured yet.
+4 mm or more from the boards. The viewer shows cap v8. Signal gain is not
+measured yet. Its first print (v7) took the boards, antenna and cable, but held
+the boards too tightly: v8 has 0.55 to 0.8 mm beside them instead of 0.27.
 
 ## Print these
 
@@ -31,9 +32,9 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | `BuzzAir_C3BFF_Tray_v11.stl` | Tray for battery and antenna; its top holds the boards up and has a pocket for a 1/4 W resistor across the XIAO. On its back, no brim, supports only at that end | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
 | `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
-| `BuzzAir_C3BFF_Cap_v7_antenna.stl` | To test: 3 mm taller cap with the antenna in it, lid down, no supports. Needs tray v12; same grip, button and light pipe | PLA |
-| `BuzzAir_C3BFF_Cap_v7_no1.stl` to `no6.stl` | The same cap with a controller number etched 0.6 mm deep and 15 mm high on the side opposite the USB socket | PLA |
-| `BuzzAir_C3BFF_Tray_v12.stl` | Tray v11 with a 3 mm taller top, for cap v7 only. Printed like v11 | PLA |
+| `BuzzAir_C3BFF_Cap_v8.stl` | 3 mm taller cap with the antenna in it, lid down, no supports. Needs tray v12; same grip, button and light pipe | PLA |
+| `BuzzAir_C3BFF_Cap_v8_no1.stl` to `no6.stl` | The same cap with a controller number etched 0.6 mm deep and 15 mm high on the side opposite the USB socket | PLA |
+| `BuzzAir_C3BFF_Tray_v12.stl` | Tray v11 with a 3 mm taller top, for cap v8 only. Printed like v11 | PLA |
 
 PLA and PETG need different bed temperatures, so the light pipe
 goes on its own plate.
@@ -53,7 +54,7 @@ the two narrow rounded edges, because both flat sides are etched.
 4. Slide the tray into the grip until its three tabs rest on the rim,
    then snap the cap on.
 
-With cap v7, the antenna goes in before the boards. Stick it to the inside of
+With cap v8, the antenna goes in before the boards. Stick it to the inside of
 the wall between the two small stops, behind the free-standing rib, its
 long edge against the lid, with the cable leaving at the end near
 the antenna plug on the XIAO. Lay the spare cable through the opening in the
