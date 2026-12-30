@@ -4,9 +4,11 @@
     python build_case.py check        # rebuild, compare with the saved STLs, test the fit
     python build_case.py OUT_DIR      # write the rebuilt STLs to OUT_DIR
 
-Same grip and outside as ../controller-c3-bff, whose build_case.py this one starts from. Coordinates as there: mm, z up, grip top at 92, cap top at 112, USB faces +X.
+Same grip and outside as ../controller-c3-bff, whose build_case.py this one starts from. Coordinates as there: mm, z up, grip top at 92, USB faces +X.
+The parts are drawn for a cap as high as the C3's first ones (top at 112); raised() then makes cap and tray 3 mm longer just above the grip, to match C3 cap v8 (top at 115).
 The S3 lies face up under the lid. The big button presses the board's own BOOT button (B), which is 5.6 mm off centre, so the button is a lever: an arm under the lid
 rests on a post of the tray at -Y, and a foot at +Y stands over BOOT. RESET, on the other side, is never touched. A ring between lid and board carries 13 LEDs around the button and holds the board down.
+    python build_case.py number N DIR    write the cap with controller number N etched in it
 """
 import importlib.util
 import os
@@ -69,11 +71,18 @@ LEDS, PITCH, WIRE_GAP = 13, 6.25, 3.0   # strip with 160 LEDs per metre, 3.0 wid
 STRIP_W, STRIP_T = 3.0, 1.4
 R_LIT = 13.7                            # inside of the cap's thinner wall beside the LEDs (1.3 left)
 RING_TOP, SEAT_Z = LID-.1, 106.4        # top of the ring, lower edge of the strip
+GAP = 1.5                               # slot for the strip's three thin wires, one above the other
+def gap():                              # seen from above: the slot, a ramp on the inside of its +Y side and a cut outer corner on the other, so that the wires pass at a slant
+    o, i, h = -S_IN, -R_IN, GAP/2
+    return Polygon([(o-1, -h-.6), (o, -h-.6), (o+.6, -h), (i+1, -h), (i+1, h+3.2+1), (i, h+3.2), (o+.45, h), (o-1, h)])
+def lead_paths():                            # the three wires, 0.9 thick, from the strip's end at -Y through the slot and along the inside
+    return [c.spline([[-S_IN-.75, -2.0, z], [-S_IN-.55, -1.1, z], [-S_IN+.35, .15, z], [-R_IN+.35, 1.9, z], [-R_IN+.75, 3.4, z], [-8.3, 5.2, z-.4]])[::6] for z in (106.95, 107.95, 108.95)]
+def leads(): return [c.tube(q, .45, 8) for q in lead_paths()]
 def ring():
     m = U(ex(pill(S_IN), SEAT_Z-.8, RING_TOP), loft(pill(S_IN), SEAT_Z-.8, pill(S_IN+.05), SEAT_Z-.75), loft(pill(S_IN+.75), SEAT_Z-.8, pill(S_IN), SEAT_Z-.05))       # small sloped ledge under the strip: prints without supports
     wall = pill(S_IN).difference(pill(R_IN))
     m = U(m, *[c.exs(wall.intersection(box(min(0, sx*20), min(sy*a, sy*10.4), max(0, sx*20), max(sy*a, sy*10.4))), z, SEAT_Z) for sx in (1, -1) for sy in (1, -1) for a, z in ((6.95, ZT+.1), (SW/2+CL, ZT-1.5))])   # feet, and lips beside the board
-    return D(m, ex(pill(R_IN), 90, 120), bx(5, 20, -S_USBW/2-.5, S_USBW/2+.5, 90, ZT+S_USBH+.4), bx(-20, -5, -1.6, 1.6, 90, 120))                                 # room for the USB socket; the strip's wires go in at -X
+    return D(m, ex(pill(R_IN), 90, 120), bx(5, 20, -S_USBW/2-.5, S_USBW/2+.5, 90, ZT+S_USBH+.4), ex(gap(), 90, 120))        # room for the USB socket; the strip's wires go in at -X
 def strip():                            # stand-in, wires' gap at -X
     return ex(pill(S_IN+STRIP_T).difference(pill(S_IN+.02)).difference(box(-20, -1.4, 0, 1.4)), SEAT_Z+.05, SEAT_Z+.05+STRIP_W)
 
@@ -123,28 +132,34 @@ def wires():                            # from the plug up the open side of the 
     out = []
     for s in (1, -1):
         out.append(c.spline([[-2.6, c.CY+1.2*s, c.CZ0+.2], [-3.4, c.CY+1.2*s, 56.8], [-6.2, c.CY+1.1*s, 56.9], [-8.2, 1.0+1.0*s, 60], [-8.4, .4+1.0*s, 72], [-8.4, .6+1.0*s, 82], [-7.6, 1.2+1.0*s, 89],
-                             [-6.4, .6+1.0*s, 94.5], [-2.5, 1.1*s, 98.2], [4, 1.4*s, 99.2], [EDGE-3.2, 1.85*s, 99.9], [EDGE-1.9, 1.85*s, ZB-.8]]))
+                             [-6.4, .6+1.0*s, 94.5+UP], [-2.5, 1.1*s, 98.2+UP], [4, 1.4*s, 99.2+UP], [EDGE-3.2, 1.85*s, 99.9+UP], [EDGE-1.9, 1.85*s, ZB-.8+UP]]))
     return out[::-1]                    # B+ is the one at -Y
 
 rot = c.rot; vol = lambda a, b: B.intersection([a, b]).volume
 def pressed(m, d):                      # the button turned about the post until its foot is d lower
-    m = m.copy(); m.apply_transform(rot(np.arctan(-d/(BOOT[1]-PIV_Y)), [1, 0, 0], [0, PIV_Y, ARM_Z])); return m
+    m = m.copy(); m.apply_transform(rot(np.arctan(-d/(BOOT[1]-PIV_Y)), [1, 0, 0], [0, PIV_Y, ARM_Z+UP])); return m
 
-NEW = ('Cap_v2', 'Button_v2', 'LEDRing_v2', 'Tray_v2')
-def build(): return dict(zip(NEW, (cap(c.cap_up(c.load('source/cap_v6.3.stl'))), button(), ring(), tray())))
+UP = c.UP                               # 3 mm
+def up(m): return m.copy().apply_translation([0, 0, UP])      # what moves up with the lid
+def raised(m, cut):                     # m cut at this height, its upper part moved up, the cross-section carried on in between
+    sec = m.section(plane_origin=[0, 0, cut], plane_normal=[0, 0, 1]).to_2D(to_2D=np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, -cut], [0, 0, 0, 1.]]))[0]
+    return U(B.intersection([m, ex(pill(40), -10, cut+.01)]), c.exs(unary_union(sec.polygons_full), cut, cut+UP), up(B.intersection([m, ex(pill(40), cut-.01, 200)])))
+
+NEW = ('Cap_v3', 'Button_v3', 'LEDRing_v3', 'Tray_v3')
+def build(): return dict(zip(NEW, (raised(cap(c.cap_up(c.load('source/cap_v6.3.stl'))), 94.2), up(button()), up(ring()), raised(tray(), 95.0))))
 def flat(n, m):                         # wand position to print position; the ring prints top down
     if n.startswith('LEDRing'): m = m.copy(); m.apply_transform(rot(np.pi, [1, 0, 0]))
     return c.flat(n, m)
 
 def tilt(m, a, x, z):                   # turned a degrees about y, USB end up, then moved
-    m = m.copy(); m.apply_transform(rot(np.radians(-a), [0, 1, 0], [0, 0, ZT])); m.apply_translation([x, 0, z]); return m
+    m = m.copy(); m.apply_transform(rot(np.radians(-a), [0, 1, 0], [0, 0, ZT+UP])); m.apply_translation([x, 0, z]); return m
 def clear(q): return vol(tilt(_st, *q), _cap) < .02
 def _init(a, b):
     global _cap, _st; _cap, _st = a, b
 def path_in(cap_, st):                  # is there a free way in for the board, from below the cap to home? Small steps in tilt, shift and height
     from multiprocessing import Pool
     from scipy.ndimage import binary_dilation, binary_propagation
-    A, X, Z = np.arange(-8, 9, 4), np.arange(-1.4, .61, .2), (-24, -20, -17, -14, -11, -9, -7, -5, -3.5, -2.2, -1.5, -1, -.6, -.3, 0)
+    A, X, Z = np.arange(-8, 9, 4), np.arange(-1.4, .61, .2), (-28, -24, -20, -17, -14, -11, -9, -7, -5, -3.5, -2.2, -1.5, -1, -.6, -.3, 0)
     Q = [(float(a), float(x), z) for z in Z for a in A for x in X]
     with Pool(4, _init, (cap_, st)) as p: F = np.array(p.map(clear, Q, 16)).reshape(len(Z), len(A), len(X))
     s, w = F[0], []
@@ -156,21 +171,26 @@ def check(new):
     for n, m in new.items():
         a, b = flat(n, m), c.trimesh.load(os.path.join(HERE, f'BuzzAir_S3Solo_{n}.stl')); d = D(a, b).volume+D(b, a).volume; k = len(m.split())
         ok &= d < .5 and m.is_watertight and k == 1; print(f'{n}: {a.volume:.1f} mm3, difference to the saved file {d:.3f}, {k} piece')
-    parts = {**new, 'Grip_v13': c.grip13()}; k = list(parts); ins = {'s3': s3(), 'strip': strip(), 'battery': c.cell(), 'connector': c.bplug(), **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}}
+    parts = {**new, 'Grip_v13': c.grip13()}; k = list(parts); ins = {'s3': up(s3()), 'strip': up(strip()), 'battery': c.cell(), 'connector': c.bplug(), **{f'lead {i}': up(w) for i, w in enumerate(leads())}, **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}}
     v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]}
     v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k}); v.update({(a, 's3'): vol(ins[a], ins['s3']) for a in ins if a[:4] in ('wire', 'stri')})
-    for q, d in diodes().items(): v.update({(q, b): vol(d, parts[b]) for b in k}); v[q, 'lowered over the tray'] = max(vol(d.copy().apply_translation([0, 0, z]), new['Tray_v2']) for z in (1, 2, 4, 6, 9, 12))
-    tact = ex(Point(*BOOT).buffer(1.5), ZT, ZT+S_BTN+.01); rest = D(ins['s3'], tact)           # everything on the board but the BOOT plunger
-    for d in (.2, .5, .8): b = pressed(new['Button_v2'], d); v.update({(f'button {d} down', n): vol(b, q) for n, q in (('cap', new['Cap_v2']), ('ring', new['LEDRing_v2']), ('board', rest), ('tray', new['Tray_v2']))})
-    load_ = U(new['Tray_v2'], ins['battery'], ins['connector']); v['loaded tray slid into the grip'] = max(vol(load_.copy().apply_translation([0, 0, z]), parts['Grip_v13']) for z in range(0, 91, 6))
-    v['cap with everything in it lowered over the tray'] = max(vol(U(new['Cap_v2'], ins['s3'], new['Button_v2'], new['LEDRing_v2']).apply_translation([0, 0, z]), new['Tray_v2']) for z in (1, 2, 4, 6, 9, 12, 16))
-    v['ring with its strip into the cap'] = max(vol(U(new['LEDRing_v2'], ins['strip']).apply_translation([0, 0, -z]), U(new['Cap_v2'], new['Button_v2'])) for z in (0, .5, 1, 2, 4, 7, 11, 16, 22))
+    dio = {q: up(d) for q, d in diodes().items()}
+    for q, d in dio.items(): v.update({(q, b): vol(d, parts[b]) for b in k}); v[q, 'lowered over the tray'] = max(vol(d.copy().apply_translation([0, 0, z]), new['Tray_v3']) for z in (1, 2, 4, 6, 9, 12))
+    tact = ex(Point(*BOOT).buffer(1.5), ZT+UP, ZT+UP+S_BTN+.01); rest = D(ins['s3'], tact)           # everything on the board but the BOOT plunger
+    for d in (.2, .5, .8): b = pressed(new['Button_v3'], d); v.update({(f'button {d} down', n): vol(b, q) for n, q in (('cap', new['Cap_v3']), ('ring', new['LEDRing_v3']), ('board', rest), ('tray', new['Tray_v3']))})
+    load_ = U(new['Tray_v3'], ins['battery'], ins['connector']); v['loaded tray slid into the grip'] = max(vol(load_.copy().apply_translation([0, 0, z]), parts['Grip_v13']) for z in range(0, 91, 6))
+    v['cap with everything in it lowered over the tray'] = max(vol(U(new['Cap_v3'], ins['s3'], new['Button_v3'], new['LEDRing_v3']).apply_translation([0, 0, z]), new['Tray_v3']) for z in (1, 2, 4, 6, 9, 12, 16, 20))
+    v['ring with its strip into the cap'] = max(vol(U(new['LEDRing_v3'], ins['strip']).apply_translation([0, 0, -z]), U(new['Cap_v3'], new['Button_v3'])) for z in (0, .5, 1, 2, 4, 7, 11, 16, 22))
     bad = {p: round(float(x), 3) for p, x in v.items() if x > .1}; ok &= not bad; print('overlaps:', bad or 'none')
-    hit = vol(pressed(new['Button_v2'], REST+.25), tact); ok &= hit > .05; print(f'foot reaches BOOT: {hit:.2f} mm3 at {REST+.25:.2f} down')
-    for q, d in diodes().items(): p = path_in(U(new['Cap_v2'], new['LEDRing_v2']), U(ins['s3'], d.apply_translation([0, 0, .1]))); ok &= p; print(f'way in for the board, {q}:', 'yes' if p else 'NO')
+    hit = vol(pressed(new['Button_v3'], REST+.25), tact); ok &= hit > .05; print(f'foot reaches BOOT: {hit:.2f} mm3 at {REST+.25:.2f} down')
+    for q, d in dio.items(): p = path_in(U(new['Cap_v3'], new['LEDRing_v3']), U(ins['s3'], d.apply_translation([0, 0, .1]))); ok &= p; print(f'way in for the board, {q}:', 'yes' if p else 'NO')
+    q = c.numbered(new['Cap_v3'], 8); d = D(new['Cap_v3'], q); ok &= q.is_watertight and len(q.split()) == 1 and 0 < d.volume < 100 and D(q, new['Cap_v3']).volume < .01 and d.bounds[1][0] < 0 and d.bounds[1][2] < 105.1+UP
+    print('number 8:', d.bounds.round(2).tolist(), f'{d.volume:.1f} mm3 etched')
     print('OK' if ok else 'PROBLEM'); return ok
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == 'number':
+        n = int(sys.argv[2]); flat('Cap_v3', c.numbered(build()['Cap_v3'], n)).export(os.path.join(sys.argv[3], f'BuzzAir_S3Solo_Cap_v3_no{n}.stl')); sys.exit()
     if len(sys.argv) != 2: sys.exit(__doc__)
     new = build()
     if sys.argv[1] == 'check': sys.exit(not check(new))
