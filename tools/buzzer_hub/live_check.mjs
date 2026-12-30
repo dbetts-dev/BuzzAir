@@ -16,7 +16,8 @@ let failed = 0;
 const check = (n, ok, i = '') => { console.log(ok ? 'PASS' : 'FAIL', n, i); failed += !ok; };
 async function post(path, body) {
   const t = performance.now();
-  const r = await fetch(`${GAME}/api/buzzer/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(6000) });
+  const r = await fetch(`${GAME}/api/buzzer/${path}`, { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), // older game builds hang on an empty {}
+    signal: AbortSignal.timeout(6000) });
   const text = await r.text();
   if (!r.ok) throw new Error(`${path}: ${r.status} ${text.slice(0, 80)}`);
   took.push(performance.now() - t);
