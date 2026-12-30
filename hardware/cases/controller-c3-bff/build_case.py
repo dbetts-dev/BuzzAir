@@ -305,17 +305,11 @@ def ramps():                            # cuts their flat tops into slopes, so t
 
 def grip13(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *ramps(), *cutters(word()), *usb_side(cutters(bee())))      # name on one flat side, bee on the USB side
 
-NUM_TOP, NUM_SIDE = 6.5, 15.0          # height of the number on the top and on the side opposite the USB socket
-def numbered(m, n):                     # etches a controller number into cap v7: top (reads from the same side as the big one) and the flat side opposite the USB socket
-    def glyph(h):
-        w = word(str(n), ''); w = af.translate(w, -(w.bounds[0]+w.bounds[2])/2, -(w.bounds[1]+w.bounds[3])/2); return af.scale(w, h/CAPH, h/CAPH, origin=(0, 0))
-    top = glyph(NUM_TOP)               # printed face down, so the middles of the 4 and the 6 get a 1.2 mm bridge to the rest, like a stencil
-    for p in getattr(top, 'geoms', [top]):
-        for q in p.interiors: c = Polygon(q).centroid; top = top.difference(box(c.x-.6, -NUM_TOP, c.x+.6, c.y))
-    t = af.translate(af.rotate(top, -90, origin=(0, 0)), 0, 11.9)      # up is +X
-    a = exs(glyph(NUM_SIDE), 0, 9); v = a.vertices.copy(); a.vertices = np.c_[v[:, 2]-17, -v[:, 0], v[:, 1]+99.5]; a.fix_normals()
-    shell = ex(pill(15.5).difference(pill(15-DEPTH)), 84, 115)
-    return D(m, exs(t, TOP+UP-DEPTH, TOP+UP+1), B.intersection([a, shell]))
+NUM_SIDE = 15.0                         # height of the controller number
+def numbered(m, n):                     # etches a controller number into cap v7, on the flat side opposite the USB socket
+    w = word(str(n), ''); w = af.translate(w, -(w.bounds[0]+w.bounds[2])/2, -(w.bounds[1]+w.bounds[3])/2); w = af.scale(w, NUM_SIDE/CAPH, NUM_SIDE/CAPH, origin=(0, 0))
+    a = exs(w, 0, 9); v = a.vertices.copy(); a.vertices = np.c_[v[:, 2]-17, -v[:, 0], v[:, 1]+99.5]; a.fix_normals()
+    return D(m, B.intersection([a, ex(pill(15.5).difference(pill(15-DEPTH)), 84, 115)]))
 
 # ---- build, save, check ----
 rot = trimesh.transformations.rotation_matrix
