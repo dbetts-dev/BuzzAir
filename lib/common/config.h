@@ -29,9 +29,9 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 // line. Bump on any behavior change so a stale binary is obvious.
 // 7 characters at most (HelloPacket.fw_version).
 #ifdef BUZZAIR_LED_STRIP
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.14L";  // L = LED strip build
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.20L";  // L = LED strip build
 #else
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.14";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.20";
 #endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
@@ -87,6 +87,11 @@ inline constexpr uint32_t REST_LISTEN_US = 25000;
 inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
 inline constexpr uint32_t REST_QUIET_MS = 5000;
 inline constexpr uint8_t REST_MISS_MAX = 3;
+// A computer's USB must be gone this long before radio rest starts.
+inline constexpr uint32_t USB_GONE_MS = 2000;
+// And this long after a start, for the computer to find the board (#51 and
+// #52 rested within 15 s of a restart and never came back on USB).
+inline constexpr uint32_t USB_BOOT_MS = 30000;
 // Grid tracking (fw 1.9.3): a beacon later than the grid moves it by at
 // most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
 inline constexpr uint32_t GRID_CREEP_US = 300;
@@ -290,6 +295,13 @@ inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
+// And no second press this soon after one that counted: #52's extra counts
+// came up to 176 ms later, its quickest real repeat 258 ms (Dec 28-29).
+inline constexpr uint32_t PRESS_REPEAT_US = 200000;
+// The contact opening this briefly after being closed this long is still
+// the same hold. A real quick repeat had it open for 124 ms or more.
+inline constexpr uint32_t PRESS_GAP_US = 100000;
+inline constexpr uint32_t PRESS_HOLD_US = 150000;
 
 // --- Game state ----------------------------------------------------------
 // Controller-side round state, driven by Hive commands.

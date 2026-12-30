@@ -49,18 +49,50 @@
 #include "ota.h"
 #include "led_strip.h"
 #include "power_lab.h"
+#include "button_debounce.h"
+#include <hal/gpio_ll.h>
 
 // --- State shared with the ISR -------------------------------------------
 // ISR does the minimum: capture micros(), set a flag. No Serial, no
 // Wi-Fi, no allocation in the ISR — that is what keeps the timestamp fair.
 static volatile uint32_t isr_ts_us = 0;
 static volatile bool isr_press_pending = false;
-static volatile uint32_t isr_last_us = 0;
+static ButtonDebounce button;  // BOOT and the game button together
+static DRAM_ATTR const DebounceTimes BUTTON_TIMES = {DEBOUNCE_US, PRESS_REPEAT_US, PRESS_GAP_US,
+                                                     PRESS_HOLD_US};
+
+#ifdef BUZZAIR_BUTTON_TRACE
+// Bench only: every edge of the buttons, printed once they have been quiet
+// for a while, with the debounce's own view of each.
+static constexpr uint8_t TRACE_N = 128;
+enum : uint8_t { TR_UP = 1, TR_BOOT_UP = 2, TR_WAS_UP = 4, TR_COUNTED = 8, TR_SETTLED = 16 };
+static volatile uint32_t trace_us[TRACE_N];
+static volatile uint8_t trace_f[TRACE_N];
+static volatile uint8_t trace_n = 0;
+static uint32_t trace_pass_max_us = 0;  // longest loop() pass
+
+static void IRAM_ATTR trace_add(uint32_t t, uint8_t f) {
+  const uint8_t n = trace_n;
+  if (n >= TRACE_N) return;
+  trace_us[n] = t;
+  trace_f[n] = f;
+  trace_n = n + 1;
+}
+#endif
 
 static void IRAM_ATTR on_button_isr() {
-  uint32_t now = micros();
-  if (now - isr_last_us < DEBOUNCE_US) return;  // bounce, ignore
-  isr_last_us = now;
+  const uint32_t now = micros();
+  const bool game_up = gpio_ll_get_level(&GPIO, (gpio_num_t)CUSTOMER_BUTTON_PIN);
+  const bool boot_up = gpio_ll_get_level(&GPIO, (gpio_num_t)BUTTON_PIN);
+#ifdef BUZZAIR_BUTTON_TRACE
+  const bool was_up = button.up;
+#endif
+  const bool press = button.edge(now, game_up && boot_up, BUTTON_TIMES);
+#ifdef BUZZAIR_BUTTON_TRACE
+  trace_add(now, (game_up ? TR_UP : 0) | (boot_up ? TR_BOOT_UP : 0) |
+                     (was_up ? TR_WAS_UP : 0) | (press ? TR_COUNTED : 0));
+#endif
+  if (!press) return;
   isr_ts_us = now;
   isr_press_pending = true;
 }
@@ -444,6 +476,7 @@ static int16_t read_temp_c10() {
 
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
 static void rest_hello_diag(RestDiag &d);
+static void set_peer_rate(uint8_t mbps);
 
 static void send_hello() {
   HelloPacket pkt{};
@@ -481,7 +514,12 @@ static void send_hello() {
   // controllers stale. Broadcast only until the Hive is known.
   // Sent only with no press in flight (see loop), so the send callback
   // can tell the two apart.
+  // Always at 1 Mbps (fw 1.9.20): a press leaves the peer on the Hive's
+  // press rate, and a HELLO has no later try at 1 Mbps as a press does, so
+  // on a weak link every HELLO after the first press was lost (#52, Dec 30:
+  // offline on the Hive while its presses still came in).
   if (host_peer_added) {
+    set_peer_rate(1);
     hello_cb_pending = true;
     hello_sent_ms = millis();
     if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt),
@@ -1559,6 +1597,18 @@ static bool usb_host_seen() {
 
 // REST_BLOCK_* why rest is not allowed now, or REST_BLOCK_N if it is.
 static uint8_t rest_block() {
+  // A computer on USB: bench work, and the USB serial does not come
+  // back after a light sleep. isPlugged() can miss for a moment, and one
+  // sleep in that moment ended the USB output for good (fw 1.9.16; C3 #52,
+  // Dec 28), so it must have been out for USB_GONE_MS.
+  static uint32_t plugged_ms = 0;
+  static bool plugged = false;
+  if (Serial.isPlugged()) {
+    plugged = true;
+    plugged_ms = millis();
+  } else if (plugged && millis() - plugged_ms >= USB_GONE_MS) {
+    plugged = false;
+  }
   if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
   if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
   if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
@@ -1566,9 +1616,8 @@ static uint8_t rest_block() {
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
   if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
-  // A computer on USB: bench work, and the S3's USB serial does not come
-  // back after a light sleep.
-  if (Serial.isPlugged()) return REST_BLOCK_USB;
+  // After a restart the computer can take a while to find the board.
+  if (plugged || millis() < USB_BOOT_MS) return REST_BLOCK_USB;
 #if defined(BUZZAIR_LED_STRIP) && defined(BUZZAIR_S3)
   // Bench builds: isPlugged() can miss for a moment, and a single light
   // sleep then takes the S3's USB away until a reset (#38, Dec 28, went
@@ -1616,13 +1665,13 @@ static bool rest_sleep_until(uint32_t until_us) {
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
   for (gpio_num_t g : pins) {
     gpio_wakeup_disable(g);
-    gpio_set_intr_type(g, GPIO_INTR_NEGEDGE);
+    gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
     gpio_intr_enable(g);
   }
-  if (by_button && woke - isr_last_us >= DEBOUNCE_US) {
+  if (by_button && !isr_press_pending && woke - button.edge_us >= DEBOUNCE_US) {
     // The falling edge came while asleep, so the ISR never saw it: this
     // is the press. Stamped at the wake (well under a millisecond late).
-    isr_last_us = woke;
+    button.pressed(woke);
     isr_ts_us = woke;
     isr_press_pending = true;
   }
@@ -1724,8 +1773,8 @@ static void rest_tick() {
   // held, so a button down now is a new press.
   if (!isr_press_pending && button_down()) {
     const uint32_t t = micros();
-    if (t - isr_last_us >= DEBOUNCE_US) {
-      isr_last_us = t;
+    if (t - button.edge_us >= DEBOUNCE_US) {
+      button.pressed(t);
       isr_ts_us = t;
       isr_press_pending = true;
     }
@@ -2068,16 +2117,53 @@ void setup() {
 
   // BOOT and the GPIO4 game button share one ISR, so one debounce
   // window covers both: pressing both at once is still one press.
-  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, FALLING);
-  attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr,
-                  FALLING);
+  button.up = !button_down();  // held at power-on: letting go is no press
+  attachInterrupt(digitalPinToInterrupt(BUTTON_PIN), on_button_isr, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(CUSTOMER_BUTTON_PIN), on_button_isr, CHANGE);
   send_hello();
   rest_quiet_from_ms = millis();
   rest_stats_from_us = micros();
   Serial.println("[buzzair] controller ready — waiting for ARM");
 }
 
+#ifdef BUZZAIR_BUTTON_TRACE
+static void trace_print() {
+  static uint32_t pass_us = 0;
+  const uint32_t t = micros();
+  if (pass_us && t - pass_us > trace_pass_max_us) trace_pass_max_us = t - pass_us;
+  pass_us = t;
+  const uint8_t n = trace_n;
+  if (!n || button_down() || t - trace_us[n - 1] < 400000UL) return;
+  // D/U = level after the edge, b = BOOT read low, (u)/(d) = what the
+  // debounce thought before it, ! = counted, S = settle() changed it.
+  Serial.printf("[trace] %u, longest pass %u us:", n, (unsigned)trace_pass_max_us);
+  for (uint8_t i = 0; i < n; i++) {
+    const uint8_t f = trace_f[i];
+    Serial.printf(" %s%s%u%s%s%s", (f & TR_SETTLED) ? "S" : "", (f & TR_UP) ? "U" : "D",
+                  (unsigned)(trace_us[i] - trace_us[0]), (f & TR_BOOT_UP) ? "" : "b",
+                  (f & TR_WAS_UP) ? "(u)" : "(d)", (f & TR_COUNTED) ? "!" : "");
+  }
+  Serial.println(n == TRACE_N ? " (full)" : "");
+  trace_n = 0;
+  trace_pass_max_us = 0;
+  pass_us = micros();
+}
+#endif
+
 void loop() {
+  noInterrupts();
+#ifdef BUZZAIR_BUTTON_TRACE
+  const bool up_before = button.up;
+#endif
+  button.settle(micros(), !button_down(), BUTTON_TIMES);
+#ifdef BUZZAIR_BUTTON_TRACE
+  if (button.up != up_before)
+    trace_add(micros(), TR_SETTLED | TR_BOOT_UP | (button.up ? TR_UP : 0) | (up_before ? TR_WAS_UP : 0));
+#endif
+  interrupts();
+#ifdef BUZZAIR_BUTTON_TRACE
+  trace_print();
+#endif
   if (show_on && millis() - show_last_rx_ms > SHOW_TIMEOUT_MS) {
     show_end("Hive silent");
   }
@@ -2095,9 +2181,8 @@ void loop() {
   strip_update();
 
   // Held-at-arm release: this must be polled every loop, NOT only
-  // when a press interrupt fires. The button interrupt is FALLING
-  // only, so releasing a held button generates no interrupt — polling
-  // here is what clears the held flag. Until the button is released
+  // when a press interrupt fires: letting go of a held button is not
+  // a press, so polling here is what clears the held flag. Until then
   // the hold is still ignored; after release a fresh press counts,
   // in the same round, with no reset / re-arm needed.
   if (button_was_down_at_arm && !button_down()) {
