@@ -123,12 +123,17 @@ try {
   let n = 0;
   const seen = (type) => host.got.filter((e) => e.type === type).map((e) => e.payload.controllerId);
   // One round through Brian's server; returns the window id.
+  let slowest = 0; // the longest a command of the last round took, ms
   async function round(presses, { eligible = [], penalty = false, early } = {}) {
     const windowId = `t-${++n}`;
     host.got.length = 0;
+    let from = Date.now();
     const a = await post(APP, 'open-window', { windowId, eligibleControllers: eligible, earlyBuzzPenalty: penalty });
+    slowest = Date.now() - from;
     if (early) { await early(); await sleep(150); }
+    from = Date.now();
     const b = await post(APP, 'arm-window', { windowId });
+    slowest = Math.max(slowest, Date.now() - from);
     if (!a.startsWith('200') || !b.includes('ARMED')) throw new Error(`round did not arm: ${a} ${b}`);
     await presses();
     await sleep(250);
@@ -184,9 +189,10 @@ try {
 
   // Frozen in the middle of a round, before it is noticed.
   frozen = true;
-  t = Date.now();
   await round(() => air('15'));
-  check('Pi freezes mid-game: the round still arms', seen('BUZZ_ACCEPTED').join() === '15' && Date.now() - t < 3000, Date.now() - t);
+  // The game gives up on a command after 2 s.
+  check('Pi freezes mid-game: the round still arms, each command well under 2 s', seen('BUZZ_ACCEPTED').join() === '15' && slowest < 1500, `${slowest} ms`);
+  console.log(`  slowest command: ${slowest} ms`);
   bridge.terminate();
   await until(async () => { const s = await sources(); return !s.buzzair && !s.wired; });
   check('nothing connected: the game gets 503', (await post(APP, 'reset')).startsWith('503'));

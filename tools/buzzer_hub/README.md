@@ -23,8 +23,9 @@ On the game server, with the relay (`../judge_relay`) already running:
 
 `wired` and `buzzair` bypass the hub, so they are the way back if it
 misbehaves. Switching restarts the game server: do it between games. Reload
-the host page after a switch, because it doesn't reconnect by itself. Once it
-works, `pm2 save` keeps the choice over a reboot.
+the host page after a switch, because it doesn't reconnect by itself. Don't
+`pm2 save`: until the relay has TLS and a new token, it runs only while
+BuzzAir is in use.
 
 `<game address>/api/buzzer/sources` shows which sides are connected.
 
@@ -41,8 +42,9 @@ is on. So:
 
 Within one side nothing changes: the Pi or the Bridge decides. Between the
 sides, the first result to reach the game server wins, so the two network
-paths, and the Hive's 15 ms ranking window, count. A wired press has a small
-head start. For strict fairness in a tight game, use one kind.
+paths, and the Hive's 15 ms ranking window, count. That gap
+has not been measured and could be tens to hundreds of ms. Until it is, use
+one kind when wired and wireless players race each other for real.
 
 ## Practice without BuzzAir hardware
 
