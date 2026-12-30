@@ -224,12 +224,18 @@ try {
       : k < 9 ? ['close-window', { windowId }] : [rand(2) ? 'reset' : 'arm'];
     const a = await post(REF, path, body);
     const b = await post(APP, path, body);
-    await sleep(12); // let the press events land before the next command
+    // Let the press events land on both before the next command (a busy
+    // machine can take longer; a missing event still fails below).
+    await sleep(12);
+    for (let t = 0; t < 40 && ref.got.length !== via.got.length; t++) await sleep(5);
     if (path.startsWith('simulate')) continue; // its reply races its events
     if (a !== b && replies++ < 3) console.log('  reply differs', path, a, b);
   }
   await sleep(500);
-  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
+  // Newer game code (his PR 10) also lists the early buzzers in WINDOW_STATE,
+  // and sends a list they have emptied. Nothing in the game reads either from
+  // here, and the hub does not send them, so they are not compared.
+  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; delete p.lockedOutControllers; if (!p.eligibleControllers?.length) delete p.eligibleControllers; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
   const x = strip(ref.got), y = strip(via.got);
   const at = x.findIndex((e, i) => e !== y[i]);
   check(`parity: ${STEPS} commands, ${x.length} events, same as his own judge`, at < 0 && x.length === y.length && !replies,
