@@ -1,0 +1,54 @@
+# Buzzer hub: wired, BuzzAir, or both
+
+Lets Brian's game take wired buzzers, BuzzAir controllers, or both in the
+same round, with **no change to his game server, his Pi or our Bridge**.
+
+    game server --JUDGE_URL--> hub --> the Pi           (wired buzzers)
+                                   \-> the judge relay  (Bridge, BuzzAir)
+
+His game takes its buzzers from one address, `JUDGE_URL`. The hub is a small
+separate program at such an address. The Pi and the Bridge keep judging their
+own controllers. The hub passes each command to both, takes the first winner
+it receives, reports the other press as too late, and clears the other
+side's lights. If one side is off, the other plays on; when it comes back it
+joins by itself, also in mid-round.
+
+## Use
+
+On the game server, with the relay (`../judge_relay`) already running:
+
+    cd tools/buzzer_hub && npm ci --omit=dev
+    WIRED_URL=http://<the Pi's address>:3001 ./buzzers.sh status
+    ./buzzers.sh both       # or: wired, buzzair
+
+`wired` and `buzzair` bypass the hub, so they are the way back if it
+misbehaves. Switching restarts the game server: do it between games. Reload
+the host page after a switch, because it doesn't reconnect by itself. Once it
+works, `pm2 save` keeps the choice over a reboot.
+
+`<game address>/api/buzzer/sources` shows which sides are connected.
+
+## Controller numbers
+
+The game knows a controller only by its number (1 to 20), whichever side it
+is on. So:
+
+- a wired and a wireless controller for **different** players need different
+  numbers;
+- the same number on both is the **same** player, who can press either.
+
+## Close calls
+
+Within one side nothing changes: the Pi or the Bridge decides. Between the
+sides, the first result to reach the game server wins, so the two network
+paths, and the Hive's 15 ms ranking window, count. A wired press has a small
+head start. For strict fairness in a tight game, use one kind.
+
+## Test
+
+    GAME=<game-show checkout with server/dist built> node hub_test.mjs
+
+Runs his real game server and our real relay, with his own server standing in
+for the Pi and his judge standing in for the Bridge: single winners in
+near ties, early-press penalties, lost and frozen links, a hub restart, and
+400 random commands compared with his own judge. No hardware is involved.
