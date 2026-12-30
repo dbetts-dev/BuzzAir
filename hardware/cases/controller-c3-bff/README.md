@@ -10,11 +10,11 @@ The other design is [S3 + LED strip](../controller-s3-led/).
 
 ![Assembled, pulled apart and cut in half](render.png)
 
-**Status: fit-tested.** Cap v6, the button and the light pipe
-are printed and fit. Tray v11 is v10 (printed, works) with a looser fit in
-the grip, 0.3 mm per side, not printed yet. Grip v12 is v10 (printed) plus the bee on
-the USB side, not printed yet. Wire runs are still being checked. Radio strength in the closed case is not
-measured yet; the battery covers the lowest quarter of the antenna.
+**Status: fit-tested.** Cap v6, the button and the light pipe are
+printed and fit. Grip v13 is v12 (printed, good) with ramps on the two
+short tray guides, not printed yet. Tray v11 is printed and being tried.
+Radio strength in the closed case is not measured yet; the battery covers
+the lowest quarter of the antenna.
 
 ## Print these
 
@@ -23,7 +23,7 @@ nozzle. Use a 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_C3BFF_Grip_v12.stl` | Grip, closed bottom, name etched on one flat side and the bee on the USB side, to paint in; 5 mm outer brim | PLA |
+| `BuzzAir_C3BFF_Grip_v13.stl` | Grip, closed bottom, name etched on one flat side and the bee on the USB side, to paint in; ramps lead the tray past the two short guides inside; 5 mm outer brim | PLA |
 | `BuzzAir_C3BFF_Cap_v6.stl` | Cap, lid down, no supports | PLA |
 | `BuzzAir_C3BFF_Tray_v11.stl` | Tray for battery and antenna; its top holds the boards up and has a pocket for a 1/4 W resistor across the XIAO. On its back, no brim, supports only at that end | PLA |
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |

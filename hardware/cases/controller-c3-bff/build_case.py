@@ -252,7 +252,18 @@ def cutters(art):                       # u runs up the grip (+z), v to the left
 def usb_side(ms):                       # the same cutters on the +X side
     ms = [m.copy() for m in ms]; [m.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [0, 0, 1])) for m in ms]; return ms
 
-def grip12(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *cutters(word()), *usb_side(cutters(bee())))      # name on one flat side, bee on the USB side
+RIB0, RIB1 = 12.0, 27.0                 # the two short tray guides: full below RIB0 (just above the tray's feet), top at RIB1
+def ramps():                            # cuts their flat tops into slopes, so the tray's feet slide past instead of landing on them
+    out, room = [], ex(pill(12.6), 0, 40)
+    for s in (1, -1):
+        a = ex(Polygon([(3.2, RIB0), (3.3, RIB0), (5.1, RIB1), (5.1, RIB1+.1), (3.2, RIB1+.1)]), 0, 6)                         # side slope, x-z
+        v = a.vertices.copy(); a.vertices = np.c_[v[:, 0], s*(11.9+v[:, 2]), v[:, 1]]; a.fix_normals()
+        b = ex(Polygon([(11.9, RIB0), (12.0, RIB0), (16.2, RIB1), (16.2, RIB1+.1), (11.9, RIB1+.1)]), 0, 2.05)                  # inner slope, y-z
+        v = b.vertices.copy(); b.vertices = np.c_[3.1+v[:, 2], s*v[:, 0], v[:, 1]]; b.fix_normals()
+        out += [B.intersection([a, room]), B.intersection([b, room])]
+    return out
+
+def grip13(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *ramps(), *cutters(word()), *usb_side(cutters(bee())))      # name on one flat side, bee on the USB side
 
 # ---- build, save, check ----
 rot = trimesh.transformations.rotation_matrix
@@ -265,7 +276,7 @@ def cap_up(m):                          # print position (lid down) to wand posi
 def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 0])
 
 def build():
-    return {'Grip_v12': grip12(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
+    return {'Grip_v13': grip13(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
             'Tray_v11': tray11()}
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
@@ -289,7 +300,7 @@ def check(new):
     v.update({(a, b): I(inside[a], new[b]) for a in inside for b in k})
     cap, load_ = new['Cap_v6'], U(new['Tray_v11'], inside['battery'], inside['connector'], inside['antenna'])
     v['boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
-    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v12']) for z in range(0, 91, 6))
+    v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v13']) for z in range(0, 91, 6))
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
     ok &= not bad; print('overlaps:', bad or 'none')
     print('OK' if ok else 'PROBLEM'); return ok
