@@ -476,6 +476,7 @@ static int16_t read_temp_c10() {
 
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
 static void rest_hello_diag(RestDiag &d);
+static void set_peer_rate(uint8_t mbps);
 
 static void send_hello() {
   HelloPacket pkt{};
@@ -513,7 +514,12 @@ static void send_hello() {
   // controllers stale. Broadcast only until the Hive is known.
   // Sent only with no press in flight (see loop), so the send callback
   // can tell the two apart.
+  // Always at 1 Mbps (fw 1.9.20): a press leaves the peer on the Hive's
+  // press rate, and a HELLO has no later try at 1 Mbps as a press does, so
+  // on a weak link every HELLO after the first press was lost (#52, Dec 30:
+  // offline on the Hive while its presses still came in).
   if (host_peer_added) {
+    set_peer_rate(1);
     hello_cb_pending = true;
     hello_sent_ms = millis();
     if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt),

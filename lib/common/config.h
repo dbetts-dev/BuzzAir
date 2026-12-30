@@ -29,9 +29,9 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 // line. Bump on any behavior change so a stale binary is obvious.
 // 7 characters at most (HelloPacket.fw_version).
 #ifdef BUZZAIR_LED_STRIP
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.19L";  // L = LED strip build
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.20L";  // L = LED strip build
 #else
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.19";
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.20";
 #endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
