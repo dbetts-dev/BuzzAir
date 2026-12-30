@@ -9,8 +9,10 @@
 # the scores are on disk, but do it between games.
 set -euo pipefail
 export PATH="$HOME/.npm-global/bin:$PATH"
-# --update-env hands this shell's settings to the game: keep strays out.
-unset PORT BIND_ADDR HARDWARE_INPUT GAME_URL HUB_HOST HUB_PORT SOURCES
+# pm2 stores the environment of whoever calls it with each process. Give it a
+# bare one, so no key or setting from this shell reaches the game or the hub.
+# The game keeps the settings it already has; only JUDGE_URL changes.
+bare() { env -i HOME="$HOME" PATH="$PATH" ${PM2_HOME:+PM2_HOME="$PM2_HOME"} "$@"; }
 APP=game-show-server
 WAIT=${WAIT:-5}  # seconds for a restart to settle
 GAME=http://127.0.0.1:3001
@@ -21,7 +23,7 @@ if [ -n "${WIRED_URL:-}" ]; then echo "$WIRED_URL" > "$SAVED"; fi
 wired() { cat "$SAVED" 2>/dev/null || { echo "First set the Pi's address: WIRED_URL=http://<pi>:3001 $0 $1" >&2; exit 1; }; }
 answers() { curl -s -m 4 "$1/api/buzzer/state" || true; }
 use() {
-  JUDGE_URL="$1" pm2 restart "$APP" --update-env > /dev/null
+  bare JUDGE_URL="$1" pm2 restart "$APP" --update-env > /dev/null
   sleep "$WAIT"
   echo "Game now uses $1"
   echo "Answer: $(answers "$GAME")"
@@ -31,7 +33,7 @@ use() {
 PRETEND=http://127.0.0.1:3012
 hub() {  # hub <the Pi> <BuzzAir>
   no_hub
-  SOURCES="wired=$1,buzzair=$2" pm2 start "$here/hub.mjs" --name buzzer-hub > /dev/null
+  bare SOURCES="wired=$1,buzzair=$2" pm2 start "$here/hub.mjs" --name buzzer-hub > /dev/null
   sleep "$WAIT"
   echo "Connected: $(curl -s -m 4 http://127.0.0.1:3004/api/buzzer/sources || echo 'hub not answering')"
   use http://127.0.0.1:3004
@@ -55,7 +57,7 @@ case "${1:-status}" in
   practice)
     url=$(wired practice)
     no_practice
-    pm2 start "$here/pretend.mjs" --name buzzer-practice > /dev/null
+    bare pm2 start "$here/pretend.mjs" --name buzzer-practice > /dev/null
     hub "$url" "$PRETEND"
     echo "PRACTICE: BuzzAir is pretend. Don't pm2 save. When done: $0 wired" ;;
   check)

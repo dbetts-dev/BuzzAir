@@ -123,12 +123,17 @@ try {
   let n = 0;
   const seen = (type) => host.got.filter((e) => e.type === type).map((e) => e.payload.controllerId);
   // One round through Brian's server; returns the window id.
+  let slowest = 0; // the longest a command of the last round took, ms
   async function round(presses, { eligible = [], penalty = false, early } = {}) {
     const windowId = `t-${++n}`;
     host.got.length = 0;
+    let from = Date.now();
     const a = await post(APP, 'open-window', { windowId, eligibleControllers: eligible, earlyBuzzPenalty: penalty });
+    slowest = Date.now() - from;
     if (early) { await early(); await sleep(150); }
+    from = Date.now();
     const b = await post(APP, 'arm-window', { windowId });
+    slowest = Math.max(slowest, Date.now() - from);
     if (!a.startsWith('200') || !b.includes('ARMED')) throw new Error(`round did not arm: ${a} ${b}`);
     await presses();
     await sleep(250);
@@ -184,9 +189,10 @@ try {
 
   // Frozen in the middle of a round, before it is noticed.
   frozen = true;
-  t = Date.now();
   await round(() => air('15'));
-  check('Pi freezes mid-game: the round still arms', seen('BUZZ_ACCEPTED').join() === '15' && Date.now() - t < 3000, Date.now() - t);
+  // The game gives up on a command after 2 s.
+  check('Pi freezes mid-game: the round still arms, each command well under 2 s', seen('BUZZ_ACCEPTED').join() === '15' && slowest < 1500, `${slowest} ms`);
+  console.log(`  slowest command: ${slowest} ms`);
   bridge.terminate();
   await until(async () => { const s = await sources(); return !s.buzzair && !s.wired; });
   check('nothing connected: the game gets 503', (await post(APP, 'reset')).startsWith('503'));
@@ -224,12 +230,18 @@ try {
       : k < 9 ? ['close-window', { windowId }] : [rand(2) ? 'reset' : 'arm'];
     const a = await post(REF, path, body);
     const b = await post(APP, path, body);
-    await sleep(12); // let the press events land before the next command
+    // Let the press events land on both before the next command (a busy
+    // machine can take longer; a missing event still fails below).
+    await sleep(12);
+    for (let t = 0; t < 40 && ref.got.length !== via.got.length; t++) await sleep(5);
     if (path.startsWith('simulate')) continue; // its reply races its events
     if (a !== b && replies++ < 3) console.log('  reply differs', path, a, b);
   }
   await sleep(500);
-  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
+  // Newer game code (his PR 10) also lists the early buzzers in WINDOW_STATE,
+  // and sends a list they have emptied. Nothing in the game reads either from
+  // here, and the hub does not send them, so they are not compared.
+  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; delete p.lockedOutControllers; if (!p.eligibleControllers?.length) delete p.eligibleControllers; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
   const x = strip(ref.got), y = strip(via.got);
   const at = x.findIndex((e, i) => e !== y[i]);
   check(`parity: ${STEPS} commands, ${x.length} events, same as his own judge`, at < 0 && x.length === y.length && !replies,
