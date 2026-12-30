@@ -3,7 +3,8 @@
 //   GAME=http://<game server>:3001 node live_check.mjs a [rounds]
 //       presses made by software at the Bridge's judge
 //   ... node live_check.mjs b [count]
-//       test presses by every controller over the radio (Hive soak, e2e)
+//       test presses by every controller over the radio (Hive soak, e2e),
+//       counted at the game. No round is open: the Bridge stops a test then
 // Not during a game. Its rounds are named ba-test-*, which the game ignores.
 // Needs Node 22+. BRIDGE is the console (http://buzzair.local).
 const { GAME } = process.env;
@@ -67,15 +68,9 @@ try {
     await sleep(2000);
     await open(); await sleep(1000); await post('close-window', { windowId: `ba-test-${n}` }); await sleep(6000); // wakes resting controllers
     got = []; await send({ buzzair: 'test', mode: 'soak', count, interval_ms: 250, e2e: true });
-    const keep = []; await sleep(400);
-    let wins = 0, rounds = 0; const end = Date.now() + count * 250 * 1.3;
-    const all = []; const om = ws.onmessage; ws.onmessage = (m) => { all.push(JSON.parse(m.data)); om(m); };
-    all.push(...got);
-    while (Date.now() < end - 1500) { await open(); await arm(); await until(() => seen('BUZZ_ACCEPTED').length, 1500); await sleep(150); rounds++; wins += seen('BUZZ_ACCEPTED').length === 1; await post('close-window', { windowId: `ba-test-${n}` }); }
     await until(() => lines.some((l) => l.buzzair === 'test_result'), count * 400 + 30000); await sleep(3000);
     const res = lines.find((l) => l.buzzair === 'test_result'); ctl.abort();
-    const at = {}; for (const e of all) if (e.type === 'BUZZ_RECEIVED') at[e.payload.controllerId] = (at[e.payload.controllerId] ?? 0) + 1;
-    check(`${rounds} rounds during radio presses: one winner each`, rounds > 0 && wins === rounds, wins);
+    const at = {}; for (const e of got) if (e.type === 'BUZZ_RECEIVED') at[e.payload.controllerId] = (at[e.payload.controllerId] ?? 0) + 1;
     if (!res) check('test result from the Hive', false, 'none');
     else { let lost = 0, dup = 0, sent = 0; for (const c of res.controllers) { const g = at[c.id] ?? 0; sent += c.sent; lost += Math.max(0, c.sent - g); dup += Math.max(0, g - c.sent); console.log(`  controller ${c.id}: pressed ${c.sent}, at the Hive ${c.received}, at the game ${g}`); }
       check(`${sent} radio presses reached Brian's game`, sent > 0 && !lost && !dup, `lost ${lost}, extra ${dup}`); }
