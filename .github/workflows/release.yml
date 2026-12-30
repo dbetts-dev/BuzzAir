@@ -60,19 +60,22 @@ jobs:
           python3 tools/make_manifest.py built site \
             --release "${GITHUB_REF_NAME}" \
             --notes "$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
+      - name: Controller number table
+        run: python3 tools/controller_numbers.py --markdown > controller-numbers.md
       - name: GitHub Release (keeps every version)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir assets
           for d in site/*/; do e=$(basename "$d"); cp "$d/firmware.bin" "assets/${e}-firmware.bin"; done
-          cp site/manifest.json assets/
+          cp site/manifest.json docs/controller-numbers.csv assets/
           # Safe to re-run: if the release exists (an earlier run got this far
           # and a later step failed), replace its files instead of failing.
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" assets/* --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+            gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" \
+              --notes-file controller-numbers.md --generate-notes
           fi
       - uses: actions/upload-pages-artifact@v3
         with:
