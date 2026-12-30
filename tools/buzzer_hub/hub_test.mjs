@@ -2,16 +2,28 @@
 // Thursday's: his own server standing in for the Pi (behind a link we can
 // slow, freeze and cut), and our real relay with a pretend Bridge that runs
 // his judge.
+// Everything runs on spare local ports (3101-3107) from a temporary copy of
+// the game, so a live game and its saves on the same machine are untouched.
 //   GAME=<game-show checkout, server built>  node hub_test.mjs [parity steps]
 import { spawn } from 'node:child_process';
 import { createServer, connect as dial } from 'node:net';
+import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 
-const GAME = process.env.GAME;
-if (!GAME) throw new Error('Set GAME to a game-show checkout with server/dist built.');
 const here = dirname(fileURLToPath(import.meta.url));
+// In game-show this is buzzair/hub, next to the relay; in BuzzAir, tools/.
+const RELAY_JS = ['../relay/relay.mjs', '../judge_relay/relay.mjs'].map((p) => join(here, p)).find(existsSync);
+const from = process.env.GAME ?? join(here, '../..');
+if (!existsSync(join(from, 'server/dist/index.js'))) throw new Error('Set GAME to a game-show checkout with server/dist built.');
+const GAME = mkdtempSync(join(tmpdir(), 'buzzer-test-'));
+cpSync(join(from, 'server/dist'), join(GAME, 'server/dist'), { recursive: true });
+for (const at of ['node_modules', 'server/node_modules']) {
+  if (existsSync(join(from, at))) symlinkSync(join(from, at), join(GAME, at));
+}
+writeFileSync(join(GAME, 'server/package.json'), '{"type":"module"}');
 const STEPS = Number(process.argv[2] ?? 400);
 const PI = 3101, PI_LINK = 3102, RELAY = 3103, RELAY_HUB = 3104, HUB = 3105, APP = 3106, REF = 3107;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +36,7 @@ const check = (name, ok, info = '') => {
 const children = [];
 function start(file, cwd, env) {
   const clean = { ...process.env };
-  for (const k of ['JUDGE_URL', 'BIND_ADDR', 'HARDWARE_INPUT', 'GAME_URL']) delete clean[k];
+  for (const k of ['PORT', 'HUB_HOST', 'PI_HOST', 'HUB_TLS_CERT', 'HUB_TLS_KEY', 'JUDGE_URL', 'BIND_ADDR', 'HARDWARE_INPUT', 'GAME_URL']) delete clean[k];
   const c = spawn(process.execPath, [file], { cwd, env: { ...clean, ...env }, stdio: process.env.LOUD ? 'inherit' : 'ignore' });
   children.push(c);
   return c;
@@ -50,7 +62,8 @@ const cut = () => [...pipes].forEach((p) => p.cut());
 const quiet = console.log;
 const { JudgeController } = await import(pathToFileURL(join(GAME, 'server/dist/shared/buzzer/judgeController.js')));
 let bridge = null, judge;
-const muted = (fn) => { console.log = () => {}; try { fn(); } finally { console.log = quiet; } };
+const { warn } = console;
+const muted = (fn) => { console.log = console.warn = () => {}; try { fn(); } finally { console.log = quiet; console.warn = warn; } };
 async function bridgeOn() {
   judge = new JudgeController();
   bridge = new WebSocket(`ws://127.0.0.1:${RELAY_HUB}/ws/hive`, { headers: { Authorization: 'Bearer t' } });
@@ -97,7 +110,7 @@ const until = async (fn, ms = 12000) => {
 
 try {
   game(PI);
-  start(join(here, '../judge_relay/relay.mjs'), here, { HIVE_TOKEN: 't', HUB_PORT: RELAY_HUB, PI_PORT: RELAY, GAME_URL: `http://127.0.0.1:${APP}` });
+  start(RELAY_JS, dirname(RELAY_JS), { HIVE_TOKEN: 't', HUB_PORT: RELAY_HUB, PI_PORT: RELAY, GAME_URL: `http://127.0.0.1:${APP}` });
   let hub = start(join(here, 'hub.mjs'), here, { HUB_PORT: HUB, SOURCES: `wired=http://127.0.0.1:${PI_LINK},buzzair=http://127.0.0.1:${RELAY}` });
   game(APP, { JUDGE_URL: `http://127.0.0.1:${HUB}` });
   game(REF);
@@ -225,6 +238,8 @@ try {
   check('ran to the end', false, e.stack);
 } finally {
   for (const c of children) c.kill();
+  await sleep(300);
+  rmSync(GAME, { recursive: true, force: true });
 }
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
 process.exit(failed ? 1 : 0);

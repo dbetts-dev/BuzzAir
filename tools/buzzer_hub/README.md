@@ -44,6 +44,13 @@ sides, the first result to reach the game server wins, so the two network
 paths, and the Hive's 15 ms ranking window, count. A wired press has a small
 head start. For strict fairness in a tight game, use one kind.
 
+## Practice without BuzzAir hardware
+
+`buzzers.sh practice`, `check` and `press` run the real game and Pi with a
+pretend BuzzAir. They need the copy in game-show (`buzzair/hub`), next to the
+game and its relay. Its `AGENT.md` has the steps for Brian or his AI. Keep the
+two copies of the code the same.
+
 ## Test
 
     GAME=<game-show checkout with server/dist built> node hub_test.mjs
