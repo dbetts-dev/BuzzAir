@@ -1,11 +1,32 @@
 # Build every PlatformIO target on each push and PR. No hardware, no
-# secrets needed.
+# secrets needed. Changes that only touch docs, design, hardware, tests or
+# markdown don't affect the firmware, so they skip the build.
 name: build
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "design/**"
+      - "hardware/**"
+      - "tests/**"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "design/**"
+      - "hardware/**"
+      - "tests/**"
+      - "LICENSE"
+
+# A newer commit on the same PR or branch cancels the build still running for
+# the older one; each run is 14 jobs, so superseded runs waste the most minutes.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
