@@ -15,7 +15,7 @@ MACs and ports: `docs/operations.md`. Never power two Hives at once.
 
 ## Enclosure
 
-Case models (STL) and renders: [`mechanical/`](mechanical/README.md)
+Case models (STL) and renders: [`../cases/hive/`](../cases/hive/README.md)
 — current design is a dual back-to-back unit (v4) housing two of
 these boards sharing one printed shell.
 

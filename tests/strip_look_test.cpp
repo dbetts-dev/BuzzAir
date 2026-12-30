@@ -1,9 +1,14 @@
 // Checks the LED strip math on a computer:
 //   g++ -std=c++17 -Wall -Ilib/common tests/strip_look_test.cpp -o /tmp/t && /tmp/t
+// Add -D LED_STRIP_COUNT=14 for the 14-LED build.
 #include <cstdio>
 #include <initializer_list>
 
 #include "strip_look.h"
+
+#ifndef LED_STRIP_COUNT
+#define LED_STRIP_COUNT 13
+#endif
 
 static int bad = 0;
 #define CHECK(c) \
@@ -12,11 +17,11 @@ static int bad = 0;
   } while (0)
 
 int main() {
-  constexpr int N = 13;
+  constexpr int N = LED_STRIP_COUNT;
   StripPx px[N];
 
   // No color, at any budget used, goes over it; hue is kept.
-  for (uint32_t budget : {80u, 150u, 160u, 260u}) {
+  for (uint32_t budget : {80u, 150u, 160u, N * 20u}) {
     for (int r = 0; r < 256; r += 15)
       for (int g = 0; g < 256; g += 15)
         for (int b = 0; b < 256; b += 15) {
@@ -50,25 +55,27 @@ int main() {
   CHECK(px[0].r == 255);
 
   // Cell tiers: mid until a reading, and 100 mV to climb back.
-  StripBudget b{260, 160, 80, 150, 3700, 3500};
+  StripBudget b{N * 20, 160, 80, 150, 3700, 3500};
   CHECK(b.ma() == 160);
   b.cell(3750); CHECK(b.ma() == 160);
-  b.cell(3800); CHECK(b.ma() == 260);
-  b.cell(3710); CHECK(b.ma() == 260);
+  b.cell(3800); CHECK(b.ma() == N * 20);
+  b.cell(3710); CHECK(b.ma() == N * 20);
   b.cell(3690); CHECK(b.ma() == 160);
   b.cell(3790); CHECK(b.ma() == 160);
   b.cell(3490); CHECK(b.ma() == 80);
   b.cell(3590); CHECK(b.ma() == 80);
   b.cell(3610); CHECK(b.ma() == 160);
-  b.cell(4200); CHECK(b.ma() == 260);
+  b.cell(4200); CHECK(b.ma() == N * 20);
 
   // Full white: held back after about a minute, and it stays held back
   // (no pumping); free again after a dark rest.
+  strip_fill(px, N, {255, 255, 255}, 100);
+  const uint32_t white = strip_ma(px, N);
   uint32_t ms = 0, held = 0;
   int changes = 0;
   bool was = false;
   for (; ms < 600000; ms += 20) {
-    b.spent(b.ma() < 242 ? b.ma() : 242, 20);
+    b.spent(b.ma() < white ? b.ma() : white, 20);
     if (b.warm && !held) held = ms;
     if (b.warm != was) changes++;
     was = b.warm;
@@ -76,7 +83,7 @@ int main() {
   printf("full white for %u s\n", held / 1000);
   CHECK(held > 40000 && held < 80000 && changes == 1 && b.ma() == 150);
   for (ms = 0; ms < 60000; ms += 500) b.spent(0, 500);
-  CHECK(b.ma() == 260);
+  CHECK(b.ma() == N * 20);
   // Show colors (one and a half of three lit on average), 10 min: never.
   for (ms = 0; ms < 600000; ms += 20) b.spent(125, 20);
   CHECK(!b.warm);

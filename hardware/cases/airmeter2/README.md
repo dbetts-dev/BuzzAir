@@ -2,7 +2,7 @@
 
 Two-channel AirMeter: one Seeed XIAO ESP32-C5 and two Adafruit 5832
 INA228 breakouts. Parametric OpenSCAD in `airmeter2_case.scad`, built on
-the AirMeter v9 case (`../airmeter-case/`), which printed and fit: same
+the AirMeter v9 case (`../airmeter/`), which printed and fit: same
 corner board holds, snap-on lid, walls and heights.
 
 `AirMeter2_layout_options.png`: the layouts considered (Dec 18). Dave

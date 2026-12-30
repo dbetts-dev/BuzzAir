@@ -1,12 +1,15 @@
-# 13 LEDs on a controller (prototype)
+# 13 or 14 LEDs on a controller (prototype)
 
 A 13-pixel piece (14 until Dec 28; the case's ring holds 13) of the WS2812B strip on a battery-powered controller.
 On board #38 (S3) since Dec 27, wired without the power switch.
 Currents are measured on that board, except where marked.
+The S3 SuperMini case with the ring under the lid holds 14: use
+`controller_s3_leds14` there. It has not run on a board yet.
 
 | | S3 SuperMini | XIAO ESP32-C3 |
 | --- | --- | --- |
-| Build | `controller_s3_leds` | `controller_c3_leds` |
+| Build, 13 LEDs | `controller_s3_leds` | `controller_c3_leds` |
+| Build, 14 LEDs | `controller_s3_leds14` | none yet |
 | Data, through 330 Ω | GPIO5 | D3 (GPIO5) |
 | Power switch, high = on | GPIO6 | D10 (GPIO10) |
 | Strip + (through the switch) | B+ | BAT+ |
@@ -81,8 +84,9 @@ strip follows within half a second; raw command
 (~100 mA): #38's chip sat at 66 °C that way, 22 to 30 °C with a cell.
 
 The calculation counts 6 mA per color at full plus 0.6 mA per pixel, for
-this strip; another kind may take two or three times that. The number of LEDs is `LED_STRIP_COUNT` (13), or
-`-D LED_STRIP_COUNT=14` in the build flags; nothing else changes.
+this strip; another kind may take two or three times that. The number of LEDs is `LED_STRIP_COUNT` (13);
+`controller_s3_leds14` sets it to 14 in its build flags, nothing else changes.
+Both report the same version; `strip state` over USB prints `leds=13` or `leds=14`.
 
 Presses go first: the strip isn't written while one is waiting to be sent.
 Radio rest goes on between rounds with the strip blinking: it is written at

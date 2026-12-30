@@ -180,8 +180,8 @@ void test_command(const char *line) {
   if (strncmp(line, "strip ", 6) != 0) return;
   const char *arg = line + 6;
   if (!strcmp(arg, "state")) {
-    Serial.printf("[strip] ready=%d power=%d level=%u limit=%u mA avg=%u mA writes=%u failed=%u longest_us=%u\n",
-                  ready, powered, level_pct, (unsigned)budget.ma(),
+    Serial.printf("[strip] leds=%d ready=%d power=%d level=%u limit=%u mA avg=%u mA writes=%u failed=%u longest_us=%u\n",
+                  N, ready, powered, level_pct, (unsigned)budget.ma(),
                   (unsigned)budget.avg_ma, (unsigned)writes,
                   (unsigned)write_fails, (unsigned)write_max_us);
   } else if (!strcmp(arg, "stop")) {
