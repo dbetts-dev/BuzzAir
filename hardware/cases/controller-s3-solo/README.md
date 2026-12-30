@@ -1,19 +1,22 @@
 # Controller case 3: S3 SuperMini by itself
 
-A controller with no button board: the ESP32-S3 SuperMini lies face up under
-the lid, the big button presses the board's own BOOT button (B), and a light
-pipe stands over the board's LED. From outside it looks like the
-[C3 + BFF case](../controller-c3-bff/) and uses the same grip. 30 x 38 x
-112 mm, plus 5 mm of button. Open `viewer.html` in a browser to turn it, cut it
-in half or pull it apart.
+A controller with no button board: the ESP32-S3 SuperMini lies face up in the
+cap, the big button presses the board's own BOOT button (B), and a ring of 13
+LEDs sits right under the lid, around the button. From outside it has the shape
+of the [C3 + BFF case](../controller-c3-bff/) and uses the same grip. 30 x 38 x
+112 mm, plus 5 mm of button.
 
-![Assembled, without cap and grip (with the optional LED ring), cut in half](render.png)
+Open `viewer.html` in a browser: turn it, cut it in half, press the button,
+play the light shows, or follow the assembly step by step.
 
-**Status: v1, not printed yet.** The outline of the S3 comes from the listing
-photo and the heights are guesses (below). Measure a board before printing.
+![Clear cap, a light show, and the parts pulled apart](render.png)
 
-Firmware stays as it is: BOOT already counts as a press, and the LED is the
-one the controllers use now.
+**Status: v2, not printed yet, and not ready to print.** The height of the BOOT
+button is still a guess, and the tray has no room yet for the Schottky diode
+that the controllers carry on the back of the board (`B+` to `5V`).
+
+v1 had a light pipe over the board's LED and the ring below the board. In v2
+the ring is on top and the light pipe is gone.
 
 ## How the button works
 
@@ -23,19 +26,17 @@ stands 0.2 mm above BOOT. RESET is never touched. By lever arms, a press in the
 middle puts about 3/4 of its force on BOOT, one at the rim over the arm a bit
 under half.
 
-The LED is too close to the middle for a pipe straight above it, so the pipe
-stands 1.8 mm further out and its foot reaches back over the LED.
+## The LED ring
 
-## Optional LED ring
+13 LEDs (WS2812B strip, 160 per metre, 3.0 mm wide) go around the ring, facing
+out through the top edge of the cap. The cap's wall is 1.3 mm beside them.
+The ring also holds the board down, so print it even without the strip.
 
-A ring for 13 LEDs (WS2812B strip, 160 per metre, 3.0 mm wide) sits between the
-grip's rim and the board. It drops over the tray's walls, which hold it in
-place; the same tray works without it. Print the lit cap in clear PETG for it:
-its wall is 1.3 mm beside the LEDs instead of 1.9.
-
-14 LEDs do not fit: 87.5 mm of strip needs 12.65 mm from the middle without
-any gap for the wires, and the mouth of the cap has 12.6. The strip needs the
-LED firmware (data on GPIO5, power from B+ and B-).
+- The strip needs the LED firmware: data on GPIO5, power from B+ and B-.
+- With the strip, print the cap in clear PETG. Without it, the LED on the board
+  has no light pipe any more and shows only through a clear cap.
+- 14 LEDs do not fit: 87.5 mm of strip needs 12.65 mm from the middle without
+  any gap for the wires, and the mouth of the cap has 12.6.
 
 ## Print these
 
@@ -43,28 +44,25 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_S3Solo_Cap_v1.stl` | Cap, lid down, no supports | PLA |
-| `BuzzAir_S3Solo_Button_v1.stl` | Button, top up, supports under flange and arm (hidden inside) | PLA |
-| `BuzzAir_S3Solo_LightPipe_v1.stl` | Light pipe, foot down | clear PETG |
-| `BuzzAir_S3Solo_Tray_v1.stl` | Tray, on its back, supports only at the board end | PLA |
-| `BuzzAir_S3Solo_LEDRing_v1.stl` | Optional: LED ring, flat side down, no supports | white PLA |
-| `BuzzAir_S3Solo_CapLit_v1.stl` | Optional: cap for the LED ring, instead of `Cap_v1`; lid down | clear PETG |
+| `BuzzAir_S3Solo_Cap_v2.stl` | Cap, lid down, no supports | clear PETG with the LEDs |
+| `BuzzAir_S3Solo_Button_v2.stl` | Button, top up, supports under flange and arm (hidden inside) | PLA |
+| `BuzzAir_S3Solo_LEDRing_v2.stl` | LED ring, feet up, no supports | white PLA |
+| `BuzzAir_S3Solo_Tray_v2.stl` | Tray, on its back, supports only at the board end | PLA |
 | `../controller-c3-bff/BuzzAir_C3BFF_Grip_v13.stl` | Grip | PLA |
 
 ## Putting it together
 
 1. Solder the battery wires to B+ and B- on the back of the S3. No pin
-   headers: the case holds the board by its bare edges.
-2. Cap upside down: light pipe, then button, arm towards the long end next to
-   the pipe.
-3. Board in, face to the lid, shifted a little away from the USB opening, then
+   headers: the case holds the board by its bare edges. For the LEDs, solder
+   the strip's data wire to GPIO5 and its + and - to B+ and B-, with a few cm
+   of wire.
+2. Cap upside down: button in, arm between the two guides at one long end.
+3. Stick the strip around the ring, wires in at the slot. Ring into the cap,
+   feet up, notch towards the USB opening.
+4. Board in, face to the lid, about 1 mm away from the USB opening, then
    forward.
-4. Battery and plug in the tray, wires up between its two walls, tray in the
+5. Battery and plug in the tray, wires up between its two walls, tray in the
    grip, cap on. The tray's post goes to the side of the button's arm.
-
-With the LED ring: stick the strip around it, wires in at the slot, and lead the
-battery wires through the ring before soldering them to the board. The ring goes over the
-tray before the cap.
 
 RESET is out of reach with the cap on.
 
@@ -72,11 +70,11 @@ RESET is out of reach with the cap on.
 
 | What | mm | From |
 | --- | --- | --- |
-| S3 board | 23.55 x 17.76 | photo, pin pitch as scale |
-| BOOT and LED positions | | photo |
+| S3 board | 23.55 x 17.76 | length by caliper, width from the photo |
+| BOOT position | | photo |
 | Back of the board to the top of B | 3.2 | guess; 2.7 to 3.4 should work |
-| Back of the board to the far side of the USB shell | 4.4 | guess |
-| Board thickness, LED height | 1.2, 0.9 | guess |
+| Back of the board to the far side of the USB shell | 4.74 | caliper |
+| Board thickness | 1.2 | guess |
 | LED strip | 3.0 x 1.4, 6.25 per LED | [S3 + LED case](../controller-s3-led/) |
 
 ## Changing it
