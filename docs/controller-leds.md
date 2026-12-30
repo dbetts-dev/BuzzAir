@@ -3,8 +3,11 @@
 A 13-pixel piece (14 until Dec 28; the case's ring holds 13) of the WS2812B strip on a battery-powered controller.
 On board #38 (S3) since Dec 27, wired without the power switch.
 Currents are measured on that board, except where marked.
-The S3 SuperMini case with the ring under the lid holds 14: use
-`controller_s3_leds14` there. It has not run on a board yet.
+The S3 SuperMini case with the ring under the lid holds 14.
+
+Releases carry one S3 controller image, `controller_s3_leds14`, for every S3:
+without a strip nothing changes, and with 13 LEDs the 14th pixel's data is
+simply unused (moving shows skip one step in 14).
 
 | | S3 SuperMini | XIAO ESP32-C3 |
 | --- | --- | --- |

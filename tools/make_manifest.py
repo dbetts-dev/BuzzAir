@@ -31,16 +31,16 @@ IMAGES = {
                             r'HIVE_BRIDGE_FW_VERSION\[\]\s*=\s*"([^"]+)"'),
     "hive/xiao-c3": ("buzzair_hive", "lib/common/config.h", FW),
     "hive/s3-supermini": ("buzzair_hive_s3sm", "lib/common/config.h", FW),
-    "controller/s3": ("controller_s3", "lib/common/config.h", FW),
+    # Every S3 gets the strip build, strip fitted or not. The 14-LED one also
+    # drives 13: the last pixel's data has nowhere to go.
+    "controller/s3": ("controller_s3_leds14", "lib/common/config.h", FW_LED),
     # XIAO controllers (fw 1.6.0): same receiver, own image tags
     # ("BuzzAirImage:controller/c3" / "controller/c5"), so radio
     # updates work once the Hive is given the matching image.
     "controller/c3": ("controller", "lib/common/config.h", FW),
     "controller/c5": ("controller_c5", "lib/common/config.h", FW),
-    # Controllers with their own lights. Not offered by the console yet; the
+    # XIAO C3 + Button BFF (one light). Not offered by the console yet; the
     # key names the build, the image tag inside is the plain board's.
-    "controller/s3-leds": ("controller_s3_leds", "lib/common/config.h", FW_LED),
-    "controller/s3-leds14": ("controller_s3_leds14", "lib/common/config.h", FW_LED),
     "controller/c3-bff": ("controller_c3_bff", "lib/common/config.h", FW_LED),
     "buzzlight/esp32": ("buzzlight", "lib/common/config.h", FW),
     "buzztouch/firebeetle-c5": ("buzztouch_c5", "platformio.ini",
