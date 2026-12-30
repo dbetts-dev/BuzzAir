@@ -60,7 +60,7 @@ def pipe():
     return U(ex(lp(LP_R), z0, TOP+.4), top, ex(ears(), z0, z1), ex(foot(), z0, FOOT_Z))
 
 # ---- button: same top as the C3 one, with the lever under the lid ----
-ARM_W, ARM_T, PIV_Y = 3.6, 2.2, -13.0   # half width and thickness of the arm, where it rests on the tray's post
+ARM_W, ARM_T, PIV_Y = 3.6, 2.2, -12.4   # half width and thickness of the arm, where it rests on the tray's post
 ARM_Z = P+c.FL_T-ARM_T                  # underside of the arm
 REST = .2                               # gap between foot and BOOT at rest
 def button(up=5.0):
@@ -107,8 +107,9 @@ def plate():
     m = B.intersection([m, U(bx(-5, K, -5.2, 5.2, 80, 110), bx(-13, -4, -6.6, -3.0, 80, 110), bx(1.5, K, -20, 20, 80, 110))])
     walls = [xz([(K, TB), (K, ZB-.2), (-2, ZB-.2), (-2, ZB-1.7), (1.5, ZB-5.2), (1.5, TB)], *y) for y in ((3.2, 5.2), (-5.2, -3.2))]
     top = ARM_Z-.15
-    post = B.intersection([xz([(K, GRIP+.15), (K, top-7.4), (.8, top), (-3, top), (-3, 97), (1.5, 92.5), (1.5, GRIP+.15)], -14.2, -11.4), ex(pill(12.35), 90, 110)])
-    return U(m, *walls, D(post, *[crown(s, top) for s in (1, -1)]))
+    post = B.intersection([xz([(K, GRIP+.15), (K, top-7.4), (.8, top), (-3, top), (-3, 97), (1.5, 92.5), (1.5, GRIP+.15)], -13.4, -11.4), U(ex(pill(12.35), 90, SEAT-.1), ex(pill(R_IN-.2), 90, 110))])
+    stud = B.intersection([bx(3, 5.5, 9.9, 13, SEAT-.5, RING_Z+1.4), ex(pill(R_IN-.2), 90, 110)])              # the LED ring's tabs go around this
+    return U(m, *walls, stud, D(post, *[crown(s, top) for s in (1, -1)]))
 
 def crown(s, top):                       # rounds the top of the post, so that the arm rocks on its middle
     p = Polygon([(PIV_Y+s*.5, top+.01), (PIV_Y+s*1.6, top-1.1), (PIV_Y+s*1.6, top+.01)]); w = ex(p, 0, 20); v = w.vertices.copy(); w.vertices = np.c_[v[:, 2]-8, v[:, 0], v[:, 1]]; w.fix_normals(); return w
@@ -117,6 +118,22 @@ def tray():                             # as tray11() in the C3 script, with thi
     t = D(c.bays(), bx(-3, K-1.2, -2.7, 2.7, c.ZP1+1.45, 95), bx(K-1.3, K+1, -2.7, 2.7, 85, 95), bx(-20, 20, 5.5, 20, 85, 95), bx(5.4, K+1, 5.9, 14.5, 85, 95))
     link = [bx(-5, K, -7.4, -5.2, 82, TB+.1), bx(5.5, K, -14, -6, 83, TB+.1), bx(4.6, K, -1.2, 1.2, 84, TB+.1)]
     return U(plate(), B.intersection([U(t, *link), ex(pill(c.NECK), 0, 95)]))
+
+# ---- optional ring for 13 LEDs, between the grip's rim and the board: drops over the tray's walls and post ----
+LEDS, PITCH, WIRE_GAP = 13, 6.25, 3.0   # strip with 160 LEDs per metre, 3.0 wide, 1.4 thick, as in ../controller-s3-led
+STRIP_W, STRIP_T = 3.0, 1.4
+S_IN = (LEDS*PITCH+WIRE_GAP-16)/(2*np.pi)-.125      # half width of the strip's seat
+RING_Z, RING_TOP = SEAT-.05, 99.8       # underside, on the tray's tabs; top, under the cap's posts
+R_IN = S_IN-1.2
+R_LIT = 13.7                            # inside of the thinner wall of the lit cap beside the LEDs (1.3 left, as in the lit cap of ../controller-s3-led)
+def ring():
+    m = U(ex(pill(12.3), RING_Z, RING_Z+1.0), ex(pill(S_IN), RING_Z, RING_TOP))
+    m = D(m, ex(pill(R_IN), 90, 110))
+    tabs = B.intersection([U(bx(1.6, 2.8, 9.9, 14, RING_Z, RING_Z+1.4), bx(5.7, 6.9, 9.9, 14, RING_Z, RING_Z+1.4)), ex(pill(R_IN+.3), 90, 110)])
+    return D(U(m, tabs), bx(-20, -5, -1.6, 1.6, RING_Z+1.0, 110))         # the strip's wires go in here
+def strip():                            # stand-in, wires' gap at -X
+    p = pill(S_IN+STRIP_T).difference(pill(S_IN+.02)).difference(box(-20, -1.4, 0, 1.4)); return ex(p, RING_Z+1.3, RING_Z+1.3+STRIP_W)
+def cap_lit(m): return D(m, loft(pill(12.6), 93.2, pill(R_LIT), 94.3), ex(pill(R_LIT), 94.25, 100.1))
 
 W = 1.6                                 # battery wire
 def wires():                            # from the plug up the open side of the tray, then between the two walls to B+ and B- on the back of the board
@@ -130,8 +147,9 @@ rot = c.rot; vol = lambda a, b: B.intersection([a, b]).volume
 def pressed(m, d):                      # the button turned about the post until its foot is d lower
     m = m.copy(); m.apply_transform(rot(np.arctan(-d/(BOOT[1]-PIV_Y)), [1, 0, 0], [0, PIV_Y, ARM_Z])); return m
 
-NEW = ('Cap_v1', 'Button_v1', 'LightPipe_v1', 'Tray_v1')
-def build(): return dict(zip(NEW, (cap(c.cap_up(c.load('source/cap_v6.3.stl'))), button(), pipe(), tray())))
+NEW = ('Cap_v1', 'Button_v1', 'LightPipe_v1', 'Tray_v1', 'LEDRing_v1', 'CapLit_v1')
+def build():
+    m = cap(c.cap_up(c.load('source/cap_v6.3.stl'))); return dict(zip(NEW, (m, button(), pipe(), tray(), ring(), cap_lit(m))))
 def flat(n, m):                         # wand position to print position
     return c.flat(n, m)
 
@@ -155,13 +173,15 @@ def check(new):
     for n, m in new.items():
         a, b = flat(n, m), c.trimesh.load(os.path.join(HERE, f'BuzzAir_S3Solo_{n}.stl')); d = D(a, b).volume+D(b, a).volume; k = len(m.split())
         ok &= d < .5 and m.is_watertight and k == 1; print(f'{n}: {a.volume:.1f} mm3, difference to the saved file {d:.3f}, {k} piece')
-    parts = {**new, 'Grip_v13': c.grip13()}; k = list(parts); ins = {'s3': s3(), 'battery': c.cell(), 'connector': c.bplug(), **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}}
-    v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]}
+    parts = {**new, 'Grip_v13': c.grip13()}; k = list(parts); ins = {'s3': s3(), 'strip': strip(), 'battery': c.cell(), 'connector': c.bplug(), **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}}
+    v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:] if {a, b} != {'Cap_v1', 'CapLit_v1'}}
     v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k}); v.update({(a, 's3'): vol(ins[a], ins['s3']) for a in ins if a[:4] == 'wire'})
     tact = ex(Point(*BOOT).buffer(1.5), ZT, ZT+S_BTN+.01); rest = D(ins['s3'], tact)           # everything on the board but the BOOT plunger
     for d in (.2, .5, .8): b = pressed(new['Button_v1'], d); v.update({(f'button {d} down', n): vol(b, q) for n, q in (('cap', new['Cap_v1']), ('pipe', new['LightPipe_v1']), ('board', rest))})
     load_ = U(new['Tray_v1'], ins['battery'], ins['connector']); v['loaded tray slid into the grip'] = max(vol(load_.copy().apply_translation([0, 0, z]), parts['Grip_v13']) for z in range(0, 91, 6))
     v['cap with board, button and pipe lowered over the tray'] = max(vol(U(new['Cap_v1'], ins['s3'], new['Button_v1'], new['LightPipe_v1']).apply_translation([0, 0, z]), new['Tray_v1']) for z in (1, 2, 4, 6, 9, 12, 16))
+    v['the same over the LED ring'] = max(vol(U(new['CapLit_v1'], ins['s3'], new['Button_v1']).apply_translation([0, 0, z]), U(new['LEDRing_v1'], ins['strip'])) for z in (.1, 1, 2, 4, 6, 9, 12, 16))
+    v['LED ring dropped over the tray'] = max(vol(new['LEDRing_v1'].copy().apply_translation([0, 0, z]), new['Tray_v1']) for z in (.5, 1, 2, 3, 5, 8, 12))
     bad = {p: round(float(x), 3) for p, x in v.items() if x > .1}; ok &= not bad; print('overlaps:', bad or 'none')
     hit = vol(pressed(new['Button_v1'], REST+.25), tact); ok &= hit > .05; print(f'foot reaches BOOT: {hit:.2f} mm3 at {REST+.25:.2f} down')
     p = path_in(new['Cap_v1'], ins['s3']); ok &= p; print('way in for the board:', 'yes' if p else 'NO')
