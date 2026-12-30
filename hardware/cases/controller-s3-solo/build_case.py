@@ -152,6 +152,10 @@ def flat(n, m):                         # wand position to print position; the r
     if n.startswith('LEDRing'): m = m.copy(); m.apply_transform(rot(np.pi, [1, 0, 0]))
     return c.flat(n, m)
 
+def padded(m):                          # button in print position with a one-layer pad around its 2.6 mm foot, so that it holds on the plate; cut off after printing
+    f = flat('Button_v4', m); v = f.vertices[f.vertices[:, 2] < .01]; x, y = (v.min(0)+v.max(0))[:2]/2
+    return U(f, ex(Point(x, y).buffer(6), 0, .2))
+
 def tilt(m, a, x, z):                   # turned a degrees about y, USB end up, then moved
     m = m.copy(); m.apply_transform(rot(np.radians(-a), [0, 1, 0], [0, 0, ZT+UP])); m.apply_translation([x, 0, z]); return m
 def clear(q): return vol(tilt(_st, *q), _cap) < .02
@@ -197,5 +201,6 @@ if __name__ == '__main__':
     new = build()
     if sys.argv[1] == 'check': sys.exit(not check(new))
     os.makedirs(sys.argv[1], exist_ok=True)
+    padded(new['Button_v4']).export(os.path.join(sys.argv[1], 'BuzzAir_S3Solo_Button_v4_pad.stl'))
     for n, m in new.items():
         flat(n, m).export(os.path.join(sys.argv[1], f'BuzzAir_S3Solo_{n}.stl')); print(n, m.is_watertight, m.extents.round(2).tolist())
