@@ -6,6 +6,8 @@
 # the scores are on disk, but do it between games.
 set -euo pipefail
 export PATH="$HOME/.npm-global/bin:$PATH"
+# --update-env hands this shell's settings to the game: keep strays out.
+unset PORT BIND_ADDR HARDWARE_INPUT GAME_URL HUB_HOST HUB_PORT SOURCES
 APP=game-show-server
 WAIT=${WAIT:-5}  # seconds for a restart to settle
 GAME=http://127.0.0.1:3001
