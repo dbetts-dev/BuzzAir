@@ -32,6 +32,7 @@ nozzle. Use a 0.2 mm gap between brim and part.
 | `BuzzAir_C3BFF_Button_v4_5mm.stl` | Button, stands 5 mm above the cap | PLA |
 | `BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe, 1 mm above the cap | clear PETG |
 | `BuzzAir_C3BFF_Cap_v7_antenna.stl` | To test: 3 mm taller cap with the antenna in it, lid down, no supports. Needs tray v12; same grip, button and light pipe | PLA |
+| `BuzzAir_C3BFF_Cap_v7_no1.stl` to `no6.stl` | The same cap with a controller number etched 0.6 mm deep, 6.5 mm high on top and 15 mm high on the side opposite the USB socket | PLA |
 | `BuzzAir_C3BFF_Tray_v12.stl` | Tray v11 with a 3 mm taller top, for cap v7 only. Printed like v11 | PLA |
 
 PLA and PETG need different bed temperatures, so the light pipe

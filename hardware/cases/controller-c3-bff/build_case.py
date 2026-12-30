@@ -305,6 +305,15 @@ def ramps():                            # cuts their flat tops into slopes, so t
 
 def grip13(): return D(U(grip_plain(), ex(pill(13.5), 0, 2.4)), *ramps(), *cutters(word()), *usb_side(cutters(bee())))      # name on one flat side, bee on the USB side
 
+NUM_TOP, NUM_SIDE = 6.5, 15.0          # height of the number on the top and on the side opposite the USB socket
+def numbered(m, n):                     # etches a controller number into cap v7: top (reads from the same side as the big one) and the flat side opposite the USB socket
+    def glyph(h):
+        w = word(str(n), ''); w = af.translate(w, -(w.bounds[0]+w.bounds[2])/2, -(w.bounds[1]+w.bounds[3])/2); return af.scale(w, h/CAPH, h/CAPH, origin=(0, 0))
+    t = af.translate(af.rotate(glyph(NUM_TOP), -90, origin=(0, 0)), 0, 11.9)      # up is +X
+    a = exs(glyph(NUM_SIDE), 0, 9); v = a.vertices.copy(); a.vertices = np.c_[v[:, 2]-17, -v[:, 0], v[:, 1]+99.5]; a.fix_normals()
+    shell = ex(pill(15.5).difference(pill(15-DEPTH)), 84, 115)
+    return D(m, exs(t, TOP+UP-DEPTH, TOP+UP+1), B.intersection([a, shell]))
+
 # ---- build, save, check ----
 rot = trimesh.transformations.rotation_matrix
 
@@ -315,10 +324,12 @@ def cap_up(m):                          # print position (lid down) to wand posi
 
 def grip_plain(): return load('source/grip_v8.5.stl').apply_translation([20, 0, 0])
 
+NUMS = [f'Cap_v7_no{n}' for n in range(1, 7)]
 def build():
+    c7 = cap7(cap_up(load('source/cap_v6.3.stl')))
     return {'Grip_v13': grip13(), 'Cap_v6': cap6(cap_up(load('source/cap_v6.3.stl'))), 'Button_v4_5mm': button4(5), 'LightPipe_v5': pipe5(),
             'Tray_v11': tray11(),
-            'Cap_v7_antenna': cap7(cap_up(load('source/cap_v6.3.stl'))), 'Tray_v12': tray12()}      # taller cap with the antenna in it, and its tray
+            'Cap_v7_antenna': c7, 'Tray_v12': tray12(), **{k: numbered(c7, i+1) for i, k in enumerate(NUMS)}}      # taller cap with the antenna in it, and its tray
 
 def flat(n, m):                         # wand position to print position: the cap goes lid down, the tray on its back
     m = m.copy()
@@ -337,8 +348,8 @@ def check(new):
     bumps = U(*[ex(Point(PINS_X+2.54*i, s*7.75).buffer(1.1), BFF-.1, BFF+1) for i in range(-3, 4) for s in (1, -1)])   # solder on top of the BFF
     inside = dict(bff=bff, xiao=xiao, pins=pins, bumps=bumps, plug=plug(), antenna=ant(), battery=cell(), connector=bplug(), coax=tube(coax(), COAX/2), resistor=resistor())
     v, hi = {}, lambda d, *n: {k: up7(m) if k in n else m for k, m in d.items()}
-    sets = {'cap v6': (new, inside, ('Cap_v7_antenna', 'Tray_v12')),
-            'cap v7': (hi(new, 'Button_v4_5mm', 'LightPipe_v5'), hi({**inside, 'antenna': ant7(), 'coax': tube(coax7(), COAX/2)}, 'bff', 'xiao', 'pins', 'bumps', 'plug', 'resistor'), ('Cap_v6', 'Tray_v11'))}
+    sets = {'cap v6': (new, inside, ('Cap_v7_antenna', 'Tray_v12', *NUMS)),
+            'cap v7': (hi(new, 'Button_v4_5mm', 'LightPipe_v5'), hi({**inside, 'antenna': ant7(), 'coax': tube(coax7(), COAX/2)}, 'bff', 'xiao', 'pins', 'bumps', 'plug', 'resistor'), ('Cap_v6', 'Tray_v11', *NUMS))}
     for s, (parts, ins, out) in sets.items():      # each cap with its own tray and antenna place
         k = [n for n in parts if n not in out]
         v.update({(s, a, b): I(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]})
@@ -346,6 +357,7 @@ def check(new):
     cap, load_ = new['Cap_v6'], U(new['Tray_v11'], inside['battery'], inside['connector'], inside['antenna'])
     for c, cap in (('v6', cap), ('v7', U(new['Cap_v7_antenna'], ant7()).apply_translation([0, 0, -UP]))): v[f'cap {c}: boards lowered in 2 to 3 mm back, then slid home'] = max([I(mv(p, -x, z), cap) for p in (bff, xiao, pins) for x in (2, 2.5, 3) for z in (-12, -6, -3, -1, 0)]+[I(mv(p, -x), cap) for p in (bff, xiao, pins) for x in (.5, 1, 1.5)])
     v['loaded tray slid into the grip'] = max(I(mv(load_, z=z), new['Grip_v13']) for z in range(0, 91, 6))      # tray v12 is the same below the rim
+    ok &= all(0 < D(new['Cap_v7_antenna'], new[k]).volume < 100 and D(new[k], new['Cap_v7_antenna']).volume < .01 for k in NUMS)      # the numbers only take material away
     bad = {p: round(x, 3) for p, x in v.items() if x > .1}       # the cap snaps on with a slight preload
     ok &= not bad; print('overlaps:', bad or 'none')
     print('OK' if ok else 'PROBLEM'); return ok
