@@ -5,6 +5,8 @@
 //   ... node live_check.mjs b [count]
 //       test presses by every controller over the radio (Hive soak, e2e),
 //       counted at the game. No round is open: the Bridge stops a test then
+//   ... node live_check.mjs c [seconds]
+//       rounds that re-arm by themselves, for people pressing real buttons
 // Not during a game. Its rounds are named ba-test-*, which the game ignores.
 // Needs Node 22+. BRIDGE is the console (http://buzzair.local).
 const { GAME } = process.env;
@@ -61,6 +63,20 @@ try {
     await open(['1', '2'], true); await post('simulate/1'); await until(() => seen('BUZZ_EARLY').length); await arm();
     await post('simulate/1'); await post('simulate/3'); await post('simulate/2'); await until(() => seen('BUZZ_ACCEPTED').length); await sleep(200);
     check('early press locked out, wrong player refused, right one wins', seen('BUZZ_EARLY').join() === '1' && seen('BUZZ_ACCEPTED').join() === '2', JSON.stringify([seen('BUZZ_EARLY'), seen('BUZZ_REJECTED'), seen('BUZZ_ACCEPTED')]));
+  } else if (part === 'c') {
+    const end = Date.now() + Number(num ?? 180) * 1000, wins = {}, pressed = {}; let bad = 0;
+    console.log('Press each controller now, one at a time, about 3 seconds apart.');
+    while (Date.now() < end) {
+      await open(); await arm();
+      if (await until(() => seen('BUZZ_ACCEPTED').length, end - Date.now())) {
+        await sleep(1500); // the winner's lights, and anyone pressing just after
+        const w = seen('BUZZ_ACCEPTED'); bad += w.length !== 1; wins[w[0]] = (wins[w[0]] ?? 0) + 1;
+        console.log(`  round ${n}: controller ${w[0]} wins${seen('BUZZ_REJECTED').length ? `, too late: ${seen('BUZZ_REJECTED')}` : ''}`);
+      }
+      for (const c of seen('BUZZ_RECEIVED')) pressed[c] = (pressed[c] ?? 0) + 1;
+      await post('close-window', { windowId: `ba-test-${n}` });
+    }
+    check('real presses: one winner in every round', !bad && Object.keys(wins).length > 0, `wins ${JSON.stringify(wins)}, presses ${JSON.stringify(pressed)}`);
   } else {
     const count = Number(num ?? 20), lines = [], ctl = new AbortController();
     const send = async (o) => { const r = await fetch(`${BR}/send`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(o) }); if (!r.ok) throw new Error(`send ${r.status} ${await r.text()}`); };
