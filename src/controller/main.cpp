@@ -1270,7 +1270,7 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
 static void on_espnow_sent(const wifi_tx_info_t *info,
                            esp_now_send_status_t status) {
   if (hello_cb_pending && host_peer_added && mac_equal(info->des_addr, host_mac)) {
-    hello_cb_pending = false;  // the HELLO's result, not a press's
+    // The HELLO's result, not a press's.
     if (status == ESP_NOW_SEND_SUCCESS) {
       hello_acked++;
       hello_ack_ms = millis();
@@ -1278,6 +1278,7 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
       hello_unacked++;
       if (hello_cb_is_hello) hello_copy_due = true;
     }
+    hello_cb_pending = false;  // last: rest_block() must see copy_due first
     return;
   }
   if (hello_copy_pending && (info->des_addr[0] & 1)) {
