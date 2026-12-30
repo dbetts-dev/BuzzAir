@@ -9,7 +9,7 @@ of the [C3 + BFF case](../controller-c3-bff/) and uses the same grip. 30 x 38 x
 Open `viewer.html` in a browser: turn it, cut it in half, press the button,
 play the light shows, or follow the assembly step by step.
 
-![Clear cap, a light show, and the parts pulled apart](render.png)
+![Cap shown see-through, a light show, and the parts pulled apart](render.png)
 
 **Status: v4, not printed yet.** The board's length, thickness and heights are
 measured; its width and the places of BOOT and the LED come from the listing
@@ -30,8 +30,9 @@ out through the top edge of the cap. The cap's wall is 1.3 mm beside them.
 The ring also holds the board down, so print it even without the strip.
 
 - The strip needs the LED firmware: data on GPIO5, power from B+ and B-.
-- With the strip, print the cap in clear PETG. Without it, the LED on the board
-  has no light pipe any more and shows only through a clear cap.
+- The cap is white PLA, like the C3's. The LEDs should shine through its thin
+  wall as a soft glow; how bright is not tested yet. Clear PETG is brighter.
+- Without the strip, little or nothing of the LED on the board shows.
 - The strip's three thin wires go in one above the other through a 1.5 mm slot
   in the ring. A ramp on the inside of one side saves them the square bend.
 - Cut the strip right behind its last LED, across the solder pads that are not
@@ -47,7 +48,7 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_S3Solo_Cap_v4.stl` | Cap, lid down, no supports | clear PETG with the LEDs |
+| `BuzzAir_S3Solo_Cap_v4.stl` | Cap, lid down, no supports | white PLA |
 | `python build_case.py number N DIR` | Writes the cap with controller number N etched in it, same side, size and depth as on the C3 caps | |
 | `BuzzAir_S3Solo_Button_v4_pad.stl` | Button, top up, supports under flange and arm (hidden inside). Its foot stands on a one-layer pad: trim that off flush. `Button_v4.stl` is the same without the pad | PLA |
 | `BuzzAir_S3Solo_LEDRing_v4.stl` | LED ring, feet up, no supports | white PLA |
