@@ -243,6 +243,10 @@ static volatile bool send_done = false;
 // A unicast HELLO is waiting for its send callback; no press is sent
 // meanwhile, so that callback is not taken as the press result.
 static volatile bool hello_cb_pending = false;
+static volatile bool hello_cb_is_hello = false;   // false: a PressFixPacket
+static volatile bool hello_copy_due = false;      // last HELLO not acknowledged
+static volatile bool hello_copy_pending = false;  // its broadcast copy is in the air
+static HelloPacket hello_last;
 // Results of unicast HELLOs: acked by the Hive or not (shown with the
 // [power] line while a computer is attached).
 static volatile uint32_t hello_acked = 0, hello_unacked = 0;
@@ -476,10 +480,10 @@ static int16_t read_temp_c10() {
 
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
 static void rest_hello_diag(RestDiag &d);
-static void set_peer_rate(uint8_t mbps);
 
 static void send_hello() {
-  HelloPacket pkt{};
+  HelloPacket &pkt = hello_last;
+  pkt = HelloPacket{};
   pkt.type = PKT_HELLO;
   memcpy(pkt.mac, my_mac, 6);
   pkt.round_id = current_round;
@@ -514,12 +518,16 @@ static void send_hello() {
   // controllers stale. Broadcast only until the Hive is known.
   // Sent only with no press in flight (see loop), so the send callback
   // can tell the two apart.
-  // Always at 1 Mbps (fw 1.9.20): a press leaves the peer on the Hive's
-  // press rate, and a HELLO has no later try at 1 Mbps as a press does, so
-  // on a weak link every HELLO after the first press was lost (#52, Dec 30:
-  // offline on the Hive while its presses still came in).
+  // After a press the peer is on the Hive's press rate, and a HELLO has no
+  // later try at 1 Mbps as a press does, so on a weak link every HELLO after
+  // the first press was lost (#52, Dec 30: offline on the Hive while its
+  // presses still came in). fw 1.9.21: an unacknowledged HELLO is sent once
+  // more as a broadcast (send_hello_copy). Do not switch the peer to 1 Mbps
+  // here: 1.9.20 did, the presses then stayed at 1 Mbps, and #52 lost 2 of 3
+  // presses in the soak test.
+  hello_copy_due = false;
   if (host_peer_added) {
-    set_peer_rate(1);
+    hello_cb_is_hello = true;
     hello_cb_pending = true;
     hello_sent_ms = millis();
     if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&pkt),
@@ -528,6 +536,19 @@ static void send_hello() {
     }
   } else {
     esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&pkt), sizeof(pkt));
+  }
+}
+
+// The last HELLO again, as a broadcast: always at 1 Mbps, and it leaves the
+// Hive peer's rate alone. Same hello_seq, so the Hive counts it once.
+static void send_hello_copy() {
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  hello_copy_due = false;
+  hello_copy_pending = true;
+  hello_sent_ms = millis();
+  if (esp_now_send(bcast, reinterpret_cast<const uint8_t *>(&hello_last),
+                   sizeof(hello_last)) != ESP_OK) {
+    hello_copy_pending = false;
   }
 }
 
@@ -561,8 +582,15 @@ static void set_peer_rate(uint8_t mbps) {
   if (!host_peer_added || mbps == peer_rate_applied) return;
   esp_now_rate_config_t cfg{};
   if (!espnow_rate(mbps, cfg.phymode, cfg.rate)) return;
-  if (esp_now_set_peer_rate_config(host_mac, &cfg) == ESP_OK) {
+  const esp_err_t err = esp_now_set_peer_rate_config(host_mac, &cfg);
+  if (err == ESP_OK) {
     peer_rate_applied = mbps;
+    return;
+  }
+  static esp_err_t logged = ESP_OK;  // not once per press
+  if (err != logged) {
+    logged = err;
+    Serial.printf("[press] rate %u Mbps refused: %s\n", mbps, esp_err_to_name(err));
   }
 }
 
@@ -570,13 +598,14 @@ static void set_peer_rate(uint8_t mbps) {
 // press went out (PressFixPacket). Uses the HELLO's callback slot, so
 // no press is sent until its callback is in.
 static void send_fix(uint32_t seq, uint32_t extra_us) {
-  if (!host_peer_added || hello_cb_pending) return;
+  if (!host_peer_added || hello_cb_pending || hello_copy_pending) return;
   PressFixPacket f{};
   f.type = PKT_PRESS_FIX;
   memcpy(f.mac, my_mac, 6);
   f.boot_id = boot_id;
   f.seq = seq;
   f.extra_us = extra_us > PRESS_FIX_MAX_US ? PRESS_FIX_MAX_US : extra_us;
+  hello_cb_is_hello = false;
   hello_cb_pending = true;
   hello_sent_ms = millis();
   if (esp_now_send(host_mac, reinterpret_cast<const uint8_t *>(&f), sizeof(f)) != ESP_OK) {
@@ -632,10 +661,12 @@ static void pump_tx() {
     if (fix) send_fix(fix_seq, ack_us - ack_base_us);
   }
   // A unicast HELLO is still in the air (same timeout as a press).
-  if (hello_cb_pending && millis() - hello_sent_ms > PRESS_SEND_TIMEOUT_MS) {
+  if ((hello_cb_pending || hello_copy_pending) &&
+      millis() - hello_sent_ms > PRESS_SEND_TIMEOUT_MS) {
     hello_cb_pending = false;
+    hello_copy_pending = false;
   }
-  if (hello_cb_pending) return;
+  if (hello_cb_pending || hello_copy_pending) return;
   // Oldest first, so presses arrive in order.
   int8_t next = -1;
   for (int8_t i = 0; i < PRESS_QUEUE_LEN; i++) {
@@ -1245,7 +1276,12 @@ static void on_espnow_sent(const wifi_tx_info_t *info,
       hello_ack_ms = millis();
     } else {
       hello_unacked++;
+      if (hello_cb_is_hello) hello_copy_due = true;
     }
+    return;
+  }
+  if (hello_copy_pending && (info->des_addr[0] & 1)) {
+    hello_copy_pending = false;  // broadcast: sent, never acknowledged
     return;
   }
   if (in_flight < 0 || send_done) return;
@@ -1614,7 +1650,7 @@ static uint8_t rest_block() {
   if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
   if (led_strip_testing()) return REST_BLOCK_BUSY;
   if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
-  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
+  if (hive_lost() || hello_cb_pending || hello_copy_due || hello_copy_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
   if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
   // After a restart the computer can take a while to find the board.
   if (plugged || millis() < USB_BOOT_MS) return REST_BLOCK_USB;
@@ -2286,9 +2322,11 @@ void loop() {
 
   static uint32_t last_hello_ms = 0;
   if (millis() - last_hello_ms > power_lab_hello_ms(HELLO_INTERVAL_MS) &&
-      in_flight < 0) {
+      in_flight < 0 && !hello_copy_pending) {
     last_hello_ms = millis();
     send_hello();
+  } else if (hello_copy_due && in_flight < 0 && !presses_pending()) {
+    send_hello_copy();
   }
   show_edge_wait();
   rest_tick();
