@@ -38,7 +38,8 @@ The ring also holds the board down, so print it even without the strip.
   used there. That saves about 2 mm and lets 14 LEDs (87.5 mm uncut) pass the
   mouth of the cap: they reach 12.53 mm from the middle, the mouth has 12.6.
   The ring is open at the slot, so it gives a little if it is tight.
-- The LED firmware counts 13 by default. Build it with `-D LED_STRIP_COUNT=14`.
+- Firmware: the build `controller_s3_leds14` (the plain LED build counts 13).
+  Data goes through a 330 ohm resistor.
 
 ## Print these
 
