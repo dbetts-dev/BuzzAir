@@ -11,9 +11,8 @@ play the light shows, or follow the assembly step by step.
 
 ![Clear cap, a light show, and the parts pulled apart](render.png)
 
-**Status: v2, not printed yet, and not ready to print.** The height of the BOOT
-button is still a guess, and the tray has no room yet for the Schottky diode
-that the controllers carry on the back of the board (`B+` to `5V`).
+**Status: v2, not printed yet.** The heights are measured; the board's
+thickness is still a guess (below).
 
 v1 had a light pipe over the board's LED and the ring below the board. In v2
 the ring is on top and the light pipe is gone.
@@ -52,7 +51,9 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 
 ## Putting it together
 
-1. Solder the battery wires to B+ and B- on the back of the S3. No pin
+1. Solder the Schottky diode from B+ to 5V, flat on the back of the S3 near the
+   USB end, its bare lead clear of the other pads. The tray leaves it 4 mm.
+   Solder the battery wires to B+ and B-. No pin
    headers: the case holds the board by its bare edges. For the LEDs, solder
    the strip's data wire to GPIO5 and its + and - to B+ and B-, with a few cm
    of wire.
@@ -72,8 +73,9 @@ RESET is out of reach with the cap on.
 | --- | --- | --- |
 | S3 board | 23.55 x 17.76 | length by caliper, width from the photo |
 | BOOT position | | photo |
-| Back of the board to the top of B | 3.2 | guess; 2.7 to 3.4 should work |
+| Back of the board to the top of B | 2.65 | caliper |
 | Back of the board to the far side of the USB shell | 4.74 | caliper |
+| Front of the board to the far side of the diode | 3.67 | caliper |
 | Board thickness | 1.2 | guess |
 | LED strip | 3.0 x 1.4, 6.25 per LED | [S3 + LED case](../controller-s3-led/) |
 

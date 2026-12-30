@@ -26,7 +26,7 @@ SL, SW = 23.55, 17.76                   # P  board
 S_OUT, S_USBW = 1.68, 8.95              # P  USB shell past the board, shell width
 S_T = 1.2                               # G  board thickness
 S_USBH = 4.74-S_T                      # shell above the board; back of the board to its far side is 4.74 by Dave's calipers
-S_BTN = 2.0                             # G  top of BOOT and RESET above the board: the one that matters most, it sets the length of the button's foot
+S_BTN = 2.65-S_T                       # top of BOOT and RESET above the board; back of the board to the top of BOOT is 2.65 by Dave's calipers. Sets the length of the button's foot
 S_LED = .9                              # G  LED height
 EDGE = 11.84; FAR = EDGE-SL; TIP = EDGE+S_OUT       # USB end, other end, face of the USB socket: centred in the cap
 at = lambda px, py: np.array([EDGE-(py-100)/40.55, -(px-405)/40.55])        # P  photo pixel (front view, USB up, 40.55 px/mm) to wand x, y
@@ -45,6 +45,14 @@ def s3():
     parts += [q(598, 672, 782, 868, S_LED), q(175, 455, 958, 1045, 1.1), q(323, 408, 418, 485, .9), q(135, 250, 510, 630, 1.2), q(545, 665, 510, 630, 1.2), q(620, 670, 245, 372, 1.1), q(140, 172, 130, 185, .8), q(645, 670, 130, 185, .8),
               q(140, 178, 665, 740, .9)]
     return U(*parts)
+
+S_DIO = 3.67-S_T                        # diode from B+ to 5V on the back: 3.67 from the front of the board to its far side by Dave's calipers
+def diodes():                           # as soldered on two of Dave's boards (from a photo): along the 5V edge, and slanted towards the middle; each with its bent lead
+    def d(x, y, a, lead):
+        m = c.trimesh.creation.box([5.4, 2.7, S_DIO]); m.apply_transform(rot(np.radians(a), [0, 0, 1])); m.apply_translation([x, y, ZB-S_DIO/2-.01])
+        return U(m, *[ex(LineString(q).buffer(.35), ZB-S_DIO+.3, ZB-S_DIO+1) for q in lead])
+    return {'diode along the edge': d(4.8, -7.9, 0, ([(2.2, -7.9), (.9, -6.6), (.6, -5), (1.5, -3.2), (7, -2.9), (10, -2.2)], [(7, -7.9), (10.2, -7.9)])),
+            'diode slanted': d(6.2, -3.1, 136, ([(4.2, -1.1), (2.6, .6), (3, 1.7), (4.5, 1.8), (9.5, -1.8)], [(8.2, -5), (10.2, -7.6)]))}
 
 # ---- button: same top as the C3 one, with the lever under the lid ----
 CL = .35                                # room around the board
@@ -96,7 +104,8 @@ def plate():
     m = U(ex(pill(c.NECK-.05), TB, GRIP+.2), ex(pill(12.35), GRIP+.1, SEAT-.1))
     m = D(m, ex(c.SLOT4, TB-1, 100), bx(K, 20, -20, 20, 80, 110))
     m = B.intersection([m, U(bx(-5, K, -5.2, 5.2, 80, 110), bx(-13, -4, -6.6, -3.0, 80, 110), bx(1.5, K, -20, 20, 80, 110))])
-    walls = [xz([(K, TB), (K, ZB-.2), (-2, ZB-.2), (-2, ZB-1.7), (1.5, ZB-5.2), (1.5, TB)], *y) for y in ((3.2, 5.2), (-5.2, -3.2))]
+    walls = [xz([(K, TB), (K, ZB-.2), (-2, ZB-.2), (-2, ZB-1.7), (1.5, ZB-5.2), (1.5, TB)], *y) for y in ((3.2, 5.2),)]
+    walls.append(xz([(K, TB), (K, ZB-4.1), (-.3, ZB-4.1), (-.3, ZB-.2), (-3.5, ZB-.2), (-3.5, ZB-3.5), (1.5, ZB-8.5), (1.5, TB)], -5.2, -3.2))         # stands back and lower: room for the diode on the back of the board
     top = ARM_Z-.15
     post = B.intersection([xz([(K, GRIP+.15), (K, top-7.4), (.8, top), (-3, top), (-3, 97), (1.5, 92.5), (1.5, GRIP+.15)], -13.4, -11.4), U(ex(pill(12.35), 90, SEAT-.1), ex(pill(R_IN-.2), 90, 110))])
     return U(m, *walls, D(post, *[crown(s, top) for s in (1, -1)]))
@@ -150,6 +159,7 @@ def check(new):
     parts = {**new, 'Grip_v13': c.grip13()}; k = list(parts); ins = {'s3': s3(), 'strip': strip(), 'battery': c.cell(), 'connector': c.bplug(), **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}}
     v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]}
     v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k}); v.update({(a, 's3'): vol(ins[a], ins['s3']) for a in ins if a[:4] in ('wire', 'stri')})
+    for q, d in diodes().items(): v.update({(q, b): vol(d, parts[b]) for b in k}); v[q, 'lowered over the tray'] = max(vol(d.copy().apply_translation([0, 0, z]), new['Tray_v2']) for z in (1, 2, 4, 6, 9, 12))
     tact = ex(Point(*BOOT).buffer(1.5), ZT, ZT+S_BTN+.01); rest = D(ins['s3'], tact)           # everything on the board but the BOOT plunger
     for d in (.2, .5, .8): b = pressed(new['Button_v2'], d); v.update({(f'button {d} down', n): vol(b, q) for n, q in (('cap', new['Cap_v2']), ('ring', new['LEDRing_v2']), ('board', rest), ('tray', new['Tray_v2']))})
     load_ = U(new['Tray_v2'], ins['battery'], ins['connector']); v['loaded tray slid into the grip'] = max(vol(load_.copy().apply_translation([0, 0, z]), parts['Grip_v13']) for z in range(0, 91, 6))
@@ -157,7 +167,7 @@ def check(new):
     v['ring with its strip into the cap'] = max(vol(U(new['LEDRing_v2'], ins['strip']).apply_translation([0, 0, -z]), U(new['Cap_v2'], new['Button_v2'])) for z in (0, .5, 1, 2, 4, 7, 11, 16, 22))
     bad = {p: round(float(x), 3) for p, x in v.items() if x > .1}; ok &= not bad; print('overlaps:', bad or 'none')
     hit = vol(pressed(new['Button_v2'], REST+.25), tact); ok &= hit > .05; print(f'foot reaches BOOT: {hit:.2f} mm3 at {REST+.25:.2f} down')
-    p = path_in(U(new['Cap_v2'], new['LEDRing_v2']), ins['s3']); ok &= p; print('way in for the board:', 'yes' if p else 'NO')
+    for q, d in diodes().items(): p = path_in(U(new['Cap_v2'], new['LEDRing_v2']), U(ins['s3'], d.apply_translation([0, 0, .1]))); ok &= p; print(f'way in for the board, {q}:', 'yes' if p else 'NO')
     print('OK' if ok else 'PROBLEM'); return ok
 
 if __name__ == '__main__':
