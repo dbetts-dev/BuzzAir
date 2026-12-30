@@ -110,6 +110,15 @@ static bool button_wake = false;
 static volatile bool hive_rest = false;
 static volatile bool grid_ok = false;
 static volatile uint32_t grid_rx_us = 0;
+static volatile uint32_t last_beacon_rx_us = 0;  // any beacon (fw 1.9.7 diag)
+// The beacon period on our clock (fw 1.9.8, see on_espnow_recv).
+static volatile uint32_t grid_period_us = BEACON_INTERVAL_MS * 1000UL;
+// fw 1.9.11: the last GRID_LEARN_N errors that may teach the period.
+static int32_t learn_d[GRID_LEARN_N];
+static volatile uint8_t learn_n = 0;  // how many of learn_d are filled
+static uint8_t learn_i = 0;           // next slot
+static volatile int32_t diag_d_sum = 0;  // grid beacon error vs the prediction, us
+static volatile uint16_t diag_d_n = 0, diag_jumps = 0;
 static volatile uint32_t beacons_rx = 0;
 static uint32_t rest_quiet_from_ms = 0;  // press / state change / boot
 static uint16_t rescans = 0;   // Hive-lost rescans this boot
@@ -135,6 +144,23 @@ RTC_DATA_ATTR static bool rtc_lost_restart = false;
 // Asleep for low battery or a brownout, with the charger recheck timer
 // (fw 1.9.5).
 RTC_DATA_ATTR static bool rtc_low_batt_sleep = false;
+// fw 1.9.9: set once setup() has started Wi-Fi and ESP-NOW. The sleeps
+// taken early in setup() (brownout on battery, the low-battery
+// recheck) come before that, and esp_now_deinit() on a never-started
+// ESP-NOW panics (NULL load, found on #38 Dec 25): #32's recheck
+// crashed and booted normally on its flat cell instead of sleeping.
+static bool radio_started = false;
+static bool rgb_started = false;
+#ifdef BUZZAIR_TEST_RECHECK
+// Bench only (env controller_s3_testrecheck): walk the low-battery
+// sleep's recheck path on a board on USB, 20 s per sleep, and leave a
+// breadcrumb in memory that survives a panic, printed at the next boot.
+RTC_DATA_ATTR static uint8_t rtc_test_n = 0;
+RTC_NOINIT_ATTR static uint32_t test_mark;
+#define TEST_MARK(n) (test_mark = 0xB0A70000u | (n))
+#else
+#define TEST_MARK(n) ((void)0)
+#endif
 RTC_DATA_ATTR static uint8_t rtc_last_sleep = SLEEP_WHY_NONE;
 RTC_DATA_ATTR static uint16_t rtc_prev_rescans = 0;
 RTC_DATA_ATTR static uint16_t rtc_prev_resyncs = 0;
@@ -380,6 +406,12 @@ static int16_t read_battery_mv() {
 // On a charger? For the low-battery sleep's recheck (fw 1.9.5). S3:
 // USB raises the 5V rail. XIAO C3/C5: the charger pulls the cell up.
 static bool on_charger() {
+#ifdef BUZZAIR_TEST_RECHECK
+  if (rtc_test_n && rtc_test_n < 3) {  // twice "no charger", then the real check
+    rtc_test_n++;
+    return false;
+  }
+#endif
 #ifdef BUZZAIR_S3
   pinMode(RAIL_SENSE_PIN, INPUT);
   if (read_rail_mv() >= RAIL_USB_MIN_MV) return true;
@@ -410,6 +442,7 @@ static int16_t read_temp_c10() {
 }
 
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us);  // radio rest, below
+static void rest_hello_diag(RestDiag &d);
 
 static void send_hello() {
   HelloPacket pkt{};
@@ -436,6 +469,7 @@ static void send_hello() {
     pkt.rest_pct = pct;
     pkt.radio_up_us = up;
   }
+  rest_hello_diag(pkt.diag);
   pkt.last_sleep = rtc_last_sleep;
   pkt.prev_rescans = rtc_prev_rescans;
   pkt.prev_resyncs = rtc_prev_resyncs;
@@ -1041,19 +1075,57 @@ static void on_espnow_recv(const esp_now_recv_info_t *info,
       // later, so the next on-time beacon came before our radio was up:
       // misses, and on #14 about 75 resyncs an hour. Now an earlier
       // beacon is taken at once, a later one only creeps the grid by
-      // GRID_CREEP_US (enough to follow clock drift).
-      const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+      // GRID_CREEP_US.
+      // fw 1.9.8: the beacon period is measured too, on our clock. Light
+      // sleep keeps micros() from the RTC slow clock, and on the S3 that
+      // can run off by more than the creep follows (Dec 25: #34 heard
+      // beacons ~20 ms later each period, then missed three and
+      // resynced, for hours at a time: the S3s' high-current stretches).
+      // grid_period_us follows the average error, so the creep only has
+      // to cover jitter.
+      const uint32_t period = grid_period_us;
       const uint32_t since = rx_us - grid_rx_us;
       const uint32_t k = (since + period / 2) / period;
       const uint32_t predicted = grid_rx_us + k * period;
       const int32_t d = (int32_t)(rx_us - predicted);
-      if (!grid_ok || k > 20 || d < 0 || d > (int32_t)GRID_JUMP_US) {
+      const bool jump = !grid_ok || k == 0 || k > 20 || d < -(int32_t)GRID_JUMP_US ||
+                        d > (int32_t)GRID_JUMP_US;
+      // Period: a small step toward the error, learned only from a
+      // beacon one period after the last one and near where it was
+      // expected (fw 1.9.10). 1.9.8 also learned from far-off and
+      // multi-period beacons, ratcheted up past what a rest wake can
+      // see (an early beacon comes before the radio is up), and #34
+      // then missed every beacon for hours (Dec 25, period +25 ms).
+      // fw 1.9.11: from the earliest of GRID_LEARN_N of them (config.h).
+      if (grid_ok && !jump && k == 1 && d >= -(int32_t)GRID_LEARN_MAX_US &&
+          d <= (int32_t)GRID_LEARN_MAX_US) {
+        learn_d[learn_i] = d;
+        learn_i = (learn_i + 1) % GRID_LEARN_N;
+        if (learn_n < GRID_LEARN_N) learn_n++;
+        int32_t e = learn_d[0];
+        for (uint8_t i = 1; i < learn_n; i++)
+          if (learn_d[i] < e) e = learn_d[i];
+        int32_t step = e / GRID_PERIOD_GAIN;
+        if (step > (int32_t)GRID_PERIOD_STEP_US) step = GRID_PERIOD_STEP_US;
+        if (step < -(int32_t)GRID_PERIOD_STEP_US) step = -(int32_t)GRID_PERIOD_STEP_US;
+        int32_t adj = (int32_t)grid_period_us + step - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
+        if (adj > (int32_t)GRID_PERIOD_MAX_ADJ_US) adj = GRID_PERIOD_MAX_ADJ_US;
+        if (adj < -(int32_t)GRID_PERIOD_MAX_ADJ_US) adj = -(int32_t)GRID_PERIOD_MAX_ADJ_US;
+        grid_period_us = BEACON_INTERVAL_MS * 1000UL + adj;
+      }
+      if (jump) {
+        learn_n = 0;
+        learn_i = 0;
         grid_rx_us = rx_us;
+        if (grid_ok && k >= 1 && k <= 20) diag_jumps++;
       } else {
-        grid_rx_us = predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+        grid_rx_us = d < 0 ? rx_us : predicted + (d < (int32_t)GRID_CREEP_US ? d : GRID_CREEP_US);
+        diag_d_sum += d;
+        diag_d_n++;
       }
       grid_ok = true;
     }
+    last_beacon_rx_us = rx_us;
     beacons_rx++;
     // v3 beacon (Hive < 0.7.0): no press_rate field, stay at 1 Mbps.
     beacon_press_rate = len >= BEACON_V4_LEN + 1 ? b->press_rate : 1;
@@ -1226,6 +1298,7 @@ RTC_DATA_ATTR static uint8_t rtc_channel = 0;      // Hive's last channel
 RTC_DATA_ATTR static uint16_t rtc_rechecks = 0;    // timer wakes so far
 static void enter_deep_sleep(const char *why, uint8_t flashes,
                              bool recheck = false) {
+  TEST_MARK(10);
   Serial.printf("[power] %s: deep sleep, press the button to wake\n", why);
   if (strncmp(why, "recheck", 7) != 0) {
     note_sleep(strstr(why, "nap") ? SLEEP_WHY_NAP
@@ -1248,11 +1321,19 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
 #endif
     delay(120);
   }
-  esp_now_deinit();
-  esp_wifi_stop();
+  TEST_MARK(11);
+  if (radio_started) {
+    esp_now_deinit();
+    TEST_MARK(12);
+    esp_wifi_stop();
+  }
+  TEST_MARK(13);
 #ifdef BUZZAIR_S3
-  rgb_led.clear();
-  rgb_led.show();
+  if (rgb_started) {  // early in setup() the pin is still held low: leave it
+    rgb_led.clear();
+    rgb_led.show();
+  }
+  TEST_MARK(14);
   // The board's red LED hangs on the WS2812 data line (GPIO48). Left
   // alone in deep sleep the pin floats and the red LED glows the whole
   // time (seen on #31, fw 1.4.0). Drive it low and hold it there.
@@ -1285,6 +1366,7 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
                                     ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif
 #endif
+  TEST_MARK(15);
   esp_deep_sleep_start();
 }
 
@@ -1373,6 +1455,54 @@ static uint32_t rest_listen_until_us = 0;
 static uint32_t rest_beacons_at_wake = 0;
 static uint8_t rest_misses = 0;
 
+// fw 1.9.7: where the awake time goes (RestDiag in the HELLO). Each pass
+// of rest_tick charges the time since the last pass to the state the
+// last pass found; light sleep is not charged.
+enum : uint8_t { DS_LISTEN = REST_BLOCK_N, DS_CLOSE, DS_OTHER, DS_N };
+static uint32_t diag_us[DS_N];
+static uint8_t diag_state = DS_OTHER;
+static uint32_t diag_t_us = 0;
+static uint16_t diag_sleeps = 0, diag_rest_wakes = 0;
+static uint32_t diag_wait_sum_us = 0, diag_wait_max_us = 0;
+static uint16_t diag_wait_n = 0;
+static uint8_t diag_misses = 0;
+static uint32_t rest_radio_ready_us = 0;
+
+static void diag_charge(uint8_t next) {
+  const uint32_t t = micros();
+  diag_us[diag_state] += t - diag_t_us;
+  diag_t_us = t;
+  diag_state = next;
+}
+
+static void rest_hello_diag(RestDiag &d) {
+  diag_charge(diag_state);
+  d.ver = 2;
+  auto ms = [](uint32_t us) { return (uint16_t)min<uint32_t>(us / 1000, 65535); };
+  for (uint8_t i = 0; i < REST_BLOCK_N; i++) d.block_ms[i] = ms(diag_us[i]);
+  d.listen_ms = ms(diag_us[DS_LISTEN]);
+  d.close_ms = ms(diag_us[DS_CLOSE]);
+  d.other_ms = ms(diag_us[DS_OTHER]);
+  d.sleeps = diag_sleeps;
+  d.rest_wakes = diag_rest_wakes;
+  d.wait_avg_us = (uint16_t)min<uint32_t>(diag_wait_n ? diag_wait_sum_us / diag_wait_n : 0, 65535);
+  d.wait_max_us = (uint16_t)min<uint32_t>(diag_wait_max_us, 65535);
+  d.misses = diag_misses;
+  {
+    const int32_t adj = (int32_t)grid_period_us - (int32_t)(BEACON_INTERVAL_MS * 1000UL);
+    d.period_adj_us = (int16_t)max<int32_t>(-32768, min<int32_t>(32767, adj));
+    const int32_t avg = diag_d_n ? diag_d_sum / (int32_t)diag_d_n : 0;
+    d.late_avg_us = (int16_t)max<int32_t>(-32768, min<int32_t>(32767, avg));
+    d.jumps = (uint8_t)min<uint32_t>((uint32_t)diag_jumps, 255);
+    diag_d_sum = 0;
+    diag_d_n = diag_jumps = 0;
+  }
+  memset(diag_us, 0, sizeof(diag_us));
+  diag_sleeps = diag_rest_wakes = diag_wait_n = 0;
+  diag_wait_sum_us = diag_wait_max_us = 0;
+  diag_misses = 0;
+}
+
 static void rest_hello_stats(uint8_t &pct, uint16_t &up_us) {
   const uint32_t now = micros();
   const uint32_t span = now - rest_stats_from_us;
@@ -1391,18 +1521,19 @@ static bool presses_pending() {
   return false;
 }
 
-static bool rest_allowed() {
-  if (!hive_rest || !grid_ok || !host_peer_added) return false;
-  if (game_state == GameState::ARMED) return false;  // a round: full speed
-  if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return false;
-  if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return false;
-  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return false;
-  if (button_down() || button_was_down_at_arm) return false;
+// REST_BLOCK_* why rest is not allowed now, or REST_BLOCK_N if it is.
+static uint8_t rest_block() {
+  if (!hive_rest || !grid_ok || !host_peer_added) return REST_BLOCK_OFF;
+  if (game_state == GameState::ARMED) return REST_BLOCK_GAME;  // a round: full speed
+  if (led_pattern == LedPattern::FAST_BLINK || led_pattern == LedPattern::SOLID) return REST_BLOCK_GAME;
+  if (show_on || soak_active || tie_pending || ota_busy() || power_lab_active()) return REST_BLOCK_BUSY;
+  if (hive_lost() || hello_cb_pending || presses_pending() || isr_press_pending) return REST_BLOCK_LINK;
+  if (button_down() || button_was_down_at_arm) return REST_BLOCK_BUTTON;
   // A computer on USB: bench work, and the S3's USB serial does not come
   // back after a light sleep.
-  if (Serial.isPlugged()) return false;
-  if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return false;
-  return true;
+  if (Serial.isPlugged()) return REST_BLOCK_USB;
+  if (millis() - rest_quiet_from_ms < REST_QUIET_MS) return REST_BLOCK_QUIET;
+  return REST_BLOCK_N;
 }
 
 // Light sleep until `until_us` (micros), radio already off. Returns true
@@ -1417,10 +1548,23 @@ static bool rest_sleep_until(uint32_t until_us) {
   }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup((uint64_t)left);
+#ifndef BUZZAIR_S3
+  // fw 1.9.9: the C5's LED runs on PWM, which stops in light sleep, so
+  // it went dark while resting and only flashed at each blink edge
+  // (#16, Dec 25). Rest only runs with the LED fully on or off (a show
+  // keeps it awake), so latching the pin's level holds it.
+  gpio_hold_en((gpio_num_t)LED_PIN);
+#endif
   const uint32_t t0 = micros();
   const bool slept = esp_light_sleep_start() == ESP_OK;
   const uint32_t woke = micros();
-  if (slept) rest_slept_us += woke - t0;
+#ifndef BUZZAIR_S3
+  gpio_hold_dis((gpio_num_t)LED_PIN);
+#endif
+  if (slept) {
+    rest_slept_us += woke - t0;
+    diag_sleeps++;
+  }
   const bool by_button = slept && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
@@ -1444,36 +1588,64 @@ static void rest_tick() {
     if (beacons_rx != rest_beacons_at_wake) {
       rest_waiting = false;
       rest_misses = 0;
+      const uint32_t w = last_beacon_rx_us - rest_radio_ready_us;
+      if ((int32_t)w >= 0) {
+        diag_wait_sum_us += w;
+        diag_wait_n++;
+        if (w > diag_wait_max_us) diag_wait_max_us = w;
+      }
     } else if ((int32_t)(micros() - rest_listen_until_us) > 0) {
       rest_waiting = false;
+      diag_misses++;
+      // fw 1.9.11: each miss in a row also wakes the next one
+      // REST_GUARD_US earlier (rest_misses in the lead below).
       // Missed it (Hive busy, interference, a moved grid): after a few,
       // listen until the next grid beacon puts the clock right.
       if (++rest_misses >= REST_MISS_MAX) {
         grid_ok = false;
-        resyncs++;
+        if (resyncs < 0xFFFF) resyncs++;
         rest_misses = 0;
+        // Start the period over (fw 1.9.10): a wrong one can't be
+        // corrected from beacons it makes us miss. Worst case is then
+        // 1.9.5's behaviour, never a lock-out.
+        grid_period_us = BEACON_INTERVAL_MS * 1000UL;
+        learn_n = 0;
+        learn_i = 0;
       }
     } else {
+      diag_charge(DS_LISTEN);
       return;  // still listening
     }
   }
-  if (!rest_allowed()) return;
+  const uint8_t why = rest_block();
+  if (why != REST_BLOCK_N) {
+    diag_charge(why);
+    return;
+  }
 
-  const uint32_t period = BEACON_INTERVAL_MS * 1000UL;
+  const uint32_t period = grid_period_us;
   // The stamp before the clock (see ms_since): a beacon arriving between
   // the two reads made `since` wrap, which dropped the grid (a resync).
   const uint32_t grid = grid_rx_us;
   const uint32_t now = micros();
-  if ((int32_t)(now - grid) < 0) return;  // a beacon just came in
+  if ((int32_t)(now - grid) < 0) {  // a beacon just came in
+    diag_charge(DS_OTHER);
+    return;
+  }
   const uint32_t since = now - grid;
   if (since > 20UL * period) {  // grid too old to trust
     grid_ok = false;
+    diag_charge(DS_OTHER);
     return;
   }
   const uint32_t next = grid + (since / period + 1) * period;
-  const uint32_t lead = REST_GUARD_US + radio_up_est_us;
+  const uint32_t lead = REST_GUARD_US * (1 + rest_misses) + radio_up_est_us;
   const uint32_t wake_at = next - lead;
-  if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) return;  // too close: just listen
+  if ((int32_t)(wake_at - now) < (int32_t)REST_MIN_SLEEP_US) {  // too close: just listen
+    diag_charge(DS_CLOSE);
+    return;
+  }
+  diag_charge(DS_OTHER);  // up to here; the sleep below is not charged
 
   uint8_t ch = 0;
   wifi_second_chan_t ch2;
@@ -1492,12 +1664,28 @@ static void rest_tick() {
     led_update();
     if ((int32_t)(micros() - wake_at) >= -1000) break;
   }
+  // fw 1.9.11: a press that began just as a timer wake started was
+  // reported as the timer, and its falling edge came while the edge
+  // interrupt was off, so it was lost. Rest never starts with a button
+  // held, so a button down now is a new press.
+  if (!isr_press_pending && button_down()) {
+    const uint32_t t = micros();
+    if (t - isr_last_us >= DEBOUNCE_US) {
+      isr_last_us = t;
+      isr_ts_us = t;
+      isr_press_pending = true;
+    }
+  }
   const uint32_t t_up = micros();
   esp_wifi_start();
   if (ch) esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
   const uint32_t up = micros() - t_up;
   if (up > radio_up_max_us) radio_up_max_us = up;
   radio_up_est_us = (radio_up_est_us * 7 + up) / 8;
+  rest_radio_ready_us = micros();
+  diag_rest_wakes++;
+  diag_t_us = rest_radio_ready_us;  // the sleep is not awake time
+  diag_state = DS_LISTEN;
   rest_waiting = true;
   rest_beacons_at_wake = beacons_rx;
   rest_listen_until_us = next + REST_LISTEN_US;
@@ -1605,6 +1793,9 @@ void setup() {
   abort();
 #endif
   Serial.begin(115200);
+  // fw 1.9.11: never wait on a USB host that isn't reading (as the Hive
+  // does). Prints from the radio callback could stall it.
+  Serial.setTxTimeoutMs(0);
   // 80 MHz, not the default 240: the loop does little, and the CPU is
   // the second-biggest draw after the radio (fw 1.4.0). 80 is the
   // lowest speed Wi-Fi/ESP-NOW runs at. Press timestamps use micros(),
@@ -1640,7 +1831,32 @@ void setup() {
   // is on battery first; the C3/C5 can't tell, and a brownout on USB is
   // rare, so they always sleep.
   const esp_sleep_wakeup_cause_t boot_wake = esp_sleep_get_wakeup_cause();
-  if (rr == ESP_RST_BROWNOUT) {
+#ifdef BUZZAIR_TEST_RECHECK
+  delay(2500);  // let the USB serial come back before printing
+  Serial.printf("[test] recheck n=%u wake=%d reset=%d last mark=%08lx\n", rtc_test_n,
+                (int)boot_wake, (int)rr, (unsigned long)test_mark);
+  TEST_MARK(1);
+  if (boot_wake != ESP_SLEEP_WAKEUP_TIMER && rtc_test_n == 0) {
+    rtc_test_n = 1;
+    rtc_low_batt_sleep = true;
+    esp_sleep_enable_timer_wakeup(20ULL * 1000000ULL);
+    enter_deep_sleep("test: low battery", 0);
+  }
+#endif
+  // fw 1.9.11: a crash on a flat cell also sleeps, if the cell can be
+  // read and is under LOW_BATTERY_MV (gap 1 in the power review: a
+  // panic used to boot normally on a flat cell and drain it).
+  bool flat_crash = false;
+  if (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT ||
+      rr == ESP_RST_WDT) {
+#ifdef BUZZAIR_S3
+    pinMode(RAIL_SENSE_PIN, INPUT);
+#endif
+    const int16_t mv = read_battery_mv();
+    flat_crash = mv != BATTERY_MV_NOT_PRESENT && mv < (int16_t)LOW_BATTERY_MV;
+    if (flat_crash) Serial.printf("[power] crash on a flat cell (%d mV)\n", mv);
+  }
+  if (rr == ESP_RST_BROWNOUT || flat_crash) {
 #ifdef BUZZAIR_S3
     pinMode(RAIL_SENSE_PIN, INPUT);
     const bool on_battery = read_battery_mv() != BATTERY_MV_NOT_PRESENT;
@@ -1662,18 +1878,27 @@ void setup() {
   // timer. Boot only once a charger is on; else straight back to sleep.
   bool charger_wake = false;
   if (rtc_low_batt_sleep && boot_wake == ESP_SLEEP_WAKEUP_TIMER) {
-    if (!on_charger()) {
+    TEST_MARK(2);
+    const bool charger = on_charger();
+    TEST_MARK(3);
+    if (!charger) {
+#ifdef BUZZAIR_TEST_RECHECK
+      esp_sleep_enable_timer_wakeup(20ULL * 1000000ULL);
+#else
       esp_sleep_enable_timer_wakeup((uint64_t)LOW_BATTERY_RECHECK_MS * 1000ULL);
+#endif
       enter_deep_sleep("recheck: low battery, no charger", 0);
     }
     charger_wake = true;
     Serial.println("[power] charger seen: waking from low-battery sleep");
   }
   rtc_low_batt_sleep = false;
+  TEST_MARK(4);
 
 #ifdef BUZZAIR_S3
   gpio_hold_dis((gpio_num_t)LED_PIN);  // held low through deep sleep
   rgb_led.begin();
+  rgb_started = true;
   rgb_led.setBrightness(LED_GAME_BRIGHTNESS);
   rgb_led.show();
 #else
@@ -1706,6 +1931,7 @@ void setup() {
     led_pattern = LedPattern::FAST_BLINK;
     return;
   }
+  radio_started = true;
   esp_now_register_recv_cb(on_espnow_recv);
   esp_now_register_send_cb(on_espnow_sent);
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -1823,7 +2049,7 @@ void loop() {
   if (ms_since(last_beacon_ms) > BEACON_LOST_MS && !soak_active &&
       !power_lab_radio_quiet()) {
     Serial.println("[buzzair] Hive beacon lost, re-scanning");
-    rescans++;
+    if (rescans < 0xFFFF) rescans++;
     // Deaf: the Hive still acknowledges our HELLOs (so it is there, on
     // this channel), yet no beacon for DEAF_RESTART_MS. Restart the board
     // rather than wait for the no-Hive sleep (fw 1.9.1).
