@@ -310,9 +310,10 @@ h1{font-size:21px}
 </div>
 <p class="cmd">auto: scans at every boot, moves only for a channel ≥ 6 dB quieter · fixed: no boot scan</p>
 <div class="row" style="align-items:flex-end">
-<div class="field"><label for="s-rate">Press rate, Mbps</label><select id="s-rate"><option>1</option><option>2</option><option>6</option><option>9</option><option>11</option><option selected>12</option><option>18</option><option>24</option><option>36</option><option>48</option><option>54</option></select></div>
+<div class="field"><label for="s-rate">Press rate, Mbps</label><select id="s-rate"><option value="1">1 · farthest</option><option>2</option><option value="6" selected>6 · default</option><option>9</option><option>11</option><option>12</option><option>18</option><option>24</option><option>36</option><option>48</option><option>54</option></select></div>
 <button class="btn" id="s-setrate">Set rate</button>
 </div>
+<p class="cmd" id="s-ratenow">Saved on the Hive.</p>
 <div class="row" style="align-items:flex-end">
 <div class="field"><label for="s-napmin">Sleep all after idle, minutes (0 = never)</label><input type="number" id="s-napmin" min="0" max="1440" step="5" value="0" style="width:110px"></div>
 <button class="btn" id="s-setnap">Set</button>
@@ -553,7 +554,7 @@ function inLine(o, e, live) {
     case "survey_started": S.surveyBusy = true; break;
     case "survey": S.survey = Object.assign({at: e.t}, o); S.surveyBusy = false; break;
     case "channel": if (live) { toast(`Channel ${o.channel}, ${o.channel_auto ? "auto" : "fixed"}`); send({buzzair: "status"}); } break;
-    case "rate": if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
+    case "rate": if (S.status) S.status.press_rate = o.press_rate; if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
     case "strip_level": if (S.status) S.status.strip_level = o.pct; if (live) toast(`Controller LED strips at ${o.pct}%`); break;
     case "rest": if (S.status) S.status.rest = o.on; if (live) toast(o.on ? "Radio rest on" : "Radio rest off: controllers listen all the time"); break;
     case "nap":
@@ -1128,6 +1129,8 @@ function short(o) {
 function drawSetup() {
   const st = S.status;
   if (st) {
+    if (st.press_rate !== S.rateShown) { S.rateShown = st.press_rate; $("s-rate").value = String(st.press_rate); }
+    $("s-ratenow").textContent = `Now ${st.press_rate} Mbps, saved on the Hive. Lower reaches farther; higher carries more presses at once.`;
     $("s-chan").innerHTML = chip(`CHANNEL ${st.channel} · ${st.channel_auto ? "AUTO" : "FIXED"}`, "#f2b630");
     if (st.nap_idle_min !== undefined && document.activeElement !== $("s-napmin")) $("s-napmin").value = st.nap_idle_min;
     $("s-napnow").textContent = st.nap_idle_min === undefined ? "Needs Hive fw 1.7.0." :

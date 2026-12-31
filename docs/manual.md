@@ -522,7 +522,7 @@ More: [operations.md](operations.md#flashing-and-maintenance).
 | Item | Value |
 | --- | --- |
 | Fairness window | 15 ms |
-| Radio | ESP-NOW, channel 1, 6 or 11 (auto), presses at 12 Mbps with 1 Mbps fallback |
+| Radio | ESP-NOW, channel 1, 6 or 11 (auto), presses at 6 Mbps (changeable on the console, Setup), 1 Mbps from the 3rd try |
 | Hive beacon | every 500 ms; carries game state, clock, sleep flag |
 | Controller "stale" / "offline" | 12 s / 30 s without a hello |
 | No-Hive sleep | 10 min; rechecks every 2 min for up to 4 h |

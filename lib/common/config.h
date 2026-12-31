@@ -151,11 +151,11 @@ inline constexpr uint8_t PRESS_FALLBACK_ATTEMPT = 2;
 // Presses waiting to be sent per controller. 8 overflowed on a busy
 // channel (Dec 7, 14 controllers); 32 rides out ~300 ms of backlog.
 inline constexpr uint8_t PRESS_QUEUE_LEN = 32;
-// Default press PHY rate (Mbps) for a Hive with nothing in NVS. Dec 7,
-// 14 controllers: 1 Mbps lost 37 % at 1400 presses / s; 12, 18 and 24
-// lost 0 up to 2800 / s, 6 lost 25 % there. 12 is the slowest clean
-// one, so the most range margin. Range at show distance not tested yet.
-inline constexpr uint8_t PRESS_RATE_DEFAULT_MBPS = 12;
+// Default press PHY rate (Mbps) for a Hive with nothing in NVS; the
+// console changes it. 6 (BPSK 1/2) since Dec 30, 12 before: ~3 dB more
+// margin. Dec 7, 14 controllers: 6 lost 0 at 1400 presses / s and 25 % at
+// 2800 (a 20-player show peaks at ~200); 1 Mbps lost 37 % at 1400.
+inline constexpr uint8_t PRESS_RATE_DEFAULT_MBPS = 6;
 inline constexpr uint32_t PRESS_SEND_TIMEOUT_MS = 50;  // no send callback
 // An acknowledgement slower than this is counted as a slow send
 // (HelloPacket.press_slow). The radio's own retries on a busy channel
