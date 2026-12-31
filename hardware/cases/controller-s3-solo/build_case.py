@@ -39,14 +39,15 @@ S_USBZ = ZT+S_USBH/2
 SKIN = 14.2                             # a shallow recess lets the plug's body into the wall as far as this: 0.68 from the socket's face (0.43 on the C3)
 PLUG_W, PLUG_H = 12.6, 6.8              # the recess (USB-C allows plug bodies of 12.35 x 6.5)
 
-def s3():
+def s3_parts():                         # board, USB socket, then everything else on it
     def q(x0, x1, y0, y1, h):           # block between photo pixels x0..x1, y0..y1, h high
         a, b = at(x0, y0), at(x1, y1); return bx(b[0], a[0], b[1], a[1], ZT-.2, ZT+h)
     parts = [bx(FAR, EDGE, -SW/2, SW/2, ZB, ZT), c.stadium(S_USBW, S_USBH, EDGE-5.7, TIP, S_USBZ), ex(Point(*at(405, 727)).buffer(4.95, quad_segs=1), ZT-.2, ZT+.9)]
     for b, x0, x1 in ((BOOT, 140, 308), (RESET, 505, 672)): parts += [q(x0, x1, 402, 495, 1.4), ex(Point(*b).buffer(.75), ZT, ZT+S_BTN)]
     parts += [q(598, 672, 782, 868, S_LED), q(175, 455, 958, 1045, 1.1), q(323, 408, 418, 485, .9), q(135, 250, 510, 630, 1.2), q(545, 665, 510, 630, 1.2), q(620, 670, 245, 372, 1.1), q(140, 172, 130, 185, .8), q(645, 670, 130, 185, .8),
               q(140, 178, 665, 740, .9)]
-    return U(*parts)
+    return parts
+def s3(): return U(*s3_parts())
 
 S_DIO = 3.67-S_T                        # diode from B+ to 5V on the back: 3.67 from the front of the board to its far side by Dave's calipers
 def diodes():                           # as soldered on two of Dave's boards (from a photo): along the 5V edge, and slanted towards the middle; each with its bent lead
