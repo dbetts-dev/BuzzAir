@@ -1,7 +1,8 @@
-// Checks the live chain with BuzzAir alone, from a laptop next to the Bridge:
+// Checks the live chain (BuzzAir alone, or both through the hub), from a laptop next to the Bridge:
 // this laptop -> game server -> relay -> Hive Bridge (judge) -> back.
 //   GAME=http://<game server>:3001 node live_check.mjs a [rounds]
-//       presses made by software at the Bridge's judge
+//       presses made by software at the Bridge's judge (in both mode, at
+//       the Pi's if it is on)
 //   ... node live_check.mjs b [count]
 //       test presses by every controller over the radio (Hive soak, e2e),
 //       counted at the game. No round is open: the Bridge stops a test then
@@ -71,7 +72,7 @@ try {
       if (await until(() => seen('BUZZ_ACCEPTED').length, end - Date.now())) {
         await sleep(1500); // the winner's lights, and anyone pressing just after
         const w = seen('BUZZ_ACCEPTED'); bad += w.length !== 1; wins[w[0]] = (wins[w[0]] ?? 0) + 1;
-        console.log(`  round ${n}: controller ${w[0]} wins${seen('BUZZ_REJECTED').length ? `, too late: ${seen('BUZZ_REJECTED')}` : ''}`);
+        console.log(`  ${w.length === 1 ? 'ok  ' : 'BAD '} round ${n}: controller ${w} wins${seen('BUZZ_REJECTED').length ? `, too late: ${seen('BUZZ_REJECTED')}` : ''}`);
       }
       for (const c of seen('BUZZ_RECEIVED')) pressed[c] = (pressed[c] ?? 0) + 1;
       await post('close-window', { windowId: `ba-test-${n}` });
