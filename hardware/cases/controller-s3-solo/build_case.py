@@ -152,12 +152,12 @@ def plate():                            # cradle: the board hooks under the fixe
     parts = [D(spine(3.2, 5.2), xz([(20, ZB-1.3), (5.9, ZB-1.3), (4.5, ZB+.1), (20, ZB+.1)], 0, 9)),                      # low under the tabs of the USB socket, which come through the board at x 6.3 and 10.4
              D(spine(-5.2, -3.2), xz([(20, ZB-3), (-.2, ZB-3), (-3.4, ZB+.2), (20, ZB+.2)], -9, 0)), bx(-12.34, -10.6, -5.2, 5.2, b-2.6, b)]        # the -Y one makes room for the diode; a bar joins the two at the far end
     parts.append(ex(box(-12.34, -4.2, -FAR*-1-.12, 4.2), b-.1, ZT-.1))                                                          # stop for the far end of the board
-    w = SW/2
-    spring = rail(1, [(w-.03, f), (w-.03, b-.9), (w-.5, b-.4), (w-.5, b), (w-.03, b), (w-.03, ZT+.15), (w-.5, ZT+.3), (w-.5, ZT+.5), (w+.35, h), (w+1.75, h), (w+1.75, f+1.2), (w+2.9, f), (w-.03, f)], -3.8)
-    fixed = rail(-1, [(5.1, f), (5.1, ZB-3), (w+.07, ZB-3), (w+.07, b-.9), (w-.5, b-.4), (w-.5, b), (w+.07, b), (w+.07, ZT+.2), (w-.6, ZT+.35), (w-.6, h-.3), (w-.3, h), (w+4.5, h), (w+4.5, f)])
+    w, g, k = SW/2, 9.15, 9.05                                                                   # half the board's width; the springy and the fixed rail stand 18.2 apart, because real boards can be wider than the listing photo says
+    spring = rail(1, [(g, f), (g, b-1.2), (w-.5, b-.4), (w-.5, b), (g, b), (g, ZT+.2), (8.55, ZT+.4), (8.55, ZT+.7), (9.3, ZT+2.3), (g+1.2, ZT+2.3), (g+1.2, f+1.2), (g+2.4, f)], -3.8)          # 1.2 thick, hooks .2 to .6 over the board
+    fixed = rail(-1, [(5.1, f), (5.1, ZB-3), (k, ZB-3), (k, b-1.1), (w-.5, b-.4), (w-.5, b), (k, b), (k, ZT+.25), (w-.55, ZT+.6), (w-.55, h-.1), (w-.3, h+.1), (w+4.5, h+.1), (w+4.5, f)])
     top = D(U(spring, fixed), ex(box(1.2, -w-.6, 20, 0), ZB-3, ZB+.1))                                                        # diode along the edge of the board
     for x0, x1 in ((RAIL[1], 30), (-30, RAIL[0])):                                                                              # above the board only between the ring's feet, with slanted ends
-        s = 1 if x0 > 0 else -1; e = x0 if s > 0 else x1; top = D(top, xz([(e, h+.1), (e+s*1.4, ZT-.15), (e+s*30, ZT-.15), (e+s*30, h+.1)], -20, 20))
+        s = 1 if x0 > 0 else -1; e = x0 if s > 0 else x1; top = D(top, xz([(e, ZT+2.4), (e+s*2.6, ZT-.15), (e+s*30, ZT-.15), (e+s*30, ZT+2.4)], -20, 20))
     parts.append(B.intersection([top, U(ex(pill(12.35), 90, ZT-.1), ex(pill(FL_IN-.35).union(pill(R_IN-.35).intersection(box(-9.2, -20, 4.3, -4))), 90, 120))]))
     t = ARM_Z-.15
     post = B.intersection([xz([(K, f), (K, 96.5), (3.8, 101.5), (3.8, t-3), (.8, t), (-3, t), (-3, ZT), (-7.5, ZT-4.5), (-7.5, f)], -13.4, -11.4), U(ex(pill(12.35), 90, ZT-.1), ex(pill(R_IN-.35), 90, 110))])
@@ -191,7 +191,7 @@ def raised(m, cut):                     # m cut at this height, its upper part m
     sec = m.section(plane_origin=[0, 0, cut], plane_normal=[0, 0, 1]).to_2D(to_2D=np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, -cut], [0, 0, 0, 1.]]))[0]
     return U(B.intersection([m, ex(pill(40), -10, cut+.01)]), c.exs(unary_union(sec.polygons_full), cut, cut+UP), up(B.intersection([m, ex(pill(40), cut-.01, 200)])))
 
-NEW = ('Cap_v5', 'Button_v4', 'LEDRing_v5', 'Tray_v5')
+NEW = ('Cap_v5', 'Button_v4', 'LEDRing_v5', 'Tray_v6')
 def build(): return dict(zip(NEW, (raised(cap(c.cap_up(c.load('source/cap_v6.3.stl'))), 94.2), up(button()), up(ring()), raised(tray(), 95.0))))
 flat = c.flat                           # wand position to print position
 
@@ -202,6 +202,7 @@ def padded(m):                          # button in print position with a one-la
 def up_bumps(): return [up(b) for b in bumps()]
 def bumps_up(): return [up(ex(sector(sx, sy, m-9, m+9).difference(pill(FL_OUT-.03)), 90, SEAT_Z-.2)) for sx, sy, _, _, m in CLIPS]
 
+def mv0(m, z): return m.copy().apply_translation([0, 0, z])
 def check(new):
     ok = True
     for n, m in new.items():
@@ -211,8 +212,9 @@ def check(new):
     parts = {**new, 'Grip_v13': c.grip13(), 'pipe': lp}; k = list(parts)
     ins = {'s3': board, 'strip': stp, 'battery': c.cell(), 'connector': c.bplug(), **{f'lead {i}': up(w) for i, w in enumerate(leads())}, **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}, **dio}
     v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]}
-    v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k if (a, b) != ('s3', 'Tray_v5')}); v.update({(a, 's3'): vol(ins[a], board) for a in ins if a[:4] in ('wire', 'stri')})
-    v['board in the cradle, beyond the light squeeze between the rails'] = vol(board, trY)-.03*(K+7.5)*S_T
+    v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k if (a, b) != ('s3', 'Tray_v6')}); v.update({(a, 's3'): vol(ins[a], board) for a in ins if a[:4] in ('wire', 'stri')})
+    for wd in (17.6, 18.0, 18.2):                                                                # boards of other widths, against the fixed rail
+        m = up(bx(FAR, EDGE, -9.05, -9.05+wd, ZB, ZT)); v[f'{wd} wide board in the cradle'] = vol(m, trY); h_ = vol(mv0(m, .8), D(trY, bx(-20, 20, -20, 0, 0, 200))); print(f'{wd} wide board held by the springy rail: {h_:.2f} mm3')
     tact = ex(Point(*BOOT).buffer(1.5), ZT+UP, ZT+UP+S_BTN+.01); rest = D(board, tact)             # everything on the board but the BOOT plunger
     for d in (.2, .5, .8): b = pressed(but, d); v.update({(f'button {d} down', n): vol(b, q) for n, q in (('cap', cap_), ('ring', rng), ('board', rest), ('tray', trY), ('pipe', lp))})
     mv = lambda m, z: m.copy().apply_translation([0, 0, z]); Z = (0, .5, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28)

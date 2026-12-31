@@ -11,12 +11,12 @@ play the light shows, or follow the assembly step by step.
 
 ![Cap shown see-through, a light show, and the parts pulled apart](render.png)
 
-**Status: v5, not printed yet.** One v4 set was printed. v5 has a stronger LED
-ring that clicks into the cap, a cradle that grips the board, a solid join
-between cradle and tray, a smaller USB opening and the C3's light pipe. The
-button is still v4. Do not mix caps, rings and trays of v4 and v5. The board's
-length, thickness and heights are measured; its width and the places of BOOT
-and the LED come from the listing photo.
+**Status: cap and ring v5, tray v6, button v4.** One set with tray v5 was
+printed: the board would not snap into it. Tray v6 has more room for the
+board's width and a softer spring; it is not printed yet. Parts of v4 do not mix
+with these, except the button. The board's length, thickness and heights are
+measured; its width and the places of BOOT and the LED come from the listing
+photo.
 
 ## How the button works
 
@@ -48,7 +48,8 @@ ring also keeps the light pipe in line, so print it even without the strip.
 ## The cradle
 
 The top of the tray holds the board by its bare long edges: one edge hooks under
-a fixed rail beside the button's post, the other clicks under a springy rail. A
+a fixed rail beside the button's post, the other clicks under a springy rail, 1.2 mm
+thick. The rails stand 18.2 mm apart, for boards up to that width. A
 stop at the far end takes the push of a USB plug together with the cap. Below it,
 one solid block of 370 mm² joins cradle and tray (v4: three webs, 56 mm²), and
 the print's layers run along it, not across.
@@ -66,7 +67,7 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 | `python build_case.py number N DIR` | Writes the cap with controller number N etched in it, same side, size and depth as on the C3 caps | |
 | `BuzzAir_S3Solo_Button_v4_pad.stl` | Button, top up, supports under flange and arm (hidden inside). Its foot stands on a one-layer pad: trim that off flush. `Button_v4.stl` is the same without the pad | PLA |
 | `BuzzAir_S3Solo_LEDRing_v5.stl` | LED ring, wide foot down, no supports; brim on the outside only, and clear the slits behind the four springy arms | white PLA |
-| `BuzzAir_S3Solo_Tray_v5.stl` | Tray, on its back, supports only at the board end | PLA |
+| `BuzzAir_S3Solo_Tray_v6.stl` | Tray, on its back, supports only at the board end | PLA |
 | `../controller-c3-bff/BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe | clear PETG |
 | `../controller-c3-bff/BuzzAir_C3BFF_Grip_v13.stl` | Grip | PLA |
 
