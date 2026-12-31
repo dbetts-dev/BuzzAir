@@ -11,7 +11,8 @@ set -euo pipefail
 export PATH="$HOME/.npm-global/bin:$PATH"
 # pm2 stores the environment of whoever calls it with each process. Give it a
 # bare one, so no key or setting from this shell reaches the game or the hub.
-# The game keeps the settings it already has; only JUDGE_URL changes.
+# The game keeps the settings it already has; only JUDGE_URL changes, and
+# WIRED_JUDGE_URL, which the source switch on /gameadmin needs to find the Pi.
 bare() { env -i HOME="$HOME" PATH="$PATH" ${PM2_HOME:+PM2_HOME="$PM2_HOME"} "$@"; }
 APP=game-show-server
 WAIT=${WAIT:-5}  # seconds for a restart to settle
@@ -23,7 +24,8 @@ if [ -n "${WIRED_URL:-}" ]; then echo "$WIRED_URL" > "$SAVED"; fi
 wired() { cat "$SAVED" 2>/dev/null || { echo "First set the Pi's address: WIRED_URL=http://<pi>:3001 $0 $1" >&2; exit 1; }; }
 answers() { curl -s -m 4 "$1/api/buzzer/state" || true; }
 use() {
-  bare JUDGE_URL="$1" pm2 restart "$APP" --update-env > /dev/null
+  local pi; pi=$(cat "$SAVED" 2>/dev/null || true)
+  bare JUDGE_URL="$1" ${pi:+"WIRED_JUDGE_URL=$pi"} pm2 restart "$APP" --update-env > /dev/null
   sleep "$WAIT"
   echo "Game now uses $1"
   echo "Answer: $(answers "$GAME")"
@@ -68,6 +70,7 @@ case "${1:-status}" in
     echo ;;
   status)
     echo "game uses   $(pm2 env "$(pm2 id "$APP" | tr -dc 0-9)" | sed -n 's/^JUDGE_URL: *//p' | sed 's/\x1b\[[0-9;]*m//g')"
+    echo "/gameadmin  $(curl -s -m 4 "$GAME/api/buzzer-source" | sed -n 's/^{"source":"\([a-z]*\)".*/\1/p')"
     echo "game        $(answers "$GAME")"
     url=$(wired status) || url=
     echo "wired (Pi)  ${url:+$(answers "$url")}"
