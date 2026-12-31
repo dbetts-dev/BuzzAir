@@ -67,8 +67,8 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 | `python build_case.py number N DIR` | Writes the cap with controller number N etched in it, same side, size and depth as on the C3 caps | |
 | `BuzzAir_S3Solo_Button_v4_pad.stl` | Button, top up, supports under flange and arm (hidden inside). Its foot stands on a one-layer pad: trim that off flush. `Button_v4.stl` is the same without the pad | PLA |
 | `BuzzAir_S3Solo_LEDRing_v5.stl` | LED ring, wide foot down, no supports; brim on the outside only, and clear the slits behind the four springy arms | white PLA |
-| `BuzzAir_S3Solo_Tray_v6.stl` | Tray, on its back, supports only at the board end | PLA |
-| `S3Solo_Cradle_v6_testpiece.stl` | Only the board holder of tray v6, to try the snap first | PLA |
+| `BuzzAir_S3Solo_Tray_v6b.stl` | Tray, on its back, supports only at the board end | PLA |
+| `S3Solo_Cradle_v6b_testpiece.stl` | Only the board holder of tray v6, to try the snap first | PLA |
 | `../controller-c3-bff/BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe | clear PETG |
 | `../controller-c3-bff/BuzzAir_C3BFF_Grip_v13.stl` | Grip | PLA |
 

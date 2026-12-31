@@ -158,6 +158,7 @@ def plate():                            # cradle: the board hooks under the fixe
     top = D(U(spring, fixed), ex(box(1.2, -w-.6, 20, 0), ZB-3, ZB+.1))                                                        # diode along the edge of the board
     for x0, x1 in ((RAIL[1], 30), (-30, RAIL[0])):                                                                              # above the board only between the ring's feet, with slanted ends
         s = 1 if x0 > 0 else -1; e = x0 if s > 0 else x1; top = D(top, xz([(e, ZT+2.4), (e+s*2.6, ZT-.15), (e+s*30, ZT-.15), (e+s*30, ZT+2.4)], -20, 20))
+    top = D(top, *[ex(Polygon([(6.1, s*9.1), (4.9, s*8), (4.9, 0), (20, 0), (20, s*9.1)]), ZT-.05, 120) for s in (1, -1)])               # in the print the hooks grow out of the rails at 45 degrees, not from mid-air
     parts.append(B.intersection([top, U(ex(pill(12.35), 90, ZT-.1), ex(pill(FL_IN-.35).union(pill(R_IN-.35).intersection(box(-9.2, -20, 4.3, -4))), 90, 120))]))
     t = ARM_Z-.15
     post = B.intersection([xz([(K, f), (K, 96.5), (3.8, 101.5), (3.8, t-3), (.8, t), (-3, t), (-3, ZT), (-7.5, ZT-4.5), (-7.5, f)], -13.4, -11.4), U(ex(pill(12.35), 90, ZT-.1), ex(pill(R_IN-.35), 90, 110))])
@@ -191,7 +192,7 @@ def raised(m, cut):                     # m cut at this height, its upper part m
     sec = m.section(plane_origin=[0, 0, cut], plane_normal=[0, 0, 1]).to_2D(to_2D=np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, -cut], [0, 0, 0, 1.]]))[0]
     return U(B.intersection([m, ex(pill(40), -10, cut+.01)]), c.exs(unary_union(sec.polygons_full), cut, cut+UP), up(B.intersection([m, ex(pill(40), cut-.01, 200)])))
 
-NEW = ('Cap_v5', 'Button_v4', 'LEDRing_v5', 'Tray_v6')
+NEW = ('Cap_v5', 'Button_v4', 'LEDRing_v5', 'Tray_v6b')
 def build(): return dict(zip(NEW, (raised(cap(c.cap_up(c.load('source/cap_v6.3.stl'))), 94.2), up(button()), up(ring()), raised(tray(), 95.0))))
 flat = c.flat                           # wand position to print position
 
@@ -212,7 +213,7 @@ def check(new):
     parts = {**new, 'Grip_v13': c.grip13(), 'pipe': lp}; k = list(parts)
     ins = {'s3': board, 'strip': stp, 'battery': c.cell(), 'connector': c.bplug(), **{f'lead {i}': up(w) for i, w in enumerate(leads())}, **{f'wire {i}': c.tube(w[::4], W/2, 8) for i, w in enumerate(wires())}, **dio}
     v = {(a, b): vol(parts[a], parts[b]) for i, a in enumerate(k) for b in k[i+1:]}
-    v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k if (a, b) != ('s3', 'Tray_v6')}); v.update({(a, 's3'): vol(ins[a], board) for a in ins if a[:4] in ('wire', 'stri')})
+    v.update({(a, b): vol(ins[a], parts[b]) for a in ins for b in k if (a, b) != ('s3', 'Tray_v6b')}); v.update({(a, 's3'): vol(ins[a], board) for a in ins if a[:4] in ('wire', 'stri')})
     for wd in (17.6, 18.0, 18.2):                                                                # boards of other widths, against the fixed rail
         m = up(bx(FAR, EDGE, -9.05, -9.05+wd, ZB, ZT)); v[f'{wd} wide board in the cradle'] = vol(m, trY); h_ = vol(mv0(m, .8), D(trY, bx(-20, 20, -20, 0, 0, 200))); print(f'{wd} wide board held by the springy rail: {h_:.2f} mm3')
     tact = ex(Point(*BOOT).buffer(1.5), ZT+UP, ZT+UP+S_BTN+.01); rest = D(board, tact)             # everything on the board but the BOOT plunger
