@@ -106,7 +106,7 @@ def ring():                             # prints as it sits, flange down
           ex(pill(S_IN).difference(pill(8.7)).intersection(box(5, -4.8, 20, 6)), SEAT_Z-.01, RING_TOP))                                # twice as thick over the USB socket
     slits = unary_union([pill(FL_OUT-SPR).difference(pill(FL_OUT-SPR-SLIT)).intersection(sector(sx, sy, a, b)) for sx, sy, a, b, _ in CLIPS]+[pill(20).difference(pill(FL_OUT-SPR-SLIT)).intersection(sector(sx, sy, b, b-np.sign(a-b)*3.2)) for sx, sy, a, b, _ in CLIPS])
     arms = unary_union([pill(20).difference(pill(FL_OUT-SPR-.01)).intersection(sector(sx, sy, a, b)) for sx, sy, a, b, _ in CLIPS])
-    m = D(m, c.exs(slits, 90, SEAT_Z+.01), c.exs(arms, SEAT_Z-.3, SEAT_Z+.01))                                                              # the arms end .3 below the strip
+    m = D(m, c.exs(slits, 90, SEAT_Z+.01), c.exs(arms, SEAT_Z-.6, SEAT_Z+.01))                                                              # the arms end .6 below the strip and the wall, so that they do not stick to it in the print
     m = U(m, *bumps())
     return D(m, bx(5, 20, -S_USBW/2-.5, S_USBW/2+.5, 90, ZT+S_USBH+.4),                          # room for the USB socket
              ex(gap(), SEAT_Z, 120), ex(pipe_room(.15).intersection(pill(S_IN-.45)), 90, 120))                                         # the strip's wires go in at -X, above the flange; light pipe
