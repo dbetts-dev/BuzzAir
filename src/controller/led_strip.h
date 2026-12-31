@@ -22,6 +22,7 @@ void led_strip_show(StripPx c, bool keep_power = false);
 void led_strip_show_px(const StripPx *px);
 // Brightness from the Hive's beacon, 0 to 100 %. Any task.
 void led_strip_level(uint8_t pct);
+uint8_t led_strip_level_pct();
 bool led_strip_testing();
 // Around a light sleep: keep the strip's pins where they are.
 void led_strip_hold(bool on);

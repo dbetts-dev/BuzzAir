@@ -65,6 +65,11 @@ chase, bounce, sparkle, fire, police, fill and the Christmas effects move
 around the 13 LEDs, the same on every controller except the random ones.
 Breathe, strobe, count and sync light all of them together. The onboard LED
 still shows this controller's place in the row of controllers.
+A board with one pixel (C3 + BFF) shows its place in that row too, so a chase
+passes from controller to controller (fw 1.9.22).
+
+The S3's onboard LED is as bright as the C3 + BFF's pixel: it follows the
+brightness below, and is dim for idle and Hive lost (fw 1.9.22).
 
 **Brightness:** the console's LED shows tab, "Controller LED strips", 0 to
 100 %. The Hive (fw 1.9.14) saves it and sends it in the beacon, so every

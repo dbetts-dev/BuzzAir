@@ -305,8 +305,23 @@ static Adafruit_NeoPixel rgb_led(1, LED_PIN, NEO_GRB + NEO_KHZ800);
 // colors lit, so this halves the LED's share of the draw.
 static constexpr uint8_t LED_GAME_BRIGHTNESS = 40;
 
-static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b) {
+// Strip builds (the S3 image in releases): the onboard LED is as bright as
+// the C3 + BFF's one pixel, so both kinds look alike through the same light
+// pipe. That is the console's strip brightness (100 % by default) for armed,
+// winner and shows, and LED_STRIP_IDLE_LEVEL of it for idle and Hive lost.
+// Dave, Dec 31, 2026. Builds without a strip keep LED_GAME_BRIGHTNESS.
+static void led_write_rgb(uint8_t r, uint8_t g, uint8_t b, bool dim = false) {
+#ifdef BUZZAIR_LED_STRIP
+  const uint32_t full = dim ? LED_STRIP_IDLE_LEVEL : 255;
+  rgb_led.setBrightness(255);
+  const uint32_t k = full * led_strip_level_pct();  // 255 * 100 at most
+  r = r * k / 25500;
+  g = g * k / 25500;
+  b = b * k / 25500;
+#else
+  (void)dim;
   rgb_led.setBrightness(LED_GAME_BRIGHTNESS);  // a show may have changed it
+#endif
   rgb_led.setPixelColor(0, rgb_led.Color(r, g, b));
   rgb_led.show();
 }
@@ -321,7 +336,7 @@ static void led_write(bool on) {
       led_write_rgb(255, 255, 255);
       break;
     case LedPattern::SLOW_BLINK:  // idle
-      led_write_rgb(0, 0, 255);
+      led_write_rgb(0, 0, 255, true);
       break;
     case LedPattern::FAST_BLINK:  // winner
       led_write_rgb(0, 255, 0);
@@ -372,6 +387,12 @@ static void led_update() {
     case LedPattern::FAST_BLINK: on = (t % 200) < 100; break;
   }
   // Write only on a change (the S3's WS2812 needs a ~100 us transfer).
+#if defined(BUZZAIR_S3) && defined(BUZZAIR_LED_STRIP)
+  static uint8_t drawn_pct = 0xFF;  // the console may change it mid-round
+  const uint8_t pct = led_strip_level_pct();
+  if (pct != drawn_pct) led_drawn = NO_PATTERN;
+  drawn_pct = pct;
+#endif
   if (on == led_on && (uint8_t)led_pattern == led_drawn) return;
   led_on = on;
   led_drawn = (uint8_t)led_pattern;
@@ -982,9 +1003,13 @@ static void show_draw() {
     show_last_rgb = key;
     show_last_write_ms = millis();
 #ifdef BUZZAIR_S3
+#ifdef BUZZAIR_LED_STRIP
+    led_write_rgb(c.r, c.g, c.b);  // like the C3 + BFF: not the show's brightness
+#else
     rgb_led.setBrightness(show.brightness ? show.brightness : LED_GAME_BRIGHTNESS);
     rgb_led.setPixelColor(0, rgb_led.Color(c.r, c.g, c.b));
     rgb_led.show();
+#endif
 #else
     led_level(max(c.r, max(c.g, c.b)));  // one blue LED: brightness only
 #endif
@@ -1328,8 +1353,8 @@ static void strip_status(bool on, bool red) {
 static void hive_lost_led_write(bool on, bool red) {
 #ifdef BUZZAIR_S3
   if (!on) led_write_rgb(0, 0, 0);
-  else if (red) led_write_rgb(255, 0, 0);
-  else led_write_rgb(255, 90, 0);  // amber
+  else if (red) led_write_rgb(255, 0, 0, true);
+  else led_write_rgb(255, 90, 0, true);  // amber
 #else
   led_level(on ? 255 : 0);
 #endif
@@ -1403,7 +1428,7 @@ static void enter_deep_sleep(const char *why, uint8_t flashes,
   for (uint8_t i = 0; i < flashes; i++) {
     strip_status(true, true);
 #ifdef BUZZAIR_S3
-    led_write_rgb(255, 0, 0);
+    led_write_rgb(255, 0, 0, true);
     delay(120);
     led_write_rgb(0, 0, 0);
 #else
@@ -1946,7 +1971,9 @@ static void strip_follow() {
     StripPx px[LED_STRIP_COUNT];
     for (int i = 0; i < LED_STRIP_COUNT; i++) {
       Rgb p;
-      if (show.effect == SHOW_RAINBOW) {  // one color per controller: here a turning wheel
+      if (LED_STRIP_COUNT == 1) {  // C3 + BFF: a lone pixel is one place in the row, like an onboard LED
+        p = show_color(t_ms, show_pos, show.count ? show.count : 1, show.show_id);
+      } else if (show.effect == SHOW_RAINBOW) {  // one color per controller: here a turning wheel
         const uint32_t P = show.period_ms ? show.period_ms : show_default_period(SHOW_RAINBOW);
         p = hue((float)(t_ms % P) / P + (float)i / LED_STRIP_COUNT);
       } else {

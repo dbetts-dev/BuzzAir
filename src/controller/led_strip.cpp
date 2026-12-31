@@ -101,6 +101,7 @@ void led_strip_begin() {
 }
 
 void led_strip_level(uint8_t pct) { level_pct = pct > 100 ? 100 : pct; }
+uint8_t led_strip_level_pct() { return level_pct; }
 
 void led_strip_hold(bool on) {
   for (uint8_t pin : {LED_STRIP_PIN, LED_STRIP_POWER_PIN}) {
