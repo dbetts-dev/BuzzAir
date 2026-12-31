@@ -168,6 +168,29 @@ try {
   await round(() => (wired('3'), air('11')), { eligible: ['12'] });
   check('ineligible controllers cannot win on either side', !seen('BUZZ_ACCEPTED').length);
 
+  // The same number on both kinds is the same player.
+  await round(() => wired('3'));
+  const byWire = seen('BUZZ_ACCEPTED').join();
+  await round(() => air('3'));
+  check('shared number: 3 wins on wired, and 3 wins on BuzzAir', byWire === '3' && seen('BUZZ_ACCEPTED').join() === '3');
+  one = 0;
+  for (let i = 0; i < 20; i++) {
+    await round(() => Promise.all([wired('3'), air('3')]));
+    one += seen('BUZZ_ACCEPTED').join() === '3';
+  }
+  check('shared number: both 3s together, 20 times: one buzz for player 3', one === 20, one);
+  await round(async () => { await wired('3'); air('3'); await sleep(150); air('4'); }, { eligible: ['4', '5'] });
+  check('shared number: after a wrong answer neither 3 can win, 4 can', seen('BUZZ_ACCEPTED').join() === '4', JSON.stringify(host.got));
+  for (const [name, first, second] of [['BuzzAir', air, wired], ['wired', wired, air]]) {
+    const body = { eligible: ['3', '4'], penalty: true, early: () => first('3') };
+    await round(async () => { await second('3'); await sleep(400); await second('4'); }, body);
+    check(`shared number: early on ${name} locks out the other 3 too, 4 still wins there`, seen('BUZZ_EARLY').join() === '3' && seen('BUZZ_ACCEPTED').join() === '4', JSON.stringify(host.got));
+    await round(async () => { await second('3'); await first('4'); }, body);
+    check('  and 4 wins right after, on the other kind', seen('BUZZ_ACCEPTED').join() === '4', JSON.stringify(host.got));
+    await round(() => second('3'), { ...body, eligible: ['3'] });
+    check('  and with no one left, no one wins', !seen('BUZZ_ACCEPTED').length, JSON.stringify(host.got));
+  }
+
   // The Bridge drops out.
   bridge.terminate();
   await until(async () => !(await sources()).buzzair);

@@ -36,7 +36,8 @@ is on. So:
 
 - a wired and a wireless controller for **different** players need different
   numbers;
-- the same number on both is the **same** player, who can press either.
+- the same number on both is the **same** player, who can press either. Only
+  one press counts, and a lockout (wrong answer or early press) covers both.
 
 ## Close calls
 
