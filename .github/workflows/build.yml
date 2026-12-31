@@ -37,6 +37,10 @@ jobs:
         env:
           - controller
           - controller_s3
+          - controller_s3_leds
+          - controller_s3_leds14
+          - controller_c3_leds
+          - controller_c3_bff
           - buzzair_hive
           - hive_bridge
           - hive_bridge_c3
