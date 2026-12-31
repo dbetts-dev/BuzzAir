@@ -5,16 +5,17 @@
 - **Button:** steadier debounce. A press counts at once, and contact bounce no longer adds or loses one.
 - **Weak links:** a check-in that isn't acknowledged is repeated at the longest-range rate, so a controller shows offline less often.
 - **Strip brightness** for games and shows, on the console's Shows tab.
+- **LEDs match across boards:** the onboard LED on an S3 is as bright as the one on a C3 with the button board, and a C3's LED takes its place in the row in light shows such as chase, as an S3's does.
 - **Update controllers** on the console now sends the strip build to S3 controllers. It used to replace it with the plain one.
 
 ## Which file for which board
 
 | File | Version | For |
 | --- | --- | --- |
-| `controller_s3_leds14-firmware.bin` | 1.9.21L | every S3 SuperMini controller |
-| `controller_c3_bff-firmware.bin` | 1.9.21L | XIAO C3 + IoT Button BFF |
-| `controller-firmware.bin` | 1.9.21 | plain XIAO C3 |
-| `buzzair_hive-firmware.bin` | 1.9.21 | Hive on a XIAO C3 |
+| `controller_s3_leds14-firmware.bin` | 1.9.22L | every S3 SuperMini controller |
+| `controller_c3_bff-firmware.bin` | 1.9.22L | XIAO C3 + IoT Button BFF |
+| `controller-firmware.bin` | 1.9.22 | plain XIAO C3 |
+| `buzzair_hive-firmware.bin` | 1.9.22 | Hive on a XIAO C3 |
 | `hive_bridge_c3-firmware.bin` | 1.2.4 | Bridge on a XIAO C3 |
 
 "Update controllers" does not offer the two C3 images yet. Send those one controller at a time ([how](https://github.com/dbetts-dev/BuzzAir/blob/main/docs/controller-ota.md)).
