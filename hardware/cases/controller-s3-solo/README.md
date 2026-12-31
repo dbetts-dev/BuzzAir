@@ -11,9 +11,12 @@ play the light shows, or follow the assembly step by step.
 
 ![Cap shown see-through, a light show, and the parts pulled apart](render.png)
 
-**Status: v4, not printed yet.** The board's length, thickness and heights are
-measured; its width and the places of BOOT and the LED come from the listing
-photo. Parts of older versions do not mix with v4.
+**Status: v5, not printed yet.** One v4 set was printed. v5 has a stronger LED
+ring that clicks into the cap, a cradle that grips the board, a solid join
+between cradle and tray, a smaller USB opening and the C3's light pipe. The
+button is still v4. Do not mix caps, rings and trays of v4 and v5. The board's
+length, thickness and heights are measured; its width and the places of BOOT
+and the LED come from the listing photo.
 
 ## How the button works
 
@@ -27,20 +30,31 @@ under half.
 
 14 LEDs (WS2812B strip, 160 per metre, 3.0 mm wide) go around the ring, facing
 out through the top edge of the cap. The cap's wall is 1.3 mm beside them.
-The ring also holds the board down, so print it even without the strip.
+Four springy catches on the ring's foot click into pockets in the cap's wall. The
+ring also keeps the light pipe in line, so print it even without the strip.
 
 - The strip needs the LED firmware: data on GPIO5, power from B+ and B-.
 - The cap is white PLA, like the C3's. The LEDs should shine through its thin
   wall as a soft glow; how bright is not tested yet. Clear PETG is brighter.
-- Without the strip, little or nothing of the LED on the board shows.
+- The LED on the board itself shows through the C3's light pipe v5, unchanged.
 - The strip's three thin wires go in one above the other through a 1.5 mm slot
   in the ring. A ramp on the inside of one side saves them the square bend.
 - Cut the strip right behind its last LED, across the solder pads that are not
   used there. That saves about 2 mm and lets 14 LEDs (87.5 mm uncut) pass the
   mouth of the cap: they reach 12.53 mm from the middle, the mouth has 12.6.
-  The ring is open at the slot, so it gives a little if it is tight.
 - Firmware: the build `controller_s3_leds14` (the plain LED build counts 13).
   Data goes through a 330 ohm resistor.
+
+## The cradle
+
+The top of the tray holds the board by its bare long edges: one edge hooks under
+a fixed rail beside the button's post, the other clicks under a springy rail. A
+stop at the far end takes the push of a USB plug together with the cap. Below it,
+one solid block of 370 mm² joins cradle and tray (v4: three webs, 56 mm²), and
+the print's layers run along it, not across.
+
+The USB hole is 9.6 x 4.3 mm in a recess 12.6 x 6.8 mm, 0.8 mm deep. The recess
+lets the plug's body come close enough to go in fully.
 
 ## Print these
 
@@ -48,11 +62,12 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 
 | File | Part | Material |
 | --- | --- | --- |
-| `BuzzAir_S3Solo_Cap_v4.stl` | Cap, lid down, no supports | white PLA |
+| `BuzzAir_S3Solo_Cap_v5.stl` | Cap, lid down, no supports | white PLA |
 | `python build_case.py number N DIR` | Writes the cap with controller number N etched in it, same side, size and depth as on the C3 caps | |
 | `BuzzAir_S3Solo_Button_v4_pad.stl` | Button, top up, supports under flange and arm (hidden inside). Its foot stands on a one-layer pad: trim that off flush. `Button_v4.stl` is the same without the pad | PLA |
-| `BuzzAir_S3Solo_LEDRing_v4.stl` | LED ring, feet up, no supports | white PLA |
-| `BuzzAir_S3Solo_Tray_v4.stl` | Tray, on its back, supports only at the board end | PLA |
+| `BuzzAir_S3Solo_LEDRing_v5.stl` | LED ring, wide foot down, no supports; brim on the outside only, and clear the slits behind the four springy arms | white PLA |
+| `BuzzAir_S3Solo_Tray_v5.stl` | Tray, on its back, supports only at the board end | PLA |
+| `../controller-c3-bff/BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe | clear PETG |
 | `../controller-c3-bff/BuzzAir_C3BFF_Grip_v13.stl` | Grip | PLA |
 
 ## Putting it together
@@ -63,14 +78,20 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
    headers: the case holds the board by its bare edges. For the LEDs, solder
    the strip's data wire to GPIO5 and its + and - to B+ and B-, with a few cm
    of wire.
-2. Cap upside down: button in, arm between the two guides at one long end.
-3. Cut the strip right behind its last LED and stick it around the ring, the end with the wires at the side of the
-   slot without the ramp, and lead the wires in along the ramp. Ring into the
-   cap, feet up, notch towards the USB opening.
-4. Board in, face to the lid, about 1 mm away from the USB opening, then
-   forward.
-5. Battery and plug in the tray, wires up between its two walls, tray in the
-   grip, cap on. The tray's post goes to the side of the button's arm.
+2. Cap upside down: light pipe in, then the button, arm between the two guides at
+   one long end.
+3. Cut the strip right behind its last LED and stick it around the ring, the end
+   with the wires at the side of the slot without the ramp, and lead the wires in
+   along the ramp. Ring into the cap, wide foot up, notch towards the USB opening.
+   Push at the four catches until each one clicks.
+4. Battery and plug into the tray.
+5. Board into the cradle: hook the edge next to the button's post under the fixed
+   rail, press the other edge down until it clicks, push the board back to the
+   stop. Wires down through the notch, plug in. To take the board out, bend the
+   springy rail outwards.
+6. Tray into the grip. Leave the cap upside down, so the button and light pipe
+   stay in. Hold the tray in the grip, turn both over and push them straight into
+   the cap, USB socket to its opening, until it clicks.
 
 RESET is out of reach with the cap on.
 
@@ -91,4 +112,4 @@ RESET is out of reach with the cap on.
 `build_case.py` holds the sizes near the top and takes the rest from the C3
 script. `python build_case.py check` compares the parts with the saved STLs and
 tests that nothing overlaps, that the button reaches BOOT and moves freely, and
-that the board can get into the cap.
+that the board goes into the cradle and the cap over both.
