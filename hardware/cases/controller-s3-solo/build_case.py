@@ -127,7 +127,7 @@ def cap(old):
     return D(m, ex(room, ARM_Z-.8, LID), ex(disc(0, c.R_BORE), 107, 113), loft(disc(0, c.R_BORE), TOP-.3, disc(0, c.R_BORE+.35), TOP+.05),
              ex(box(FAR, -SW/2, EDGE, SW/2).buffer(CL, join_style=2), 83, ZT+.15),                # the four corners, all the way down so that the board can go in
              bx(FAR-1.0, 0, -SW/2-CL, SW/2+CL, 83, 94),                                          # more room at the far end while it goes in
-             bx(12, TIP+.05, -S_USBW/2-CL, S_USBW/2+CL, 83, S_USBZ),                              # the USB socket's way up to its hole: no sliding, so the far wall stops the board when a plug goes in
+             xz([(12, 83), (TIP+.4, 83), (TIP+.4, S_USBZ-PLUG_H/2-.9), (TIP+.22, S_USBZ-PLUG_H/2-.5), (TIP+.22, S_USBZ), (12, S_USBZ)], -S_USBW/2-CL, S_USBW/2+CL),                              # the USB socket's groove up to its hole, .4 deeper than the socket and .22 beside the recess: no sliding, so the far wall stops the board when a plug goes in
              c.stadium(S_USBW+.6, S_USBH+.6, 12, 16, S_USBZ), c.stadium(PLUG_W, PLUG_H, SKIN, 16, S_USBZ),
              *bumps(.3),                                                                         # the ring's catches click in here
              ex(Point(*LP).buffer(c.LP_R+.15, quad_segs=64), 107, 113), ex(pipe_room(.3), 100, LID))        # light pipe
