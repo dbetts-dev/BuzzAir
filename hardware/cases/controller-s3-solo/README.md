@@ -11,10 +11,10 @@ play the light shows, or follow the assembly step by step.
 
 ![Cap shown see-through, a light show, and the parts pulled apart](render.png)
 
-**Status: cap and ring v5, tray v7, button v4.** One set with tray v5 was
+**Status: cap and ring v5, tray v8, button v4.** One set with tray v5 was
 printed: the board fits and is held well, but the spring was so stiff that it had
-to be bent with pliers. Tray v7 is the same with a thinner spring; it is not
-printed yet. Parts of v4 do not mix
+to be bent with pliers, and a bar under the far end kept the battery plug from
+going through. Tray v8 has a thinner spring and no bar; it is not printed yet. Parts of v4 do not mix
 with these, except the button. The board's length, thickness and heights are
 measured; its width and the places of BOOT and the LED come from the listing
 photo.
@@ -68,7 +68,7 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 | `python build_case.py number N DIR` | Writes the cap with controller number N etched in it, same side, size and depth as on the C3 caps | |
 | `BuzzAir_S3Solo_Button_v4_pad.stl` | Button, top up, supports under flange and arm (hidden inside). Its foot stands on a one-layer pad: trim that off flush. `Button_v4.stl` is the same without the pad | PLA |
 | `BuzzAir_S3Solo_LEDRing_v5.stl` | LED ring, wide foot down, no supports; brim on the outside only, and clear the slits behind the four springy arms | white PLA |
-| `BuzzAir_S3Solo_Tray_v7.stl` | Tray, on its back, supports only at the board end | PLA |
+| `BuzzAir_S3Solo_Tray_v8.stl` | Tray, on its back, supports only at the board end | PLA |
 | `../controller-c3-bff/BuzzAir_C3BFF_LightPipe_v5.stl` | Light pipe | clear PETG |
 | `../controller-c3-bff/BuzzAir_C3BFF_Grip_v13.stl` | Grip | PLA |
 
@@ -89,7 +89,8 @@ Bambu A1, 0.4 mm nozzle, 0.2 mm gap between brim and part.
 4. Battery and plug into the tray.
 5. Board into the cradle: hook the edge next to the button's post under the fixed
    rail, press the other edge down until it clicks, push the board back to the
-   stop. Wires down through the notch, plug in. To take the board out, bend the
+   stop. Before that, lay the wires, with the plug on, between the two
+   walls and down through the open notch, then plug in. To take the board out, bend the
    springy rail outwards.
 6. Tray into the grip. Leave the cap upside down, so the button and light pipe
    stay in. Hold the tray in the grip, turn both over and push them straight into
