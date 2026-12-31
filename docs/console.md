@@ -119,8 +119,7 @@ open (not during a test).
   - **Survey networks:** lists nearby Wi-Fi with channel and signal,
     and the channel it recommends.
   - Scan and survey take the radio off air for ~3 s: setup only.
-  - **Press rate:** 6 Mbps is the default. 1 reaches farthest but carries
-    few presses at once; 12 carries the 5 ms burst test. Saved on the Hive.
+  - **Press rate:** 12 Mbps is the tested rate; leave it.
 - **Controller numbers:** each number's MAC, housing tag, health and
   signal.
   - **Housing:** type the sticker (`#30`) and click away; it is saved

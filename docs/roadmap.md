@@ -59,7 +59,7 @@ Hive fw 1.3.0 host modes) are built; podium is not yet tried at a show.
 2. **Agree with Brian** the controller numbering. (The LED strip is
    on hold (Dec 8, 2026): see Open questions.)
 3. **Range at show distance**, in the housings and in a crowded room,
-   at the default 6 Mbps press rate (faster rates trade range for airtime).
+   at the 12 Mbps press rate (faster rates trade range for airtime).
    Run `soak` and `order` from `integrity-tests.md`.
 4. **Venue setup at a real venue** (boot scan or survey → `status`
    `ready`, `operations.md` phase 2).

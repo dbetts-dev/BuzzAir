@@ -51,7 +51,7 @@
 //   {"buzzair":"clear_stats"}
 //   {"buzzair":"survey"}        list nearby Wi-Fi per channel and
 //                               recommend a quiet one (radio off-air ~3 s)
-//   {"buzzair":"set_rate","mbps":6}   press PHY rate (1, 2, 11, 6, 9,
+//   {"buzzair":"set_rate","mbps":12}  press PHY rate (1, 2, 11, 6, 9,
 //                               12, 18, 24, 36, 48, 54), stored in NVS,
 //                               sent in the beacon; 0.7.0+ controllers
 //                               use it (older ones stay at 1 Mbps)

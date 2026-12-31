@@ -208,7 +208,7 @@ once, so a show can never hide who is armed or who won.
 | --- | --- | --- |
 | A controller is low on battery | Nothing reported yet *(open item: battery sense)* | Swap in a spare; charge it later |
 | A controller dies mid-round | The round continues for the rest | Put a spare module in the housing and give it the same number with `set_label` |
-| A press is not acknowledged | The controller resends (at the press rate, at 1 Mbps from the 3rd attempt); BuzzAirHive drops repeats and counts any truly lost press (`lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
+| A press is not acknowledged | The controller resends (12 Mbps, then 1 Mbps from the 3rd attempt); BuzzAirHive drops repeats and counts any truly lost press (`lost`) | None; if `lost` or `tx_slow` climbs, survey and move channel |
 | A controller goes quiet | `health` line (stale at 12 s, offline at 30 s); `ready` goes false | Check power and range; swap in a spare |
 | A state change to controllers is lost | The state is in every beacon (3× on a change, then every 500 ms); the controller catches up | None |
 | A controller reboots mid-round | It rescans, then takes the current state from the next beacon | None |

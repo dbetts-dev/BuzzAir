@@ -19,9 +19,8 @@ fw 0.12.0; the latest measurements are in `integrity-tests.md`.
 ### Press rate (fw 0.7)
 
 Presses go out at the PHY rate BuzzAirHive announces in its beacon
-(`{"buzzair":"set_rate","mbps":6}`, stored in NVS). Default 6 since
-fw 1.9.21, 12 before; a Hive with a saved rate keeps it. From the 3rd
-attempt a press drops to 1 Mbps, the most robust rate. Older
+(`{"buzzair":"set_rate","mbps":12}`, stored in NVS, default 12). From
+the 3rd attempt a press drops to 1 Mbps, the most robust rate. Older
 controllers always send at 1 Mbps.
 
 A frame at 12 Mbps takes about a tenth of the airtime of one at
@@ -34,9 +33,9 @@ controllers, Dec 7:
 | 6 Mbps | 0 | 25 % lost |
 | 12 / 18 / 24 Mbps | 0 | 0 |
 
-A 20-player show makes ~200 presses / s at its very worst. 6 Mbps is the
-default: about 3 dB more margin than 12, and still 0 lost at 1400
-presses / s. The 5 ms burst test needs 12.
+A 20-player show makes ~200 presses / s at its very worst. 12 Mbps is
+the slowest clean rate, so it keeps the most range margin. **Range at
+12 Mbps at show distance is still untested.**
 
 ## Game state in the beacon (fw 0.6.0)
 
