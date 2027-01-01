@@ -139,6 +139,7 @@ const openBody = () => ({
 });
 
 function fromSource(source, { type, payload: p }) {
+  if (watchers.size === 0) return;
   if (type === 'BUZZ_RECEIVED') return emit(type, p);
   if (type === 'BUZZ_REJECTED') return emit(type, p);
   if (opening && opening.id === p?.windowId && (type === 'BUZZ_EARLY' || type === 'BUZZ_ACCEPTED')) {
@@ -168,7 +169,7 @@ function fromSource(source, { type, payload: p }) {
     log(`${source.name}: ${p.controllerId} was locked out, reopening`);
     emit('BUZZ_REJECTED', { windowId: p.windowId, controllerId: p.controllerId, reason: 'INELIGIBLE' });
     inTurn(() => {
-      if (win?.id !== p.windowId || win.state === 'LOCKED') return;
+      if (watchers.size === 0 || win?.id !== p.windowId || win.state === 'LOCKED') return;
       // An empty list would let everyone in; here it means no one is left.
       if (!win.eligible.length) return void tell(source, 'close-window', { windowId: win.id });
       tell(source, 'open-window', openBody());
@@ -205,6 +206,7 @@ function connect(source) {
       if (source.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       source.up = true;
       log(`${source.name}: connected`);
+      if (watchers.size === 0) return;
       if (win && win.state !== 'LOCKED') {
         tell(source, 'open-window', openBody());
         if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
