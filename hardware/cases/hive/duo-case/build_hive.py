@@ -170,6 +170,7 @@ def bee(S, line=.8):                    # the bee of design/buzzair-mark.svg as 
     stripes = unary_union([box(x, 40, x+11, 120) for x in (74, 97, 120)]).intersection(body.buffer(-2*w))
     b = unary_union([wings, body.difference(stripes), head, Polygon([(140, 70), (140, 90), (170, 80)])]+[f.buffer(w_(3)) for f in (bez((46, 66), (36, 54), (30, 46), (26, 38)), bez((54, 62), (48, 46), (46, 38), (46, 30)))]
                     +[Point(q).buffer(4) for q in ((26, 38), (46, 30))]+[arc(178.62, 11.03, 14).buffer(w_(5)), arc(186.62, 21.28, 27).buffer(w_(4)), arc(195.24, 32.31, 41).buffer(w_(3))])
+    b = unary_union([b]+[Polygon(i) for g in getattr(b, 'geoms', [b]) for i in g.interiors if Polygon(i).buffer(-.6/S).is_empty])      # no loose specks under 1.2 mm wide left standing in the etching
     b = af.scale(b, S, -S, origin=(0, 0)); x0, y0, x1, y1 = b.bounds; return af.translate(b, -(x0+x1)/2, -(y0+y1)/2)
 
 def build(b, lay):
