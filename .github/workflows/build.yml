@@ -1,11 +1,32 @@
 # Build every PlatformIO target on each push and PR. No hardware, no
-# secrets needed.
+# secrets needed. Changes that only touch docs, design, hardware, tests or
+# markdown don't affect the firmware, so they skip the build.
 name: build
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "design/**"
+      - "hardware/**"
+      - "tests/**"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "design/**"
+      - "hardware/**"
+      - "tests/**"
+      - "LICENSE"
+
+# A newer commit on the same PR or branch cancels the build still running for
+# the older one; each run is 14 jobs, so superseded runs waste the most minutes.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -16,6 +37,10 @@ jobs:
         env:
           - controller
           - controller_s3
+          - controller_s3_leds
+          - controller_s3_leds14
+          - controller_c3_leds
+          - controller_c3_bff
           - buzzair_hive
           - hive_bridge
           - hive_bridge_c3
@@ -23,7 +48,11 @@ jobs:
           - hive_bridge_s3sm
           - hive_bridge_s3sm_relay
           - buzzlight
+          - power_meter_s3sm
+          - power_meter_c3
+          - power_meter_c5
           - buzztouch_c5
+          - controller_c5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

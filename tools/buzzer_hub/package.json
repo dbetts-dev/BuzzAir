@@ -1,0 +1,8 @@
+{
+  "name": "buzzair-buzzer-hub",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "start": "node hub.mjs", "test": "node hub_test.mjs" },
+  "dependencies": { "ws": "^8.16.0" }
+}

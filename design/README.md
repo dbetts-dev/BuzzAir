@@ -1,7 +1,6 @@
 # BuzzAir design system
 
-Copied from the design system the project keeps on claude.ai
-(<https://claude.ai/artifact/EHwj9FEAaABV7YMcEKmScg>, as of 2026-12-10).
+Copied from the project's design system, as of 2026-12-10.
 Change it there, copy `tokens.json` here, then run `py tools/gen_theme.py`.
 
 | File | What it is |

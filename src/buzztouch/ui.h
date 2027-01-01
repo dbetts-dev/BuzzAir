@@ -10,6 +10,7 @@ void ui_set_touch(bool swap, bool mx, bool my);
 void ui_redraw();
 void ui_on_hive(JsonDocument &line);  // every line from the Hive (remote mode keeps replies)
 void ui_set_sleep(uint16_t secs);  // screen sleep after this many idle seconds; 0 = never
+bool ui_podium();  // podium mode: lines go to podium_on_hive, not the party game
 void ui_open_setup();  // screen and touch orientation (also: after a calibration)
 // "orient", "screen turn", "screen mirror", "touch cal", "touch turn",
 // "touch mirror", "touch swap", "orient defaults": false if it isn't one.

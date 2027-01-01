@@ -64,6 +64,26 @@ on Dave's laptop, next to the MLED-1 helper script.
 - **Status.** `status.strip` = `last_seen_ms`, `leds`, `fw`, lines `sent`, `too_big`. The console's **LED shows** tab has a BuzzLight card (status, Rainbow, Armed pulse, 10 s clock, Rejected flash, Flash, Test pattern, Solid color, Off) and an "Also on BuzzLight" box in the show options; the **Game** tab shows it under Links and warns when it goes silent for 6 s.
 - **Updates (fw 0.20.0+).** BuzzLight takes firmware over the radio, like the controllers: the Hive stages the `buzzlight/esp32` image (`ota_begin` with `"for":"buzzlight"`, via the Bridge's `/hive-ota/` endpoints) and sends it with `{"buzzair":"ota_ctl","action":"start","target":"buzzlight"}` (the Hive addresses the strip's own MAC, so the controllers ignore it), then `activate`. It uses the controllers' receiver (`src/controller/ota.cpp`) with its own marker (`BuzzAirImage:buzzlight/esp32;`) and chip (classic ESP32): a controller image is refused as a BuzzLight image and the other way round, and the Hive refuses to start the wrong kind. A new image is on trial for a minute and is rolled back after three crashes. The console's Updates card has a **BuzzLight** row. The first flash with 0.20.0 (or later) is over USB (CH340 adapter, `pio run -e buzzlight -t upload --upload-port COMx`); the update image is about 1 MB, 4,484 chunks, roughly 100 s over the radio.
 
+## Christmas light shows (fw 1.8.0)
+
+Six holiday looks, for BuzzLight and the controllers alike, drawn by one shared file (`lib/common/show_xmas.h`, so the strip and the controllers can't drift apart):
+
+| Effect | Look on the 160-LED strip | On a row of controllers |
+| --- | --- | --- |
+| `candycane` | red and white stripes, 4 LEDs wide, rolling along | red / white alternating, rolling |
+| `bulbs` | old-style C9 string: one lit LED in three, red, green, blue, orange, gold, each glowing a little; colors step one bulb every 6 s | one bulb color each |
+| `twinkle` | warm-white fairy lights, each twinkling at its own pace | the same |
+| `redgreen` | red, dark, green, dark, marching (2 steps a second) | neighbours swap red and green |
+| `snow` | soft white flakes drifting down the strip over icy blue | the same, fewer flakes |
+| `tree` | evergreen with red, blue, orange and gold ornaments glowing, and white tinsel glints | every other one an ornament |
+
+- `{"buzzair":"show","effect":"christmas"}` plays all six in turn, 30 s each (`step_secs`), for an hour (`secs`, up to 12 h). Any single one works the same way: `{"buzzair":"show","effect":"tree","secs":14400}`.
+- `color` replaces the red of `candycane`, the warm white of `twinkle` and the green of `tree`; `period_ms` sets the speed.
+- **BuzzLight on its own:** a show now starts even with no controller on the air, as long as BuzzLight is (so the strip can be the Christmas lights while the controllers sit in a drawer). The Hive still has to be powered: BuzzLight follows its beacon.
+- **No Hive at all:** when BuzzLight hasn't heard the Hive for 60 s (after power-up, or after the Hive goes off), it plays the six Christmas shows by itself, 30 s each, until the Hive is back; then it goes dark and follows the Hive again (any Hive line ends it at once). So plugging in just the strip gives Christmas lights. Turn it off with `-DSTRIP_ALONE_XMAS=0`; `STRIP_ALONE_MS` and `STRIP_ALONE_STEP_MS` set the wait and the step.
+- The console's LED shows tab lists them after `sync`; BuzzTouch's remote has a **Christmas** button.
+- A controller or BuzzLight older than 1.8.0 takes these effects as a stop and stays dark for them. The Hive needs 1.8.0 to know the names.
+
 ## Checking it
 
 - Boot: white flash for 0.3 s, then dark. LED 0 blinks dim blue until

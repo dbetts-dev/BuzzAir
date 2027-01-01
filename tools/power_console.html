@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c0b09">
+<title>BuzzAir Bench Meter</title>
+<meta name="claude:search" content="A benchtop current and voltage meter console for a battery-powered game controller, drawn like a lab instrument. It shows big live readouts for current, voltage and power, oscilloscope-style traces with peak bands, per-state segments between marks and a measurement cursor. A scenario bar drives simulated data such as idle, armed, deep sleep and charging.">
+<!-- Fonts load without holding up the page: the meter's own network has no internet. -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter+Tight:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;
+--bg:#0c0b09;--panel:#1b1814;--well:#080706;--line:#ffffff12;--edge:#ffffff1f;
+--ink:#f4efe6;--soft:#d6ccbb;--muted:#968b79;
+--cur:#f2b630;--curband:#f2b63038;--volt:#2fd0b0;--pow:#b49bff;--ok:#4cff91;--warn:#ffb14a;--bad:#ff6b6b;
+--mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;--sans:"Inter Tight","Segoe UI",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.face{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 18px;background:linear-gradient(#1d1a15,#14120f);border-bottom:1px solid #000;box-shadow:inset 0 -1px 0 #ffffff0d;position:sticky;top:0;z-index:5}
+.mark{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--cur);display:grid;place-items:center;color:#1b1408;font-size:19px;box-shadow:0 0 0 3px #f2b63026}
+.mark b{font:700 18px var(--sans);letter-spacing:.01em}.mark b span{color:var(--cur)}
+.mark small{display:block;font:600 11px var(--mono);color:var(--muted)}
+.leds{display:flex;flex-wrap:wrap;gap:6px}
+.led{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:7px;background:var(--well);border:1px solid var(--edge);font:600 11.5px var(--mono);color:var(--soft);white-space:nowrap}
+.led i{width:8px;height:8px;border-radius:50%;background:#3a352d}
+.led i.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.led i.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.led i.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.led i.rec{background:var(--bad);box-shadow:0 0 8px var(--bad);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.led i.rec{animation:none}}
+.grow{flex:1}
+.keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.key{background:linear-gradient(#2a251f,#1f1b16);border:1px solid #ffffff24;border-bottom-color:#000;border-radius:8px;padding:0 13px;min-height:38px;cursor:pointer;font:600 13px var(--sans);color:var(--soft);box-shadow:0 1px 0 #ffffff0d inset}
+.key:hover{color:var(--ink);border-color:#ffffff3a}
+.key:focus-visible,.seg button:focus-visible,.chip:focus-visible,input:focus-visible{outline:2px solid var(--cur);outline-offset:1px}
+.key.on{color:var(--cur);border-color:var(--cur);background:#f2b6301a}
+.key.rec.on{color:var(--bad);border-color:var(--bad);background:#ff6b6b1a}
+a.key{display:inline-flex;align-items:center;text-decoration:none}
+.seg{display:inline-flex;border:1px solid #ffffff24;border-radius:8px;overflow-x:auto;max-width:100%;background:var(--well)}
+.seg button{white-space:nowrap;flex:none}
+.seg button{background:transparent;border:0;border-right:1px solid #ffffff14;padding:0 10px;min-height:34px;cursor:pointer;color:var(--muted);font:600 12px var(--mono)}
+.seg button:last-child{border-right:0}.seg button.on{background:#f2b63022;color:var(--cur)}
+main{padding:14px 18px 40px;max-width:1500px;margin:0 auto}
+.banner{display:none;border:1px solid var(--warn);background:#ffb14a14;color:var(--warn);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-weight:600}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.15fr);gap:10px;margin-bottom:12px}
+@media (max-width:1050px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.read{grid-template-columns:minmax(0,1fr)}.big{font-size:44px}}
+.ch{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 10px;position:relative;overflow:hidden}
+.ch::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--c)}
+.ch h3{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:600 12px var(--sans);color:var(--muted)}
+.ch h3 em{font:600 11px var(--mono);font-style:normal;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.big{font:700 clamp(30px,4.2vw,52px)/1.05 var(--mono);color:var(--c);letter-spacing:-.02em;margin:6px 0 8px;white-space:nowrap;text-shadow:0 0 18px color-mix(in srgb,var(--c) 35%,transparent)}
+.big small{font-size:.38em;color:var(--soft);font-weight:600;margin-left:6px;letter-spacing:0;text-shadow:none}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-top:1px solid var(--line);padding-top:8px}
+.trio div,.acc div{font:600 11px var(--sans);color:var(--muted)}
+.trio b{display:block;font:600 14px var(--mono);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin-top:6px}
+.acc b{display:block;font:700 22px/1.2 var(--mono);color:var(--ink);white-space:nowrap}
+.acc b small{font-size:12px;color:var(--soft);margin-left:3px}
+.acc input{width:62px;background:var(--well);border:1px solid #ffffff24;border-radius:6px;padding:1px 6px;font:13px var(--mono)}
+.scope{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 8px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px}
+.lab{font:600 11px var(--sans);color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{background:transparent;border:1px dashed #ffffff30;border-radius:999px;padding:4px 11px;min-height:32px;cursor:pointer;font:600 12px var(--mono);color:var(--soft)}
+.chip:hover{border-color:var(--cur);color:var(--cur)}
+.chip.on{border-style:solid;border-color:var(--cur);color:var(--cur);background:#f2b63014}
+.chips input{background:var(--well);border:1px solid #ffffff24;border-radius:8px;padding:0 10px;min-height:32px;width:140px;font-size:16px}
+.trace{position:relative;background:var(--well);border:1px solid #000;border-radius:10px;box-shadow:inset 0 0 0 1px #ffffff08,inset 0 0 40px #000;margin-bottom:8px}
+.trace .tag{position:absolute;left:62px;top:6px;font:600 11px var(--mono);pointer-events:none;display:flex;gap:12px}
+.trace .tag b{color:var(--c)}.trace .tag span{color:var(--muted)}
+canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
+#cvI{height:340px}#cvV{height:150px}
+@media (max-width:700px){#cvI{height:250px}#cvV{height:120px}}
+.hint{font-size:12.5px;color:var(--muted);margin:2px 2px 0}
+kbd{font:11px var(--mono);border:1px solid #ffffff30;border-radius:4px;padding:0 4px}
+.sim{display:none;background:linear-gradient(90deg,#f2b63012,transparent);border:1px solid #f2b63040;border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.sim .bar{margin:0}
+.sim p{margin:6px 0 0;font-size:13px;color:var(--soft)}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
+@media (max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.card h2{margin:0 0 8px;font:600 14px var(--sans);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card h2 .sub{font-weight:500;color:var(--muted);font-size:12.5px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font:13px var(--mono)}
+th{text-align:right;color:var(--muted);font:600 11px var(--sans);padding:5px 8px;border-bottom:1px solid #ffffff22;white-space:nowrap}
+td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr.cur td{color:var(--cur)}tbody tr{cursor:pointer}tbody tr:hover td{background:#ffffff07}
+td .bar2{display:inline-block;height:6px;border-radius:3px;background:var(--cur);vertical-align:middle;margin-right:6px;opacity:.8}
+.empty{color:var(--muted);font-size:13px;padding:6px 2px}
+.meas{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font:13px var(--mono)}
+.meas span:nth-child(odd){color:var(--muted);font-family:var(--sans)}
+.log{font:12px/1.55 var(--mono);color:var(--soft);max-height:220px;overflow:auto;white-space:pre-wrap}
+.log .ts{color:var(--muted)}
+.form{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.form input{background:var(--well);border:1px solid #ffffff24;border-radius:8px;padding:0 10px;min-height:36px;width:150px;font-size:16px}
+.tip{position:fixed;pointer-events:none;background:#090807f2;border:1px solid #ffffff30;border-radius:9px;padding:8px 10px;font:12px/1.5 var(--mono);display:none;z-index:20;min-width:170px}
+.tip b{font-size:14px}.tip .k{display:inline-block;width:14px;border-top:2px solid;vertical-align:middle;margin-right:6px}.tip .t{color:var(--muted)}
+.foot{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+@media(max-width:600px){main{padding:10px 10px 30px}.face{padding:8px 10px}.chips input{width:120px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7.5em;text-align:start}
+ .stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-family:var(--sans)}}
+</style>
+</head>
+<body>
+<header class="face">
+  <div class="mark"><div class="logo" aria-hidden="true">&#9889;</div><div><b>BuzzAir <span>Bench Meter</span></b><small id="model">INA228 · 15 mΩ shunt</small></div></div>
+  <div class="leds" aria-label="Status">
+    <span class="led" title="Data link"><i id="lLink"></i><span id="tLink">LINK</span></span>
+    <span class="led" title="INA228 readings per second; about 580 means none missed"><i id="lAcq"></i><span id="tAcq">ACQ</span></span>
+    <span class="led" title="Wi-Fi"><i id="lNet"></i><span id="tNet">WI-FI</span></span>
+    <span class="led" id="recLed" title="Recording"><i id="lRec"></i><span>REC</span></span>
+  </div>
+  <span class="grow"></span>
+  <div class="keys">
+    <div class="seg" id="chans" role="group" aria-label="Channel" style="display:none" title="Two INA228s: A at 0x40, B at 0x41">
+      <button data-ch="A" class="on">A</button><button data-ch="B">B</button>
+    </div>
+    <div class="seg" role="group" aria-label="Line rate">
+      <button data-rate="s" class="on" title="One line every 100 ms">100 ms</button>
+      <button data-rate="f" title="One line every 10 ms: radio bursts in detail">10 ms</button>
+    </div>
+    <button class="key" id="btnPause" title="Freeze the traces (Space)">Hold</button>
+    <input id="runName" class="cap-record" value="run" aria-label="Recording name" style="width:96px;background:var(--well);border:1px solid #ffffff24;border-radius:8px;padding:0 10px;min-height:38px;font-size:16px">
+    <button class="key rec cap-record" id="btnRec" title="Save to docs/test-reports/">● Record</button>
+    <a class="key cap-csv" id="btnCsv" href="/api/csv" title="Download everything the meter holds as CSV">CSV</a>
+    <button class="key cap-live" id="btnReset" title="Clear and restart the meter's clock, mAh and mWh">Reset</button>
+  </div>
+</header>
+<main>
+  <div class="banner" id="banner"></div>
+
+  <section class="sim" id="simBar" aria-label="Simulator">
+    <div class="bar">
+      <span class="lab">Simulated controller</span>
+      <div class="chips" id="scen"></div>
+      <span class="grow"></span>
+      <button class="key" id="btnSeq" title="Run each state for 20 s, with marks">Run test sequence</button>
+    </div>
+    <p id="scenNote"></p>
+  </section>
+
+  <section class="read" aria-label="Readouts">
+    <div class="ch" style="--c:var(--cur)"><h3>Current <em id="rIwin">now</em></h3><div class="big" id="rI">–</div>
+      <div class="trio"><div>Average<b id="rIavg">–</b></div><div>Peak<b id="rIpk">–</b></div><div>Floor<b id="rImin">–</b></div></div></div>
+    <div class="ch" style="--c:var(--volt)"><h3>Voltage <em>cell</em></h3><div class="big" id="rV">–</div>
+      <div class="trio"><div>Average<b id="rVavg">–</b></div><div>Low<b id="rVlo">–</b></div><div>High<b id="rVhi">–</b></div></div></div>
+    <div class="ch" style="--c:var(--pow)"><h3>Power <em>V × I</em></h3><div class="big" id="rP">–</div>
+      <div class="trio"><div>Average<b id="rPavg">–</b></div><div>Die temp<b id="rTemp">–</b></div><div>Readings<b id="rConv">–</b></div></div></div>
+    <div class="ch" style="--c:#ffffff55"><h3>Totals <em>since reset</em></h3>
+      <div class="acc">
+        <div>Charge<b id="rMah">–</b></div><div>Energy<b id="rMwh">–</b></div>
+        <div>Runtime est.<b id="rRun">–</b><span><input id="cap" type="number" min="50" step="50" value="700" aria-label="Cell capacity, mAh"> mAh</span></div>
+        <div>Elapsed<b id="rTime">–</b><span id="rLines"></span></div>
+      </div></div>
+  </section>
+
+  <section class="scope" aria-label="Traces">
+    <div class="bar">
+      <span class="lab">Time</span>
+      <div class="seg" id="spans" role="group" aria-label="Time window">
+        <button data-span="10">10 s</button><button data-span="30">30 s</button><button data-span="120" class="on">2 min</button>
+        <button data-span="600">10 min</button><button data-span="1800">30 min</button><button data-span="3600">1 h</button><button data-span="0">All</button>
+      </div>
+      <span class="lab">Scale</span>
+      <div class="seg" id="scales" role="group" aria-label="Current scale">
+        <button data-scale="peak" class="on">peaks</button><button data-scale="avg">average</button><button data-scale="zero">from 0</button>
+      </div>
+      <span class="grow"></span>
+      <div class="chips">
+        <span class="lab">Mark</span>
+        <button class="chip" data-mark="idle">idle</button><button class="chip" data-mark="armed">armed</button>
+        <button class="chip" data-mark="no hive">no hive</button><button class="chip" data-mark="LED show">LED show</button>
+        <button class="chip" data-mark="sleep">sleep</button>
+        <input id="markName" placeholder="label, Enter" aria-label="Mark label">
+      </div>
+    </div>
+    <div class="trace" style="--c:var(--cur)"><div class="tag"><b id="tagI">CH1 current</b><span id="iDiv"></span></div><canvas id="cvI" aria-label="Current trace"></canvas></div>
+    <div class="trace" style="--c:var(--volt)"><div class="tag"><b id="tagV">CH2 voltage</b><span id="vDiv"></span></div><canvas id="cvV" aria-label="Voltage trace"></canvas></div>
+    <p class="hint">Line = average, band = lowest to highest reading in each step. Hover to read, drag to measure, scroll to zoom. <kbd>Space</kbd> hold, <kbd>Esc</kbd> clear, <kbd>M</kbd> mark, <kbd>←</kbd><kbd>→</kbd> move while held.</p>
+  </section>
+
+  <div class="cols">
+    <div class="card">
+      <h2>Segments <span class="sub">each mark to the next</span><span class="grow"></span><button class="chip" id="btnCopy">copy table</button></h2>
+      <div id="segs" class="scroll"></div>
+    </div>
+    <div>
+      <div class="card"><h2>Measure <span class="sub" id="selSub">drag on a trace</span></h2><div id="sel" class="empty">Nothing selected.</div></div>
+      <div class="card" id="netCard">
+        <h2>Wi-Fi and updates <span class="sub" id="netSub"></span></h2>
+        <div class="meas" id="netState"></div>
+        <div id="netDevice" style="display:none"><div class="keys" style="margin-top:10px"><a class="key" href="/wifi">Wi-Fi settings</a><a class="key" href="/update">Firmware update</a><a class="key" href="/setup">Setup page</a></div></div>
+        <div id="netLaptop" style="display:none">
+          <p class="hint">Over USB you can save a network here. On the meter's own Wi-Fi page the password never leaves the meter.</p>
+          <div class="form"><input id="wSsid" placeholder="network" aria-label="Wi-Fi network" autocomplete="off"><input id="wPass" type="password" placeholder="password" aria-label="Wi-Fi password" autocomplete="off"><button class="chip" id="btnWifi">save</button></div>
+          <div class="keys"><button class="key" id="btnOtaOn">Wi-Fi on</button><button class="key" id="btnOtaOff">Wi-Fi off</button></div>
+        </div>
+      </div>
+      <div class="card"><h2>Meter log</h2><div class="log" id="log"></div></div>
+    </div>
+  </div>
+  <p class="foot" id="foot">BuzzAir Bench Meter</p>
+</main>
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+{
+"use strict";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {cur:css('--cur'), band:css('--curband'), volt:css('--volt'), mark:css('--soft'), muted:css('--muted'), mono:css('--mono')};
+const SIM = !!(window.BENCH_SIM || /[?&]sim\b/.test(location.search) || location.hash === '#sim' || location.protocol === 'file:');
+
+// ---- data ----------------------------------------------------------------
+// Channel A, and channel B (a second INA228 at 0x41, meter fw 3.1+) on
+// the same time axis. D is whichever channel the page shows.
+const DA = {t:[], ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+const DB = {t:DA.t, ma:[], peak:[], min:[], v:[], mw:[], mah:[], mwh:[]};
+let D = DA, chan = 'A', hasB = false;
+try { if (localStorage.getItem('bzp.chan') === 'B') chan = 'B'; } catch(e){}
+let marks = [], next = 0, epoch = -1, live = true, status = {}, logLines = [];
+let paused = false, span = 120, viewEnd = null, scaleMode = 'peak', sel = null, hoverT = null;
+function resetData(){ for (const k in DA) DA[k].length = 0; for (const k in DB) DB[k].length = 0; sel = null; viewEnd = null; }
+function setChan(c){ chan = c; try { localStorage.setItem('bzp.chan', c); } catch(e){} useChan(); draw(); }
+function useChan(){ D = (chan==='B' && hasB) ? DB : DA;
+  document.querySelectorAll('[data-ch]').forEach(b=>b.classList.toggle('on', b.dataset.ch===(D===DB?'B':'A')));
+  $('chans').style.display = hasB ? '' : 'none';
+  const nm = hasB ? `Cell ${D===DB?'B':'A'} ` : 'CH1 ';
+  $('tagI').textContent = nm + 'current'; $('tagV').textContent = (hasB ? nm : 'CH2 ') + 'voltage'; }
+
+async function poll(){
+  let again = 400;
+  try {
+    const r = await fetch(`/api/data?since=${next}&epoch=${epoch}`, {cache:'no-store'});
+    const j = await r.json();
+    if (j.epoch !== epoch){ resetData(); epoch = j.epoch; }
+    const n0 = DA.t.length;
+    for (const k in DA){ const a = j.data[k]; if (a) for (let i=0;i<a.length;i++) DA[k].push(a[i]); }
+    if (j.data.ma2 && !hasB){ hasB = true; }
+    for (const k in DB){ if (k==='t') continue; const a = j.data[k+'2'];
+      // Keep B's arrays as long as the time axis, with gaps where it had no B.
+      const col = DB[k]; while (col.length < n0) col.push(null);
+      if (a) for (let i=0;i<a.length;i++) col.push(a[i]); while (col.length < DA.t.length) col.push(null); }
+    useChan();
+    next = j.next; marks = j.marks; live = j.live; status = j.status; logLines = j.log;
+    if (j.more) again = 0;
+    if (!live && D.t.length && !poll.once){ setSpan(0); poll.once = true; }
+    showStatus(); showLog(); draw();
+  } catch(e){ status = {error:'no link'}; showStatus(); again = 1500; }
+  setTimeout(poll, again);
+}
+
+// ---- helpers ---------------------------------------------------------------
+function lowerBound(a, x){ let lo=0, hi=a.length; while(lo<hi){ const m=(lo+hi)>>1; if(a[m]<x) lo=m+1; else hi=m; } return lo; }
+function fmtT(s){ if (s==null||!isFinite(s)) return '–'; s=Math.max(0,s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60, fine = span && span<=30;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(Math.floor(x)).padStart(2,'0')}` : `${m}:${x.toFixed(fine?1:0).padStart(fine?4:2,'0')}`; }
+function fmtDur(s){ if(!isFinite(s)) return '–'; if (s<60) return s.toFixed(1)+' s'; if (s<3600) return (s/60).toFixed(1)+' min'; return (s/3600).toFixed(2)+' h'; }
+function fmtH(h){ if(!isFinite(h)||h<=0) return '–'; if (h<1) return Math.round(h*60)+' min'; if (h<48) return h.toFixed(1)+' h'; if (h<24*90) return (h/24).toFixed(1)+' d'; return '> 90 d'; }
+const nf = (x,d) => x==null||!isFinite(x) ? '–' : x.toFixed(d);
+// Current with sensible digits from µA to amps.
+function fI(x){ if (x==null||!isFinite(x)) return ['–','']; const a=Math.abs(x); if (a<1) return [(x*1000).toFixed(0),'µA']; if (a<10) return [x.toFixed(3),'mA']; if (a<1000) return [x.toFixed(a<100?2:1),'mA']; return [(x/1000).toFixed(3),'A']; }
+const fIs = x => fI(x).join(' ');
+function fP(x){ if (x==null||!isFinite(x)) return ['–','']; const a=Math.abs(x); if (a<1) return [(x*1000).toFixed(0),'µW']; if (a<1000) return [x.toFixed(a<100?1:0),'mW']; return [(x/1000).toFixed(2),'W']; }
+const capMah = () => +$('cap').value || 700;
+
+// Time-weighted stats over lines [i0, i1): each line covers the time since
+// the previous one (gaps over 1 s count as 1 s).
+function stats(i0, i1){
+  const t=D.t, n=i1-i0; if (n<=0) return null;
+  let w=0, sA=0, sW=0, sV=0, wV=0, pk=-Infinity, lo=Infinity, vLo=Infinity, vHi=-Infinity, pkT=null;
+  for (let i=i0;i<i1;i++){
+    let dt = i>0 ? t[i]-t[i-1] : (i+1<t.length ? t[i+1]-t[i] : 0.1);
+    if (!(dt>0)) dt = 0; if (dt>1) dt = 1;
+    const a = D.ma[i]; w += dt; sA += a*dt;
+    const p = D.peak[i] ?? a, m = D.min[i] ?? a;
+    if (p>pk){ pk=p; pkT=t[i]; } if (m<lo) lo=m;
+    const v = D.v[i]; if (v!=null && v>0.3){ sV+=v*dt; wV+=dt; if(v<vLo)vLo=v; if(v>vHi)vHi=v; }
+    const mw = D.mw[i] ?? (v!=null ? a*v : null); if (mw!=null) sW += mw*dt;
+  }
+  const dur = t[i1-1] - (i0>0 ? t[i0-1] : t[i0]) || w;
+  let mah = sA/3600;
+  const a0 = i0>0 ? D.mah[i0-1] : null, a1 = D.mah[i1-1];
+  if (a0!=null && a1!=null) mah = a1-a0;
+  else if (i0===0 && a1!=null && D.mah[0]!=null){ const dt0 = t.length>1 ? Math.min(1, t[1]-t[0]) : 0.1; mah = a1 - D.mah[0] + D.ma[0]*dt0/3600; }
+  return {n, dur, avg: w? sA/w : D.ma[i0], peak:pk, peakT:pkT, min:lo, vAvg: wV? sV/wV : null, vLo, vHi, mw: w? sW/w : null, mah};
+}
+const range = (t0,t1) => [lowerBound(D.t, t0), lowerBound(D.t, t1+1e-9)];
+function view(){
+  const n = D.t.length; if (!n) return [0, span||10];
+  const last = D.t[n-1], first = D.t[0];
+  if (span===0) return [first, Math.max(last, first+1)];
+  const end = (paused && viewEnd!=null) ? viewEnd : last;
+  return [end-span, end];
+}
+
+// ---- traces ------------------------------------------------------------------
+const PAD = {l:58, r:12, t:26, b:22};
+function setupCanvas(cv){
+  const dpr = window.devicePixelRatio||1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  return {g, w, h, pw: w-PAD.l-PAD.r, ph: h-PAD.t-PAD.b};
+}
+function niceTicks(lo, hi, count){
+  const raw = (hi-lo)/count, mag = Math.pow(10, Math.floor(Math.log10(raw||1)));
+  const step = [1,2,2.5,5,10].map(f=>f*mag).find(s=>s>=raw) || mag*10;
+  const out = []; for (let v=Math.ceil(lo/step)*step; v<=hi+1e-9; v+=step) out.push(+v.toFixed(6));
+  return {ticks: out, step};
+}
+function buckets(i0, i1, t0, t1, pw, key, loKey, hiKey){
+  const out = [], perPx = (t1-t0)/pw;
+  if (i1-i0 <= pw*1.5){
+    for (let i=i0;i<i1;i++){ const y=D[key][i]; if (y==null) continue;
+      out.push({t:D.t[i], y, lo: loKey? (D[loKey][i] ?? y): y, hi: hiKey? (D[hiKey][i] ?? y): y}); }
+    return out;
+  }
+  let b = null;
+  const fin = b => ({t:(b.t0+b.t1)/2, y:b.s/b.n, lo:b.lo, hi:b.hi});
+  for (let i=i0;i<i1;i++){
+    const y = D[key][i]; if (y==null) continue;
+    const col = Math.floor((D.t[i]-t0)/perPx);
+    if (!b || b.col!==col){ if (b) out.push(fin(b)); b = {col, s:0, n:0, lo:Infinity, hi:-Infinity, t0:D.t[i], t1:D.t[i]}; }
+    b.s += y; b.n++; const lo = loKey? (D[loKey][i] ?? y): y, hi = hiKey? (D[hiKey][i] ?? y): y;
+    if (lo<b.lo) b.lo=lo; if (hi>b.hi) b.hi=hi; b.t1 = D.t[i];
+  }
+  if (b) out.push(fin(b));
+  return out;
+}
+function unitStep(s, unit){ if (unit==='mA') return fIs(s).replace(/\.0+ /,' ')+'/div'; return (s<1 ? (s*1000).toFixed(0)+' mV' : s.toFixed(1)+' V')+'/div'; }
+function tStep(s){ return s<1 ? (s*1000).toFixed(0)+' ms/div' : s<60 ? (+s.toFixed(1))+' s/div' : (+(s/60).toFixed(1))+' min/div'; }
+
+function drawTrace(cv, key, loKey, hiKey, color, bandColor, unit, minSpan, tagId){
+  const {g, w, h, pw, ph} = setupCanvas(cv);
+  const [t0, t1] = view();
+  const [i0, i1] = range(t0, t1);
+  const pts = buckets(Math.max(0,i0-1), Math.min(D.t.length, i1+1), t0, t1, pw, key, loKey, hiKey);
+  let lo = Infinity, hi = -Infinity;
+  const avgOnly = key==='ma' && scaleMode==='avg';
+  for (const p of pts){ const a = avgOnly ? p.y : p.lo, b = avgOnly ? p.y : p.hi; if (a<lo) lo=a; if (b>hi) hi=b; }
+  if (!isFinite(lo)){ lo=0; hi=minSpan*5; }
+  if (key==='ma' && scaleMode==='zero'){ lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  if (hi-lo < minSpan){ const c=(hi+lo)/2; lo=c-minSpan/2; hi=c+minSpan/2; }
+  const pad = (hi-lo)*0.08; if (!(key==='ma'&&scaleMode==='zero'&&lo===0)) lo -= pad; hi += pad;
+  const X = t => PAD.l + (t-t0)/(t1-t0)*pw, Y = v => PAD.t + (1-(v-lo)/(hi-lo))*ph;
+  cv._map = {t0, t1, pw};
+  g.font = '11px ' + C.mono;
+  const yt = niceTicks(lo, hi, Math.max(3, Math.floor(ph/42)));
+  const xt = niceTicks(t0, t1, Math.max(4, Math.floor(pw/100)));
+  g.strokeStyle = '#ffffff10'; g.lineWidth = 1;
+  g.textAlign='right'; g.textBaseline='middle'; g.fillStyle = C.muted;
+  for (const v of yt.ticks){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(PAD.l,y); g.lineTo(w-PAD.r,y); g.stroke();
+    const dec = yt.step<0.01?3:yt.step<0.1?2:yt.step<1?1:0;
+    g.fillText(unit==='mA' && yt.step<0.5 && Math.abs(hi)<1 ? (v*1000).toFixed(0)+'µ' : v.toFixed(dec), PAD.l-8, y); }
+  g.textAlign='center'; g.textBaseline='top';
+  for (const t of xt.ticks){ if (t<0) continue; const x=Math.round(X(t))+.5; g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke(); g.fillText(fmtT(t), x, PAD.t+ph+5); }
+  // minor graticule dots, like a scope
+  g.fillStyle = '#ffffff1a';
+  for (const v of yt.ticks){ const y0 = Y(v); for (let t=xt.ticks[0]-xt.step; t<=t1; t+=xt.step) for (let k=1;k<5;k++){ const x = X(t + xt.step*k/5); if (x>PAD.l && x<PAD.l+pw) g.fillRect(x, y0-0.5, 1, 1); } }
+  if (unit==='mA' && lo<0 && hi>0){ g.strokeStyle='#ffffff40'; g.setLineDash([2,3]); const y=Math.round(Y(0))+.5; g.beginPath(); g.moveTo(PAD.l,y); g.lineTo(w-PAD.r,y); g.stroke(); g.setLineDash([]); }
+  $(tagId).textContent = `${unitStep(yt.step, unit)} · ${tStep(xt.step)}`;
+
+  g.save(); g.beginPath(); g.rect(PAD.l, PAD.t, pw, ph); g.clip();
+  if (sel){ const a=X(sel[0]), b=X(sel[1]); g.fillStyle='#ffffff12'; g.fillRect(Math.min(a,b), PAD.t, Math.abs(b-a), ph);
+    g.strokeStyle='#ffffff66'; g.setLineDash([3,3]); for (const x of [a,b]){ g.beginPath(); g.moveTo(Math.round(x)+.5,PAD.t); g.lineTo(Math.round(x)+.5,PAD.t+ph); g.stroke(); } g.setLineDash([]); }
+  if (pts.length && bandColor){
+    g.fillStyle = bandColor; g.beginPath();
+    pts.forEach((p,k)=>{ const x=X(p.t), y=Y(p.hi); k? g.lineTo(x,y) : g.moveTo(x,y); });
+    for (let k=pts.length-1;k>=0;k--) g.lineTo(X(pts[k].t), Y(pts[k].lo));
+    g.closePath(); g.fill();
+  }
+  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin='round'; g.shadowColor = color; g.shadowBlur = 6; g.beginPath();
+  pts.forEach((p,k)=>{ const x=X(p.t), y=Y(p.y); const brk = k && (p.t - pts[k-1].t) > Math.max(2, (t1-t0)/pw*4); (k===0||brk) ? g.moveTo(x,y) : g.lineTo(x,y); });
+  g.stroke(); g.shadowBlur = 0;
+  g.setLineDash([4,4]); g.strokeStyle = '#d6ccbb88'; g.lineWidth = 1; g.fillStyle = C.mark; g.textAlign='left'; g.textBaseline='top';
+  let lastX = -1e9, row = 0;
+  for (const m of [...marks].sort((a,b)=>a.t-b.t)){ if (m.t<t0||m.t>t1) continue; const x=Math.round(X(m.t))+.5;
+    g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke();
+    if (key==='ma'){ row = (x - lastX < 90) ? (row+1)%4 : 0; lastX = x; g.fillText(m.label, x+4, PAD.t+3+row*13); } }
+  g.setLineDash([]);
+  if (hoverT!=null && hoverT>=t0 && hoverT<=t1){ const x=Math.round(X(hoverT))+.5; g.strokeStyle='#ffffff77'; g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,PAD.t+ph); g.stroke(); }
+  g.restore();
+  return {i0, i1};
+}
+let rafPending = false;
+function draw(){ if (rafPending) return; rafPending = true; requestAnimationFrame(()=>{ rafPending=false; drawNow(); }); }
+function drawNow(){
+  const r = drawTrace($('cvI'), 'ma', 'min', 'peak', C.cur, C.band, 'mA', 0.5, 'iDiv');
+  drawTrace($('cvV'), 'v', null, null, C.volt, null, 'V', 0.02, 'vDiv');
+  readouts(r.i0, r.i1); showSegments(); showSelection();
+}
+
+// ---- readouts ------------------------------------------------------------------
+function setBig(id, pair){ const el=$(id); el.textContent = pair[0]; if (pair[1]){ const s=document.createElement('small'); s.textContent=pair[1]; el.appendChild(s); } }
+function readouts(i0, i1){
+  const n = D.t.length, [t0,t1] = view();
+  $('rIwin').textContent = span===0 ? 'stats: whole run' : `stats: last ${fmtDur(t1-t0)}`+(paused?', held':'');
+  if (!n){ ['rI','rV','rP'].forEach(k=>setBig(k,['–',''])); return; }
+  const L = n-1, s = stats(i0, i1) || {};
+  setBig('rI', fI(D.ma[L])); setBig('rV', [nf(D.v[L],3),'V']); setBig('rP', fP(D.mw[L] ?? D.ma[L]*D.v[L]));
+  $('rIavg').textContent = fIs(s.avg); $('rIpk').textContent = fIs(s.peak); $('rImin').textContent = fIs(s.min);
+  $('rVavg').textContent = nf(s.vAvg,3); $('rVlo').textContent = isFinite(s.vLo)? nf(s.vLo,3) : '–'; $('rVhi').textContent = isFinite(s.vHi)? nf(s.vHi,3) : '–';
+  $('rPavg').textContent = fP(s.mw).join(' ');
+  const inf = status.info || {};
+  $('rTemp').textContent = inf.temp_C && inf.temp_C!=='nan' ? (+inf.temp_C).toFixed(1)+' °C' : '–';
+  const cs = D===DB ? inf.conv_s_b : inf.conv_s;
+  $('rConv').textContent = cs && cs!=='0' ? cs+'/s' : '–';
+  if (hasB){ const La = DA.ma.length-1, Lb = DB.ma.length-1;
+    document.querySelector('[data-ch=A]').textContent = 'A ' + fIs(DA.ma[La]);
+    document.querySelector('[data-ch=B]').textContent = 'B ' + fIs(DB.ma[Lb]); }
+  setBig('rMah', [nf(D.mah[L], Math.abs(D.mah[L])<10?3:1),'mAh']); setBig('rMwh', [nf(D.mwh[L], Math.abs(D.mwh[L])<10?2:0),'mWh']);
+  $('rRun').textContent = s.avg<0 ? 'charging' : fmtH(capMah()/s.avg);
+  $('rTime').textContent = fmtT(D.t[L]); $('rLines').textContent = `${n.toLocaleString()} lines`;
+}
+
+function segmentRows(){
+  const rows = [], n = D.t.length; if (!n || !marks.length) return rows;
+  const ms = [...marks].sort((a,b)=>a.t-b.t);
+  for (let k=0;k<ms.length;k++){
+    const a = ms[k].t, b = k+1<ms.length ? ms[k+1].t : D.t[n-1];
+    const s = stats(lowerBound(D.t, a+1e-9), lowerBound(D.t, b+1e-9));
+    if (s) rows.push({label: ms[k].label, from:a, to:b, cur: k===ms.length-1, s});
+  }
+  return rows;
+}
+function showSegments(){
+  const box = $('segs'), rows = segmentRows();
+  box.textContent = '';
+  if (!rows.length){ const p=document.createElement('div'); p.className='empty';
+    p.textContent = 'No marks yet. Press a mark (idle, armed, ...) each time the controller changes state; each segment runs to the next mark.'; box.appendChild(p); return; }
+  const maxAvg = Math.max(...rows.map(r=>Math.abs(r.s.avg)||0), 1);
+  const tb = document.createElement('table'); tb.className='stack';
+  const hd = ['State','From','Length','Average','Peak','Floor','Avg V','mAh','Runtime'];
+  const th = tb.createTHead().insertRow(); hd.forEach(h=>{ const c=document.createElement('th'); c.textContent=h; th.appendChild(c); });
+  const body = tb.createTBody();
+  for (const r of rows){
+    const s = r.s, row = body.insertRow(); if (r.cur) row.className='cur';
+    const vals = [r.label + (r.cur?' (now)':''), fmtT(r.from), fmtDur(s.dur), fIs(s.avg), fIs(s.peak), fIs(s.min), nf(s.vAvg,3), nf(s.mah,3), s.avg<0?'charging':fmtH(capMah()/s.avg)];
+    vals.forEach((v,k)=>{ const c=row.insertCell(); c.dataset.l=hd[k];
+      if (k===3){ const b=document.createElement('span'); b.className='bar2'; b.style.width = Math.max(2, Math.round(36*Math.abs(s.avg)/maxAvg))+'px'; c.appendChild(b); }
+      c.appendChild(document.createTextNode(v)); });
+    row.title='Measure this segment';
+    row.onclick = () => { sel=[r.from, r.to]; draw(); };
+  }
+  box.appendChild(tb);
+}
+function showSelection(){
+  const box = $('sel'); box.textContent = '';
+  if (!sel || Math.abs(sel[1]-sel[0])<0.05){ box.className='empty'; box.textContent='Nothing selected.'; $('selSub').textContent='drag on a trace'; return; }
+  const a=Math.min(...sel), b=Math.max(...sel), [i0,i1]=range(a,b), s=stats(i0,i1);
+  $('selSub').textContent = `${fmtT(a)} to ${fmtT(b)}`;
+  if (!s){ box.className='empty'; box.textContent='No lines in that stretch.'; return; }
+  box.className='meas';
+  const items = [['Length', fmtDur(b-a)], ['Average', fIs(s.avg)], ['Peak', fIs(s.peak)+' at '+fmtT(s.peakT)], ['Floor', fIs(s.min)],
+    ['Charge', nf(s.mah,4)+' mAh'], ['Power', fP(s.mw).join(' ')], ['Cell', s.vAvg? `${nf(s.vAvg,3)} V (${nf(s.vLo,3)} to ${nf(s.vHi,3)})`:'–'],
+    ['Runtime', s.avg<0 ? 'charging' : fmtH(capMah()/s.avg)+` on ${capMah()} mAh`], ['Lines', s.n.toLocaleString()]];
+  for (const [k,v] of items){ const x=document.createElement('span'); x.textContent=k; const y=document.createElement('span'); y.textContent=v; box.append(x,y); }
+}
+const led = (id, cls) => { $(id).className = cls || ''; };
+function showStatus(){
+  const inf = status.info || {}, caps = status.caps || {record: !SIM && live && !status.error};
+  if (status.error){ led('lLink','bad'); $('tLink').textContent = status.error.toUpperCase(); }
+  else if (!live){ led('lLink','warn'); $('tLink').textContent = 'REPLAY'; }
+  else if (!status.connected){ led('lLink','bad'); $('tLink').textContent = 'NO METER'; }
+  else if (!status.receiving){ led('lLink','warn'); $('tLink').textContent = 'NO DATA'; }
+  else { led('lLink','ok'); $('tLink').textContent = SIM ? 'SIM' : 'LINK'; }
+  const conv = +inf.conv_s;
+  led('lAcq', !conv ? '' : conv >= 560 ? 'ok' : 'warn'); $('tAcq').textContent = conv ? `${conv}/s` : 'ACQ';
+  const wifi = inf.wifi || 'off';
+  led('lNet', wifi==='on' ? 'ok' : (wifi==='ap' || wifi==='joining') ? 'warn' : '');
+  $('tNet').textContent = wifi==='on' ? `WI-FI ${inf.band||''}`.trim() : wifi==='ap' ? 'OWN AP' : wifi==='joining' ? 'JOINING' : 'RADIO OFF';
+  led('lRec', status.recording ? 'rec' : '');
+  $('recLed').style.display = caps.record ? '' : 'none';
+  document.querySelectorAll('.cap-record').forEach(e=>e.style.display = caps.record ? '' : 'none');
+  document.querySelectorAll('.cap-csv').forEach(e=>e.style.display = caps.csv ? '' : 'none');
+  document.querySelectorAll('.cap-live').forEach(e=>e.style.display = live ? '' : 'none');
+  $('btnRec').classList.toggle('on', !!status.recording);
+  $('btnRec').textContent = status.recording ? '■ Stop' : '● Record';
+  $('btnRec').title = status.rec_path ? (status.recording ? 'Recording to ' : 'Last saved to ') + status.rec_path : 'Save to docs/test-reports/';
+  $('model').textContent = [inf.fw ? 'fw '+inf.fw : null, inf.chip, 'INA228 · 15 mΩ'].filter(Boolean).join(' · ');
+  const fast = inf.line_ms === '10';
+  document.querySelectorAll('[data-rate]').forEach(b=>b.classList.toggle('on', (b.dataset.rate==='f')===fast));
+  const ban = $('banner'); let msg = '';
+  if (inf.ina === '0') msg = 'The meter can\'t see the INA228: check the STEMMA QT cable and SDA/SCL pins.';
+  else if (conv && conv < 500) msg = `Only ${conv} readings/s (about 580 expected): short bursts may be missed. mAh and mWh stay exact.`;
+  else if (live && status.connected && status.columns && !status.columns.includes('min_mA')) msg = 'The meter runs firmware 1.x: the floor band, mWh and 10 ms mode need fw 2.0 or later.';
+  ban.style.display = msg ? 'block' : 'none'; ban.textContent = msg;
+  const box = $('netState'); box.textContent = '';
+  let rows = [['Wi-Fi', wifi==='on' ? `on ${inf.net||''}, ${inf.ip||''}${inf.rssi? ', '+inf.rssi+' dBm':''}` : wifi==='ap' ? `own network ${inf.ap_name||''}, ${inf.ip||'192.168.4.1'}` : wifi==='joining' ? `joining ${inf.net||''}` : 'off (radio off)'],
+    ['Address', inf.host ? `http://${inf.host}` : '–'], ['Band', inf.band ? (inf.band==='5G' ? '5 GHz (clear of the Hive)' : '2.4 GHz') : '–']];
+  if (!inf.wifi) rows = [['Wi-Fi', 'needs meter fw 3.0']];
+  for (const [k,v] of rows){ const x=document.createElement('span'); x.textContent=k; const y=document.createElement('span'); y.textContent=v; box.append(x,y); }
+  $('netSub').textContent = SIM ? 'simulated' : caps.setup ? 'on the meter' : 'over USB';
+  $('netDevice').style.display = caps.setup ? '' : 'none';
+  $('netLaptop').style.display = (!caps.setup && live && !SIM) ? '' : 'none';
+  $('foot').textContent = SIM ? 'Simulated data: a model of controller #31 on a 700 mAh cell, not a real measurement.' : `BuzzAir Bench Meter · ${status.source || ''}`;
+}
+let logSig = '';
+function showLog(){
+  const lines = logLines || [];
+  const sig = lines.length + '|' + (lines.length? lines[lines.length-1].join('') : '');
+  if (sig===logSig) return; logSig = sig;
+  const box = $('log'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 8; box.textContent = '';
+  const meterClock = status.clock === 'meter';
+  for (const [t, s] of lines){ const d=document.createElement('div'); const ts=document.createElement('span'); ts.className='ts';
+    ts.textContent = (meterClock ? fmtT(t) : new Date(t*1000).toLocaleTimeString()) + '  '; d.append(ts, document.createTextNode(s)); box.appendChild(d); }
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// ---- pointer ------------------------------------------------------------------
+const tip = $('tip');
+function nearest(t){ const i = lowerBound(D.t, t); if (i<=0) return 0; if (i>=D.t.length) return D.t.length-1; return (t-D.t[i-1] < D.t[i]-t) ? i-1 : i; }
+function tAt(cv, clientX){ const m=cv._map, x=clientX-cv.getBoundingClientRect().left; return m.t0 + (Math.max(PAD.l,Math.min(PAD.l+m.pw,x))-PAD.l)/m.pw*(m.t1-m.t0); }
+function showTip(ev, cv){
+  const m = cv._map; if (!m || !D.t.length){ tip.style.display='none'; return; }
+  const x = ev.clientX - cv.getBoundingClientRect().left;
+  if (x < PAD.l || x > PAD.l + m.pw){ hoverT=null; tip.style.display='none'; draw(); return; }
+  const t = tAt(cv, ev.clientX), perPx = (m.t1-m.t0)/m.pw, [i0,i1] = range(t-perPx/2, t+perPx/2);
+  let s, at;
+  if (i1-i0 > 1){ s = stats(i0,i1); at = `${fmtT(D.t[i0])} – ${fmtT(D.t[i1-1])} (${i1-i0} lines)`; hoverT = t; }
+  else { const i = nearest(t); s = {avg:D.ma[i], peak:D.peak[i]??D.ma[i], min:D.min[i]??D.ma[i], vAvg:D.v[i], mw:D.mw[i]}; at = fmtT(D.t[i]); hoverT = D.t[i]; }
+  tip.textContent = '';
+  const add = (color, val, lab) => { const d=document.createElement('div'); if (color){ const k=document.createElement('span'); k.className='k'; k.style.borderColor=color; d.appendChild(k); }
+    const b=document.createElement('b'); b.textContent=val; d.append(b, document.createTextNode(' '+lab)); tip.appendChild(d); };
+  const hd = document.createElement('div'); hd.className='t'; hd.textContent = at; tip.appendChild(hd);
+  add(C.cur, fIs(s.avg), 'average'); add(null, `${fIs(s.min)} to ${fIs(s.peak)}`, 'range');
+  add(C.volt, nf(s.vAvg,3)+' V', 'cell'); if (s.mw!=null) add(null, fP(s.mw).join(' '), 'power');
+  tip.style.display='block';
+  tip.style.left = Math.min(ev.clientX + 16, innerWidth - tip.offsetWidth - 8)+'px'; tip.style.top = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8)+'px';
+  draw();
+}
+let drag = null;
+for (const cv of [$('cvI'), $('cvV')]){
+  cv.addEventListener('pointermove', ev => { if (drag!=null){ sel=[drag, tAt(cv, ev.clientX)]; } showTip(ev, cv); });
+  cv.addEventListener('pointerleave', () => { hoverT=null; tip.style.display='none'; draw(); });
+  cv.addEventListener('pointerdown', ev => { if (!cv._map || ev.clientX-cv.getBoundingClientRect().left < PAD.l) return; drag = tAt(cv, ev.clientX); sel = null; cv.setPointerCapture(ev.pointerId); });
+  cv.addEventListener('pointerup', () => { if (sel && Math.abs(sel[1]-sel[0]) < (cv._map.t1-cv._map.t0)/400) sel=null; drag=null; draw(); });
+  cv.addEventListener('pointercancel', () => { drag=null; });
+  cv.addEventListener('wheel', ev => {
+    if (!D.t.length) return; ev.preventDefault();
+    const m = cv._map, tc = tAt(cv, ev.clientX), cur = m.t1 - m.t0, f = ev.deltaY > 0 ? 1.25 : 0.8;
+    const last = D.t[D.t.length-1], full = last - D.t[0];
+    const ns = Math.max(2, Math.min(cur*f, Math.max(full, 2))), end = tc + (1-(tc-m.t0)/cur)*ns;
+    span = ns;
+    if (end >= last - 0.05 && !paused) viewEnd = null; else { viewEnd = Math.min(end, last); setPaused(true); }
+    document.querySelectorAll('#spans button').forEach(b=>b.classList.remove('on'));
+    draw();
+  }, {passive:false});
+}
+
+// ---- controls -------------------------------------------------------------------
+async function post(url, body){
+  if (SIM) return sim.post(url, body||{});
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})}); return r.json();
+}
+function setSpan(s){ span = s; viewEnd = paused && D.t.length ? D.t[D.t.length-1] : null;
+  document.querySelectorAll('#spans button').forEach(b=>b.classList.toggle('on', +b.dataset.span===s)); draw(); }
+function setPaused(p){ paused = p; if (p && viewEnd==null && D.t.length) viewEnd = D.t[D.t.length-1]; if (!p) viewEnd = null;
+  $('btnPause').classList.toggle('on', p); $('btnPause').textContent = p ? 'Run' : 'Hold'; draw(); }
+document.querySelectorAll('#spans button').forEach(b=>b.onclick=()=>setSpan(+b.dataset.span));
+document.querySelectorAll('#scales button').forEach(b=>b.onclick=()=>{ scaleMode=b.dataset.scale; document.querySelectorAll('#scales button').forEach(x=>x.classList.toggle('on', x===b)); draw(); });
+document.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>post('/api/cmd',{c:b.dataset.rate}));
+$('btnPause').onclick = () => setPaused(!paused);
+document.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>setChan(b.dataset.ch));
+$('btnReset').onclick = async () => { if (status.recording) await post('/api/record',{on:false}); await post('/api/cmd',{c:'r'}); };
+$('btnRec').onclick = () => post('/api/record', {on: !status.recording, label: $('runName').value || 'run'});
+async function mark(label){ const m = await post('/api/mark', {label}); if (!SIM) marks.push(m); draw(); }
+document.querySelectorAll('[data-mark]').forEach(b=>b.onclick=()=>mark(b.dataset.mark));
+$('markName').addEventListener('keydown', ev => { if (ev.key==='Enter' && ev.target.value.trim()){ mark(ev.target.value.trim()); ev.target.value=''; ev.target.blur(); } });
+try { $('cap').value = localStorage.getItem('bzp.cap') || 700; } catch(e){}
+$('cap').oninput = () => { try { localStorage.setItem('bzp.cap', $('cap').value); } catch(e){} draw(); };
+$('btnOtaOn').onclick = () => post('/api/cmd',{c:'O'});
+$('btnOtaOff').onclick = () => post('/api/cmd',{c:'o'});
+$('btnWifi').onclick = async () => { const ssid=$('wSsid').value.trim(); if (!ssid) return;
+  const r = await post('/api/wifi',{ssid, pass:$('wPass').value}); $('wPass').value='';
+  $('btnWifi').textContent = r.ok ? 'saved' : 'refused'; setTimeout(()=>$('btnWifi').textContent='save', 1500); };
+$('btnCopy').onclick = () => {
+  const rows = segmentRows(), cap = capMah();
+  const lines = [`| State | Length | Avg | Peak | Floor | Avg V | mAh | Runtime on ${cap} mAh |`, '|---|---:|---:|---:|---:|---:|---:|---:|'];
+  for (const r of rows){ const s=r.s; lines.push(`| ${r.label} | ${fmtDur(s.dur)} | ${fIs(s.avg)} | ${fIs(s.peak)} | ${fIs(s.min)} | ${nf(s.vAvg,3)} | ${nf(s.mah,3)} | ${s.avg<0?'charging':fmtH(cap/s.avg)} |`); }
+  navigator.clipboard.writeText(lines.join('\n')).then(()=>{ $('btnCopy').textContent='copied'; setTimeout(()=>$('btnCopy').textContent='copy table', 1500); }, ()=>{ $('btnCopy').textContent='copy blocked'; });
+};
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName==='INPUT') return;
+  if (ev.key===' '){ ev.preventDefault(); setPaused(!paused); }
+  else if (ev.key==='Escape'){ sel=null; draw(); }
+  else if (ev.key==='m' || ev.key==='M'){ ev.preventDefault(); $('markName').focus(); }
+  else if ((ev.key==='ArrowLeft'||ev.key==='ArrowRight') && D.t.length && span){
+    const step = span*0.25*(ev.key==='ArrowLeft'?-1:1); setPaused(true);
+    viewEnd = Math.max(D.t[0]+span*0.5, Math.min(D.t[D.t.length-1], (viewEnd??D.t[D.t.length-1]) + step)); draw(); }
+});
+addEventListener('resize', draw);
+
+// ---- simulator --------------------------------------------------------------------
+// A model of controller #31 on a 700 mAh cell, built from the Dec 16 bench
+// numbers (about 107 mA idle at 3.65 V, -114 mA on the charger). It makes
+// the same lines the meter does: one per 100 ms (or 10 ms), each summing
+// INA228 conversions of 1.72 ms.
+const SCEN = [
+  {id:'idle', name:'Idle', note:'Game idle: controller blinking blue and listening for the Hive. Radio replies make the band.'},
+  {id:'armed', name:'Armed', note:'Round armed: the solid white LED adds about 38 mA.'},
+  {id:'round', name:'Buzz round', note:'Armed with a player buzzing in: each press sends a burst and flashes the LED.'},
+  {id:'nohive', name:'No Hive', note:'Hive out of range: the controller re-scans channels every 100 ms.'},
+  {id:'show', name:'LED show', note:'Rainbow LED show: current follows the LED brightness.'},
+  {id:'eco', name:'Power-save fw', note:'Controller fw 1.4.0 idea: 80 MHz CPU, dim LED, radio resting between 20 ms wake windows.'},
+  {id:'sleep', name:'Deep sleep', note:'No Hive for 10 minutes: deep sleep until the button. Watch the µA floor.'},
+  {id:'charge', name:'On charger', note:'USB plugged in: the charger pushes current back into the cell, so it reads negative.'},
+  {id:'low', name:'Low battery', note:'Cell near empty: voltage sags on every burst, and every 25 s a brownout resets the controller.'},
+];
+const sim = (() => {
+  let mahB = 0, mwhB = 0, ocvB = 3.80;
+  let t = 0, period = 0.1, mah = 0, mwh = 0, ocv = 3.70, scen = 'idle', seq = null, die = 27.5, pressAt = 0, lastBrown = -99;
+  const R = 0.45, CONV = 0.00172, logs = [];
+  const note = s => { logs.push([t, s]); if (logs.length > 60) logs.shift(); };
+  const rnd = Math.random;
+  function current(tc){
+    switch (scen){
+      case 'idle': { let a = 105 + ((tc%1)<0.5 ? 4 : 0) + (rnd()-.5)*3; if (rnd()<0.02) a += 12 + rnd()*14; if (rnd()<0.002) a += 40; return a; }
+      case 'armed': { let a = 145 + (rnd()-.5)*3; if (rnd()<0.02) a += 12 + rnd()*14; return a; }
+      case 'round': { let a = 145 + (rnd()-.5)*3; if (rnd()<0.02) a += 12 + rnd()*14;
+        if (tc > pressAt && tc < pressAt + 0.06) a += 150 + rnd()*40; else if (tc >= pressAt + 0.06 && tc < pressAt + 0.35) a += 25;
+        else if (tc >= pressAt + 0.5) pressAt = tc + 0.8 + rnd()*3; return a; }
+      case 'nohive': { let a = 112 + (rnd()-.5)*3; if ((tc%0.1) < 0.004) a += 80 + rnd()*30; return a; }
+      case 'show': { let a = 108 + 45*(0.5+0.5*Math.sin(tc*2.1)) + 15*(0.5+0.5*Math.sin(tc*7.3)) + (rnd()-.5)*3; if (rnd()<0.02) a += 15; return a; }
+      case 'eco': { const w = (tc%0.1) < 0.02; let a = (w ? 92 : 38) + (rnd()-.5)*2; if (w && rnd()<0.05) a += 20; return a; }
+      case 'sleep': { let a = 0.42 + (rnd()-.5)*0.04; if ((tc%5) < 0.002) a += 0.3; return a; }
+      case 'charge': return -114 + (rnd()-.5)*1.5 + Math.sin(tc*0.3)*0.6;
+      case 'low': { const ph = tc % 25; if (ph > 20 && ph < 20.4) return 0.05; if (ph >= 20.4 && ph < 21.2) return 190 + rnd()*40;
+        let a = 107 + (rnd()-.5)*3; if (rnd()<0.03) a += 30 + rnd()*40; return a; }
+    }
+    return 0;
+  }
+  function line(){
+    const n = Math.max(1, Math.round(period / CONV));
+    let s = 0, pk = -1e9, lo = 1e9;
+    for (let k=0;k<n;k++){ const a = current(t + k*CONV); s += a; if (a>pk) pk=a; if (a<lo) lo=a; }
+    const avg = s/n;
+    t = Math.round((t + period)*100)/100;
+    if (scen==='charge') ocv = Math.min(4.15, ocv + 0.00004*period); else ocv = Math.max(3.30, ocv - avg*period/3600/700*0.9);
+    const base = scen==='low' ? 3.42 : ocv, r = scen==='low' ? 0.9 : R;
+    const v = base - avg*r/1000 + (rnd()-.5)*0.002;
+    mah += avg*period/3600; mwh += Math.abs(avg*v)*period/3600;
+    die += ((scen==='sleep'?24:27.5) - die)*0.002;
+    DA.t.push(t); DA.ma.push(avg); DA.peak.push(pk); DA.min.push(lo); DA.v.push(v); DA.mw.push(avg*v); DA.mah.push(mah); DA.mwh.push(mwh);
+    // Channel B: a second, leaner controller (a XIAO) on the other INA228.
+    const b = avg*0.8 + (rnd()-.5)*1.5, vb = ocvB - b*0.3/1000 + (rnd()-.5)*0.002;
+    mahB += b*period/3600; mwhB += Math.abs(b*vb)*period/3600; ocvB = Math.max(3.30, ocvB - b*period/3600/700*0.9);
+    DB.ma.push(b); DB.peak.push(pk*0.8); DB.min.push(lo*0.8); DB.v.push(vb); DB.mw.push(b*vb); DB.mah.push(mahB); DB.mwh.push(mwhB);
+    if (!hasB){ hasB = true; useChan(); }
+    if (scen==='low' && (t%25) > 20 && t - lastBrown > 20){ lastBrown = t; note('controller brownout: reset under a burst near 3.3 V'); }
+    if (Math.abs(t/10 - Math.round(t/10)) < 1e-6 && t > 1){ const s0 = stats(lowerBound(D.t, t-10), D.t.length) || {};
+      note(`10s: avg ${nf(s0.avg,2)} mA, peak ${nf(s0.peak,1)} mA, min ${nf(s0.min,1)} mA, ${nf(mah,3)} mAh, ${nf(v,3)} V, die ${die.toFixed(1)} C, ${579+Math.round(rnd()*3)} conv/s, 0 late`); }
+  }
+  const nameOf = id => SCEN.find(s=>s.id===id).name.toLowerCase();
+  function setScen(id, auto){
+    scen = id; pressAt = t + 0.5;
+    marks.push({t, label: nameOf(id)});
+    if (!auto) seq = null;
+    renderScen(); draw();
+  }
+  function renderScen(){
+    document.querySelectorAll('#scen .chip').forEach(b=>b.classList.toggle('on', b.dataset.id===scen));
+    $('scenNote').textContent = SCEN.find(s=>s.id===scen).note + (seq ? ' Test sequence running: each state for 20 s.' : '');
+    $('btnSeq').classList.toggle('on', !!seq); $('btnSeq').textContent = seq ? 'Stop sequence' : 'Run test sequence';
+  }
+  function statusObj(){
+    return {source:'simulated meter', connected:true, receiving:true, recording:false, clock:'meter',
+      columns:['t_s','mA','peak_mA','V','avg10_mA','peak10_mA','mAh','min_mA','mW','mWh'], caps:{csv:false, setup:false, device:true},
+      info:{fw:'3.1.0', chip:'ESP32-C5, simulated', ina:'1', line_ms: period===0.01?'10':'100', temp_C: die.toFixed(1), conv_s: '581', late:'0', ina_b:'1', conv_s_b:'580',
+        wifi:'on', ip:'192.168.1.57', rssi:'-54', band:'5G', net:'home', host:'buzzair-meter.local'}};
+  }
+  function prefill(){
+    // Open mid-run: about 3 minutes already measured through five states.
+    for (const [id, secs] of [['idle',45],['armed',30],['round',35],['eco',40],['idle',25]]){
+      scen = id; marks.push({t, label: nameOf(id)}); const end = t + secs; while (t < end - 1e-6) line(); }
+    note('demo: simulated controller, not a real measurement');
+  }
+  function tick(){
+    const steps = period===0.01 ? 10 : 1;
+    for (let k=0;k<steps;k++) line();
+    if (seq){ seq.left -= 0.1; if (seq.left <= 0){ seq.i = (seq.i+1) % seq.list.length; seq.left = 20; setScen(seq.list[seq.i], true); } }
+    status = statusObj(); logLines = logs.map(x=>x.slice());
+    showStatus(); showLog(); draw();
+  }
+  return {
+    start(){
+      $('simBar').style.display = 'block';
+      $('scen').innerHTML = SCEN.map(s=>`<button class="chip" data-id="${s.id}">${s.name}</button>`).join('');
+      document.querySelectorAll('#scen .chip').forEach(b=>b.onclick=()=>setScen(b.dataset.id));
+      $('btnSeq').onclick = () => { if (seq){ seq = null; renderScen(); } else { seq = {list:SCEN.map(s=>s.id), i:0, left:20}; setScen(seq.list[0], true); } };
+      prefill(); renderScen(); epoch = 0; live = true; status = statusObj(); setInterval(tick, 100); tick();
+    },
+    post(url, body){
+      if (url==='/api/cmd'){
+        if (body.c==='r'){ resetData(); marks = []; t = 0; mah = 0; mwh = 0; mahB = 0; mwhB = 0; note('reset: time, mAh and mWh back to 0'); marks.push({t:0, label:nameOf(scen)}); }
+        else if (body.c==='f' || body.c==='s'){ period = body.c==='f' ? 0.01 : 0.1; note(`line period ${Math.round(period*1000)} ms`); }
+      } else if (url==='/api/mark'){ const m = {t, label: body.label || 'mark'}; marks.push(m); return Promise.resolve(m); }
+      return Promise.resolve({ok:true});
+    }
+  };
+})();
+
+if (SIM) sim.start(); else poll();
+}
+</script>
+</body>
+</html>

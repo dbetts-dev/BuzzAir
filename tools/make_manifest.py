@@ -16,6 +16,11 @@ import argparse, datetime, hashlib, json, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# lib/common/config.h holds two versions: the LED strip builds' ("1.9.20L",
+# first, under BUZZAIR_LED_STRIP) and everything else's.
+FW = r'BUZZAIR_FW_VERSION\s*=\s*"([0-9.]+)"'
+FW_LED = r'BUZZAIR_FW_VERSION\s*=\s*"([0-9.]+L)"'
+
 # key -> (PlatformIO env, file holding the version, regex for it)
 IMAGES = {
     "hive_bridge/s3-supermini": ("hive_bridge_s3sm", "src/hive_bridge/main.cpp",
@@ -24,14 +29,20 @@ IMAGES = {
                                r'HIVE_BRIDGE_FW_VERSION\[\]\s*=\s*"([^"]+)"'),
     "hive_bridge/xiao-c3": ("hive_bridge_c3", "src/hive_bridge/main.cpp",
                             r'HIVE_BRIDGE_FW_VERSION\[\]\s*=\s*"([^"]+)"'),
-    "hive/xiao-c3": ("buzzair_hive", "lib/common/config.h",
-                     r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
-    "hive/s3-supermini": ("buzzair_hive_s3sm", "lib/common/config.h",
-                          r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
-    "controller/s3": ("controller_s3", "lib/common/config.h",
-                      r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
-    "buzzlight/esp32": ("buzzlight", "lib/common/config.h",
-                        r'BUZZAIR_FW_VERSION\s*=\s*"([^"]+)"'),
+    "hive/xiao-c3": ("buzzair_hive", "lib/common/config.h", FW),
+    "hive/s3-supermini": ("buzzair_hive_s3sm", "lib/common/config.h", FW),
+    # Every S3 gets the strip build, strip fitted or not. The 14-LED one also
+    # drives 13: the last pixel's data has nowhere to go.
+    "controller/s3": ("controller_s3_leds14", "lib/common/config.h", FW_LED),
+    # XIAO controllers (fw 1.6.0): same receiver, own image tags
+    # ("BuzzAirImage:controller/c3" / "controller/c5"), so radio
+    # updates work once the Hive is given the matching image.
+    "controller/c3": ("controller", "lib/common/config.h", FW),
+    "controller/c5": ("controller_c5", "lib/common/config.h", FW),
+    # XIAO C3 + Button BFF (one light). Not offered by the console yet; the
+    # key names the build, the image tag inside is the plain board's.
+    "controller/c3-bff": ("controller_c3_bff", "lib/common/config.h", FW_LED),
+    "buzzlight/esp32": ("buzzlight", "lib/common/config.h", FW),
     "buzztouch/firebeetle-c5": ("buzztouch_c5", "platformio.ini",
                                 r'BUZZTOUCH_FW=\\"([^"\\]+)\\"'),
 }

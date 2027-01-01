@@ -127,17 +127,23 @@ void scan_tick() {
   esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
 }
 
+uint8_t my_mode = HOST_MODE_IDLE;
+bool mode_changed = false;
+
 void hello_tick() {
   static uint32_t last = 0;
   static bool was = false;
   bool h = heard() && have_peer;
-  bool due = h && (!was || millis() - last >= HOST_HELLO_MS);
+  // At once on a new mode, so the Hive takes (or refuses) our game lines from the first.
+  bool due = h && (!was || mode_changed || millis() - last >= HOST_HELLO_MS);
   was = h;
   if (!due) return;
   last = millis();
   HostHelloPacket p{};
   p.type = PKT_HOST_HELLO;
   strncpy(p.fw, BUZZTOUCH_FW, sizeof(p.fw) - 1);
+  p.mode = my_mode;
+  mode_changed = false;
   esp_now_send(hive_mac, reinterpret_cast<const uint8_t *>(&p), sizeof(p));
 }
 
@@ -274,6 +280,13 @@ void hive_loop(bool idle) {
 }
 
 bool hive_updating() { return ota_busy(); }
+
+void hive_set_mode(uint8_t mode) {
+  if (mode == my_mode) return;
+  my_mode = mode;
+  mode_changed = true;
+  hello_tick();  // now, not in up to a second
+}
 
 void hive_send(const char *line) {
   size_t n = strlen(line);
