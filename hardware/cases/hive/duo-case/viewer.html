@@ -19,6 +19,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;background:var(--pan);b
 th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--ln)}
 th{font-size:13px;opacity:.7;font-weight:600}.s{opacity:.75}code{font-size:12px;opacity:.7}
 .note{padding:0 18px 10px;font-size:14px;opacity:.8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 </style></head><body>
 <header><h1>Hive + Bridge cases</h1><p><span id="dim"></span> · snap-on lid, no screws · drag to turn, pinch or scroll to zoom</p></header>
 <div class="bar" id="pick"><button data-case="C3 end to end v2">C3 end to end v2</button><button data-case="C3 side by side v2">C3 side by side v2</button><button data-case="S3 end to end v1">S3 end to end v1</button><button data-case="S3 side by side v1">S3 side by side v1</button></div>
@@ -50,7 +51,7 @@ const inner=new THREE.Group();inner.position.z=-5;let lid=null,md=null;
 const g=new THREE.Group();g.add(inner);g.rotation.x=-Math.PI/2;sc.add(g);
 const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;
 const views={iso:[75,80,85],top:[0,150,0.1],usb:[0,30,130],leads:[130,35,0]};
-const go=v=>{cam.position.set(...views[v]);cam.up.set(0,1,0);ctl.update()};
+const go=v=>{const a=cv.clientWidth/cv.clientHeight,k=Math.max(1,1.5/a);cam.position.set(...views[v].map(q=>q*k));cam.up.set(0,1,0);ctl.update()};
 const ON=i=>document.getElementById(i).getAttribute('aria-pressed')==='true';
 const explode=on=>{lid.position.z=on?20:0;ctl.target.set(0,on?6:0,0)};
 const show=t=>{const a=A[t];inner.clear();const bs=mk(a.b,0xe9e4d6);lid=mk(a.l,0xf5c542);md=mk(a.m,0x2f6b46);inner.add(bs,lid,md);lid.visible=ON('lid');md.visible=ON('mod');explode(ON('exp'));document.getElementById('dim').textContent=a.t;document.querySelectorAll('[data-case]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.case===t))};
