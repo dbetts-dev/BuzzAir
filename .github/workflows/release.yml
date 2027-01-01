@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        env: [hive_bridge_s3sm, hive_bridge, hive_bridge_c3, buzzair_hive_s3sm, buzzair_hive, controller_s3, controller, controller_c5, buzzlight, buzztouch_c5]
+        env: [hive_bridge_s3sm, hive_bridge, hive_bridge_c3, buzzair_hive_s3sm, buzzair_hive, controller_s3_leds14, controller, controller_c3_bff, controller_c5, buzzlight, buzztouch_c5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,8 +60,10 @@ jobs:
           python3 tools/make_manifest.py built site \
             --release "${GITHUB_REF_NAME}" \
             --notes "$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
-      - name: Controller number table
-        run: python3 tools/controller_numbers.py --markdown > controller-numbers.md
+      - name: Release notes (rewrite docs/release-notes.md for each release)
+        run: |
+          python3 tools/controller_numbers.py --markdown > numbers.md
+          { cat docs/release-notes.md; echo; cat numbers.md; } > notes.md
       - name: GitHub Release (keeps every version)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,7 +77,7 @@ jobs:
             gh release upload "${GITHUB_REF_NAME}" assets/* --clobber
           else
             gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" \
-              --notes-file controller-numbers.md --generate-notes
+              --notes-file notes.md --generate-notes
           fi
       - uses: actions/upload-pages-artifact@v3
         with:

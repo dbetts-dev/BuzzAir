@@ -195,6 +195,9 @@ inline constexpr uint8_t RESET_REASON_NOT_PRESENT = 0xFF;
 // Controllers run their blink patterns on it, so idle / locked-out /
 // winner blinks are in step on every controller, whenever each was
 // powered on. Older controllers ignore it.
+// v6 (fw 1.9.14): strip_pct appended, for controllers with an LED strip.
+// Older controllers and plain builds ignore it; a strip build that hears
+// a v5 beacon uses 100.
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
@@ -206,9 +209,11 @@ struct BeaconPacket {
   uint8_t macs[STATE_MAX_MACS][6];
   uint8_t press_rate;  // Mbps for unicast presses (0 = 1); see espnow_rate
   uint32_t host_us;    // v5: Hive micros() at send
+  uint8_t strip_pct;   // v6: brightness of the controllers' LED strips, 0-100
 } __attribute__((packed));
 inline constexpr int BEACON_V3_LEN = (int)offsetof(BeaconPacket, press_rate);
 inline constexpr int BEACON_V4_LEN = (int)offsetof(BeaconPacket, host_us);
+inline constexpr int BEACON_V5_LEN = (int)offsetof(BeaconPacket, strip_pct);
 
 // ESP-NOW PHY rate for presses. The default (1 Mbps, 802.11b) has the
 // longest range but ~1 ms of airtime per press; with 14 controllers
