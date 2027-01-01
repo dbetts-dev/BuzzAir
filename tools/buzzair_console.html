@@ -396,10 +396,15 @@ h1{font-size:21px}
 <input id="sh-color" type="color" value="#f2b630">
 <div class="field"><label for="sh-step">Demo step, s</label><input id="sh-step" type="number" placeholder="8 · christmas 30"></div>
 </div>
-<div class="field"><label for="sh-bri">Brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
+<div class="field"><label for="sh-bri">Onboard LED and BuzzLight brightness <span id="sh-bri-v">120</span> of 255</label><input id="sh-bri" type="range" min="1" max="255" value="120"></div>
 <div class="field"><label for="sh-ids">Row order (blank = all, by number)</label><input id="sh-ids" type="text" placeholder="1,2,3,4"></div>
 <label class="check" title="Play the show on the BuzzLight LED strip too. A show for chosen controllers leaves it dark unless this is checked."><input type="checkbox" id="sh-strip" checked> Also on BuzzLight</label>
 <div class="row"><button class="btn sm" id="sh-bytag">Order by housing tag</button><button class="btn sm" id="sh-clearids">All</button></div>
+</div>
+<div class="card">
+<div class="row between"><h2>Controller LED strips</h2><p class="cmd" id="sl-v"></p></div>
+<div class="row"><div class="field"><label for="sl-pct">Brightness in games and shows, %</label><input id="sl-pct" type="range" min="0" max="100" step="5" value="100"></div></div>
+<p class="cmd" id="sl-note"></p>
 </div>
 <div class="card" id="bl-card">
 <div class="row between"><h2>BuzzLight</h2><p class="cmd" id="bl-stat"></p></div>
@@ -549,6 +554,7 @@ function inLine(o, e, live) {
     case "survey": S.survey = Object.assign({at: e.t}, o); S.surveyBusy = false; break;
     case "channel": if (live) { toast(`Channel ${o.channel}, ${o.channel_auto ? "auto" : "fixed"}`); send({buzzair: "status"}); } break;
     case "rate": if (live) toast(`Press rate ${o.press_rate} Mbps`); break;
+    case "strip_level": if (S.status) S.status.strip_level = o.pct; if (live) toast(`Controller LED strips at ${o.pct}%`); break;
     case "rest": if (S.status) S.status.rest = o.on; if (live) toast(o.on ? "Radio rest on" : "Radio rest off: controllers listen all the time"); break;
     case "nap":
       if (S.status) { S.status.nap = o.on; S.status.nap_idle_min = o.idle_min; }
@@ -633,7 +639,7 @@ function drawChips() {
 // refuses setup, tests and shows: grey those buttons out up front
 // instead of letting a tap end in a "Waiting" toast. Stops stay live.
 const GUARDED = ["m-nap", "s-setnap", "s-rest", "m-identify", "m-clear", "s-auto", "s-survey", "s-fix", "s-setrate", "s-number", "s-clearall",
-  "c-identify", "c-renumber", "c-forget", "t-soak", "t-tie", "sh-start"];
+  "c-identify", "c-renumber", "c-forget", "t-soak", "t-tie", "sh-start", "sl-pct"];
 function drawHold() {
   const why = S.locked ? "Read-only console: setup, tests and shows are off." :
     S.gameActive ? "Game in play: setup, tests and shows wait until the round is over." : "";
@@ -641,6 +647,7 @@ function drawHold() {
   el.hidden = !why;
   if (why && el.textContent !== why) el.innerHTML = `<b style="color:var(--amber)">${esc(why)}</b>`;
   for (const id of GUARDED) { $(id).disabled = !!why; $(id).title = why; }
+  if (!S.status || S.status.strip_level === undefined) $("sl-pct").disabled = true;  // Hive too old
   document.querySelectorAll("[data-identify],[data-renumber],[data-forget]").forEach((b) => { b.disabled = !!why; });
 }
 
@@ -1262,6 +1269,15 @@ function showMsg() {
   else if (list.length) m.strip = true;
   return m;
 }
+// Saved on the Hive and sent in its beacon, so every strip follows it.
+function drawStripLevel() {
+  const v = S.status && S.status.strip_level, el = $("sl-pct");
+  const old = v === undefined;
+  if (!old && document.activeElement !== el) el.value = v;
+  $("sl-v").textContent = old ? "" : `${el.value}%`;
+  $("sl-note").textContent = old ? "Needs Hive fw 1.9.14. Until then strips run at 100%." :
+    "For controllers with their own LED strip. Saved on the Hive; idle blinks scale with it. A low battery or a long bright stretch still dims a strip.";
+}
 function drawBuzzLight() {
   const st = S.status && S.status.strip, el = $("bl-stat");
   if (!st) { el.innerHTML = `<span style="color:var(--amber)">not seen yet</span>`; }
@@ -1273,6 +1289,7 @@ function drawBuzzLight() {
   document.querySelectorAll("#bl-card [data-bl]").forEach((b) => { b.disabled = off; });
 }
 function drawShows() {
+  drawStripLevel();
   drawBuzzLight();
   $("sh-fx").querySelectorAll(".fx").forEach((b) => b.classList.toggle("on", b.dataset.fx === S.effect));
   $("sh-cmd").textContent = JSON.stringify(showMsg());
@@ -1392,6 +1409,8 @@ $("sh-fx").innerHTML = EFFECTS.map(([id, desc, c]) => `<button class="fx" data-f
 $("sh-fx").addEventListener("click", (e) => { const b = e.target.closest(".fx"); if (b) { S.effect = b.dataset.fx; render(); } });
 ["sh-secs", "sh-period", "sh-usecolor", "sh-color", "sh-step", "sh-bri", "sh-ids"].forEach((id) => $(id).addEventListener("input", () => { $("sh-bri-v").textContent = $("sh-bri").value; render(); }));
 $("sh-start").onclick = () => send(showMsg());
+$("sl-pct").addEventListener("input", () => { $("sl-v").textContent = $("sl-pct").value + "%"; });
+$("sl-pct").addEventListener("change", (e) => { send({buzzair: "strip_level", pct: +e.target.value}); e.target.blur(); });
 document.addEventListener("click", (e) => {
   const m = e.target.dataset && e.target.dataset.bl;
   if (!m) return;

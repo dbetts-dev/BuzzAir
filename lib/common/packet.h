@@ -86,6 +86,40 @@ struct PressFixPacket {
   uint32_t extra_us;
 } __attribute__((packed));
 
+// Radio rest diagnostics (fw 1.9.7), carried at the end of a HELLO.
+// The awake time since the last HELLO split by why the radio stayed on,
+// in ms: listening for the grid beacon after a wake, the next beacon too
+// close to sleep, rest not allowed (block_ms by REST_BLOCK_*), and the
+// rest (a beacon just in, or no grid yet). wait_*: radio up -> grid
+// beacon heard after a wake, us. Added Dec 25 to find why the S3s spend
+// a few % more time awake for hours at a time.
+inline constexpr uint8_t REST_BLOCK_OFF = 0,     // Hive rest off, no grid, no peer
+                         REST_BLOCK_GAME = 1,    // armed, fast blink or solid LED
+                         REST_BLOCK_BUSY = 2,    // show, soak, tie, OTA, power lab
+                         REST_BLOCK_LINK = 3,    // Hive lost, HELLO or press in flight
+                         REST_BLOCK_BUTTON = 4,  // button held
+                         REST_BLOCK_USB = 5,     // a computer on USB
+                         REST_BLOCK_QUIET = 6,   // REST_QUIET_MS after a change
+                         REST_BLOCK_N = 7;
+struct RestDiag {
+  uint8_t ver;  // 1 (fw 1.9.7), 2 (1.9.8); 0 = not sent
+  uint16_t listen_ms;
+  uint16_t close_ms;
+  uint16_t other_ms;
+  uint16_t block_ms[REST_BLOCK_N];
+  uint16_t sleeps;      // light sleeps (beacon and LED-edge wakes)
+  uint16_t rest_wakes;  // radio restarts for a grid beacon
+  uint16_t wait_avg_us;
+  uint16_t wait_max_us;
+  uint8_t misses;       // grid beacons not heard after a wake
+  // ver 2 (fw 1.9.8): the measured beacon period minus 500 ms on our
+  // clock, the mean error of heard grid beacons against the prediction
+  // (late > 0), and grid jumps (an error over GRID_JUMP_US).
+  int16_t period_adj_us;
+  int16_t late_avg_us;
+  uint8_t jumps;
+} __attribute__((packed));
+
 // Controller -> Hive, on boot and every HELLO_INTERVAL_MS (5 s).
 // battery_mv: millivolts, or BATTERY_MV_NOT_PRESENT (-1) when the
 // board has no battery telemetry (C3 USB prototype — never faked).
@@ -123,6 +157,9 @@ struct HelloPacket {
   uint8_t last_sleep;
   uint16_t prev_rescans;
   uint16_t prev_resyncs;
+  // fw 1.9.7+: where the awake time went since the last HELLO (see
+  // RestDiag). Older ones end before this (ver 0 = not sent).
+  RestDiag diag;
 } __attribute__((packed));
 inline constexpr uint8_t SLEEP_WHY_NONE = 0, SLEEP_WHY_NO_HIVE = 1, SLEEP_WHY_NAP = 2,
                          SLEEP_WHY_LOW_BATTERY = 3, SLEEP_WHY_BROWNOUT = 4,
@@ -158,6 +195,9 @@ inline constexpr uint8_t RESET_REASON_NOT_PRESENT = 0xFF;
 // Controllers run their blink patterns on it, so idle / locked-out /
 // winner blinks are in step on every controller, whenever each was
 // powered on. Older controllers ignore it.
+// v6 (fw 1.9.14): strip_pct appended, for controllers with an LED strip.
+// Older controllers and plain builds ignore it; a strip build that hears
+// a v5 beacon uses 100.
 struct BeaconPacket {
   uint8_t type;  // PKT_BEACON
   uint8_t channel;  // the channel this beacon was sent on
@@ -169,9 +209,11 @@ struct BeaconPacket {
   uint8_t macs[STATE_MAX_MACS][6];
   uint8_t press_rate;  // Mbps for unicast presses (0 = 1); see espnow_rate
   uint32_t host_us;    // v5: Hive micros() at send
+  uint8_t strip_pct;   // v6: brightness of the controllers' LED strips, 0-100
 } __attribute__((packed));
 inline constexpr int BEACON_V3_LEN = (int)offsetof(BeaconPacket, press_rate);
 inline constexpr int BEACON_V4_LEN = (int)offsetof(BeaconPacket, host_us);
+inline constexpr int BEACON_V5_LEN = (int)offsetof(BeaconPacket, strip_pct);
 
 // ESP-NOW PHY rate for presses. The default (1 Mbps, 802.11b) has the
 // longest range but ~1 ms of airtime per press; with 14 controllers

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        env: [hive_bridge_s3sm, hive_bridge, hive_bridge_c3, buzzair_hive_s3sm, buzzair_hive, controller_s3, buzzlight, buzztouch_c5]
+        env: [hive_bridge_s3sm, hive_bridge, hive_bridge_c3, buzzair_hive_s3sm, buzzair_hive, controller_s3_leds14, controller, controller_c3_bff, controller_c5, buzzlight, buzztouch_c5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,19 +60,24 @@ jobs:
           python3 tools/make_manifest.py built site \
             --release "${GITHUB_REF_NAME}" \
             --notes "$(git tag -l --format='%(contents:subject)' "${GITHUB_REF_NAME}")"
+      - name: Release notes (rewrite docs/release-notes.md for each release)
+        run: |
+          python3 tools/controller_numbers.py --markdown > numbers.md
+          { cat docs/release-notes.md; echo; cat numbers.md; } > notes.md
       - name: GitHub Release (keeps every version)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir assets
           for d in site/*/; do e=$(basename "$d"); cp "$d/firmware.bin" "assets/${e}-firmware.bin"; done
-          cp site/manifest.json assets/
+          cp site/manifest.json docs/controller-numbers.csv assets/
           # Safe to re-run: if the release exists (an earlier run got this far
           # and a later step failed), replace its files instead of failing.
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" assets/* --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" --generate-notes
+            gh release create "${GITHUB_REF_NAME}" assets/* --title "${GITHUB_REF_NAME}" \
+              --notes-file notes.md --generate-notes
           fi
       - uses: actions/upload-pages-artifact@v3
         with:

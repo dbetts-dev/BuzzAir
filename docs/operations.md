@@ -41,8 +41,8 @@ installed). How to use each screen: [console.md](console.md).
 ### Bench boards (Dec 7, 2026)
 
 > Historical. The fleet has changed since (#30 and the C3 SuperMinis
-> retired, XIAO test controllers added); the current table is in the
-> [operating manual](manual.md#8-controller-numbers).
+> retired, XIAO test controllers added); the current table is
+> [controller-numbers.csv](controller-numbers.csv).
 
 | Board | MAC | Firmware | Controller | Port (Dave's laptop) |
 | --- | --- | --- | --- | --- |

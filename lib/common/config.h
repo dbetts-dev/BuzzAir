@@ -27,7 +27,12 @@ inline constexpr uint32_t BEACON_LOST_MS = 3000;
 
 // Firmware version, reported in every HELLO and in BuzzAirHive's boot
 // line. Bump on any behavior change so a stale binary is obvious.
-inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.5";
+// 7 characters at most (HelloPacket.fw_version).
+#ifdef BUZZAIR_LED_STRIP
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.22L";  // L = LED strip build
+#else
+inline constexpr const char *BUZZAIR_FW_VERSION = "1.9.22";
+#endif
 
 // UART between BuzzAirHive and a Hive Bridge, crossed between the
 // boards. XIAO ESP32-C3: D7 (GPIO20) receives, D6 (GPIO21) sends.
@@ -82,10 +87,35 @@ inline constexpr uint32_t REST_LISTEN_US = 25000;
 inline constexpr uint32_t REST_MIN_SLEEP_US = 15000;
 inline constexpr uint32_t REST_QUIET_MS = 5000;
 inline constexpr uint8_t REST_MISS_MAX = 3;
+// A computer's USB must be gone this long before radio rest starts.
+inline constexpr uint32_t USB_GONE_MS = 2000;
+// And this long after a start, for the computer to find the board (#51 and
+// #52 rested within 15 s of a restart and never came back on USB).
+inline constexpr uint32_t USB_BOOT_MS = 30000;
 // Grid tracking (fw 1.9.3): a beacon later than the grid moves it by at
 // most GRID_CREEP_US; more than GRID_JUMP_US off = a new grid.
 inline constexpr uint32_t GRID_CREEP_US = 300;
 inline constexpr uint32_t GRID_JUMP_US = 30000;
+// fw 1.9.8: the beacon period on the controller's clock is tracked. From
+// 1.9.10 only a beacon one period on and within GRID_LEARN_MAX_US of the
+// prediction teaches it, by error / GRID_PERIOD_GAIN (at most
+// GRID_PERIOD_STEP_US), within GRID_PERIOD_MAX_ADJ_US of 500 ms (kept
+// under the wake lead, so an early beacon is still heard), and a resync
+// starts it over at 500 ms.
+inline constexpr int32_t GRID_PERIOD_GAIN = 4;
+inline constexpr uint32_t GRID_PERIOD_STEP_US = 2000;
+inline constexpr uint32_t GRID_LEARN_MAX_US = 20000;
+inline constexpr uint32_t GRID_PERIOD_MAX_ADJ_US = 6000;
+// fw 1.9.11: each step uses the EARLIEST of the last GRID_LEARN_N such
+// errors, not the newest. A late beacon (Hive busy, channel busy) taught 1.9.10 a
+// longer period, so the next on-time beacon came before the radio was
+// up, on every unit at once: the fleet-wide miss bursts of Dec 25-26.
+// Late beacons can't pull the minimum, and real clock drift shows in
+// every beacon, so it still does. Each miss in a row also widens the
+// next wake's early guard by REST_GUARD_US. Simulated (Dec 26, 3% of
+// beacons start 2 late ones of 6-25 ms): misses 2.2% -> 0.5%, still
+// stable to 6 ms/period of clock error.
+inline constexpr uint8_t GRID_LEARN_N = 4;
 // No beacon heard this long while the Hive still acknowledges our
 // HELLOs (it is there, on our channel): the radio has stopped receiving.
 // Restart instead of waiting NO_HIVE_SLEEP_MS (fw 1.9.1; #31 went deaf
@@ -223,6 +253,38 @@ inline constexpr uint32_t BAT_SENSE_FITTED_MIN_MV = 300;
 // from the existing button contacts. See README.
 inline constexpr uint8_t CUSTOMER_BUTTON_PIN = 4;
 
+#ifdef BUZZAIR_LED_STRIP
+// The controller's own WS2812B strip (prototype, envs controller_*_leds;
+// docs/controller-leds.md). Data on GPIO5 on both boards (XIAO C3: D3).
+// Power switch, high = on: GPIO6 on the S3, GPIO10 (D10) on the XIAO C3,
+// whose GPIO6 has a pull-up at reset that could turn the strip on.
+#ifndef LED_STRIP_COUNT
+#define LED_STRIP_COUNT 13  // what the wand cap case holds
+#endif
+inline constexpr uint8_t LED_STRIP_PIN = 5;
+#ifdef BUZZAIR_S3
+inline constexpr uint8_t LED_STRIP_POWER_PIN = 6;
+#else
+inline constexpr uint8_t LED_STRIP_POWER_PIN = 10;
+#endif
+// The strip runs from the cell, next to a board that itself peaks at a
+// few hundred mA on radio sends: frames are dimmed to fit a calculated
+// current (StripBudget in strip_look.h). Full: all pixels white at 255.
+inline constexpr uint32_t LED_STRIP_MAX_MA = LED_STRIP_COUNT * 20;
+inline constexpr uint32_t LED_STRIP_MID_MA = 160;  // under LED_STRIP_MID_MV
+inline constexpr uint32_t LED_STRIP_LOW_MA = 80;   // under LED_STRIP_LOW_MV
+inline constexpr uint32_t LED_STRIP_WARM_MA = 150;  // long-run average, for the cap's sake
+inline constexpr int LED_STRIP_MID_MV = 3700;
+inline constexpr int LED_STRIP_LOW_MV = 3500;
+// Idle and Hive-lost blinks run for hours: at the onboard LED's own
+// 40/255 rather than full.
+inline constexpr uint8_t LED_STRIP_IDLE_LEVEL = 40;
+inline constexpr uint32_t LED_STRIP_POWER_UP_MS = 2;
+inline constexpr uint32_t LED_STRIP_FRAME_MS = 20;
+inline constexpr uint32_t LED_STRIP_DEMO_HOLD_MS = 3000;
+inline constexpr uint32_t LED_STRIP_DEMO_IDLE_MS = 10UL * 60UL * 1000UL;
+#endif
+
 // Battery. C3 SuperMini: none. XIAO C3: only with the added divider.
 // S3 SuperMini (published schematic, to be confirmed on our boards):
 // GPIO3 sits on a 100k + 100k divider from the 5V rail. The cell
@@ -233,6 +295,13 @@ inline constexpr int16_t BATTERY_MV_NOT_PRESENT = -1;
 
 // Debounce: ignore button edges closer than this after a press.
 inline constexpr uint32_t DEBOUNCE_US = 20000;  // 20 ms
+// And no second press this soon after one that counted: #52's extra counts
+// came up to 176 ms later, its quickest real repeat 258 ms (Dec 28-29).
+inline constexpr uint32_t PRESS_REPEAT_US = 200000;
+// The contact opening this briefly after being closed this long is still
+// the same hold. A real quick repeat had it open for 124 ms or more.
+inline constexpr uint32_t PRESS_GAP_US = 100000;
+inline constexpr uint32_t PRESS_HOLD_US = 150000;
 
 // --- Game state ----------------------------------------------------------
 // Controller-side round state, driven by Hive commands.
