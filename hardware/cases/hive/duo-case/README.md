@@ -1,4 +1,4 @@
-# Hive + Bridge cases, v1 (not printed yet)
+# Hive + Bridge cases (not printed yet)
 
 One design, four cases: two ESP32-S3 SuperMinis or two XIAO ESP32C3s with
 A-01 film antennas, either end to end or side by side. Drawn from scratch for
@@ -8,10 +8,29 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 
 | Case | Outside, mm | Files |
 | --- | --- | --- |
-| S3 end to end | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
-| S3 side by side | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
-| C3 end to end | 25.2 x 85.2 x 10.8 | `BuzzAirHive_C3_EndToEnd_*` |
-| C3 side by side | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
+| S3 end to end, v1 | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
+| S3 side by side, v1 | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
+| C3 end to end, v2 | 25.2 x 85.2 x 9.6 | `BuzzAirHive_C3_EndToEnd_*` |
+| C3 side by side, v2 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
+
+## C3 end to end, v2
+
+![C3 end to end v2](c3-end-to-end-v2.png)
+
+Made because the older C3 case (`../dual-case/` v4) did not stay closed once the
+UART wires were soldered on, and the metal cans on the boards got dents. In that
+case the boards rest on rails right under the soldered pads, and a ridge in the
+lid ends 0.47 mm above each can. Solder thicker than that pushes the can into
+the ridge and the lid up, and only friction holds that lid.
+
+- Nothing of the lid within 1.5 mm above the cans; it holds the boards by their edges.
+- The boards rest on spots without solder. 2.4 mm under them for the wires.
+- Four snap hooks near the corners and two catches in the middle.
+- 9.6 mm high (was 11.0) and 25.2 wide (was 27).
+- "BuzzAir Hive" on one long side, the port names on the other.
+- The two power diodes go in the middle, between the boards, not under them.
+
+To open: press the four corner hooks in through their windows, then pull.
 
 ## What is different from the earlier cases
 
@@ -21,7 +40,7 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 - **Names on the outside**: HIVE and BRIDGE, beside or pointing to their ports.
 - **Boards drop straight in**, already wired together: the USB openings are
   open at the top and the lid closes them.
-- **Room for the wires and power diodes**: 3 mm under the boards.
+- **Room for the wires**: 3 mm under the boards (2.4 in the C3 end to end), and on the S3 also for the power diodes.
 - **S3 end to end: 14.5 mm between the boards**, where the two ceramic antennas
   face each other. It was about 2 mm. The effect on range is not measured.
 - **Snap-on lid** with the arms and windows of the BuzzTouch case v11. To open,
@@ -29,11 +48,11 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 
 ## Printing
 
-Base floor down, lid top face down, no supports. 9 g (S3) or 12 g (C3) a set.
+Base floor down, lid top face down, no supports. 9 to 12 g a set.
 
 ## Check before printing
 
-- **No header pins under the boards**: they need more than the 3 mm there.
+- **No header pins under the boards**: there is no room for them.
 - The S3 button positions were read from the seller's photo, and the XIAO button
   height is a guess.
 - On the XIAO, look which of the two buttons is marked B (BOOT): both have a hole.

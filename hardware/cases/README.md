@@ -8,7 +8,7 @@ browser.
 | --- | --- | --- |
 | [`controller-s3-led/`](controller-s3-led/) | Controller 1: ESP32-S3 SuperMini, 16 mm push button, LED strip, battery holder | printed |
 | [`controller-c3-bff/`](controller-c3-bff/) | Controller 2: XIAO ESP32C3 under an Adafruit IoT Button BFF | being fit-tested; no battery holder yet |
-| [`hive/`](hive/) | BuzzAirHive and Bridge (two XIAO ESP32C3s or two S3 SuperMinis) | dual case v4 current for the C3; `duo-case/` v1 for both, not printed yet |
+| [`hive/`](hive/) | BuzzAirHive and Bridge (two XIAO ESP32C3s or two S3 SuperMinis) | dual case v4 current for the C3; `duo-case/` for both, not printed yet |
 | [`buzztouch/`](buzztouch/) | BuzzTouch: 3.5" touch screen, FireBeetle 2 C5 | v11 |
 | [`airmeter/`](airmeter/) | AirMeter, one channel | v9, printed |
 | [`airmeter2/`](airmeter2/) | AirMeter 2, two channels | v1, printed |

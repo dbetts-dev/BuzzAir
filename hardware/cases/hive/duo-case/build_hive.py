@@ -52,6 +52,15 @@ class C3:                               # Dave's calipers
     ARMS = {'e2e': [(5.0, -1), (5.0, 1), (41.0, -1)], 'side': [(5.0, -1), (30.0, -1)]}
     film = True; FRONT = 1.5
 S3.SH = S3.T+S3.USB_H
+class C3E(C3):                          # C3 end to end, v2: slimmer, blind middle catches, "BuzzAir Hive" on one long wall
+    FLOOR, LID, UNDER, FRONT, REACH, TIP = 1.2, 1.2, 2.4, 1.3, 8.25, .4
+    BLIND = [(41.0, -1)]; NAME = True; VER = 'v2'
+for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v2' if _b is C3 else 'v1'
+def use(b):                             # heights of the case being built
+    global FLOOR, LID, UNDER, ZB, ZT, ZW
+    FLOOR, LID, UNDER = b.FLOOR, b.LID, b.UNDER; ZB = FLOOR+UNDER
+    ZT = FLOOR+.5                        # tips of the snap arms
+    ZW = ZT+1.0                          # widest point of the hook
 
 def stad(w, h, y0, y1, x, z):           # flat-sided USB-C shape
     p = box(x-w/2+h/2, z-.005, x+w/2-h/2, z+.005).buffer(h/2, quad_segs=24)
@@ -67,6 +76,10 @@ def board(b):                            # stand-in for the fit check and pictur
     btn = [bx(x-1.7, x+1.7, f+y-1.25, f+y+1.25, ZB+b.T-.1, ZB+b.T+b.BTN_H) for x, y in b.BTN]
     can = bx(-6, 6, f+b.L-13.8, f+b.L-2.9, ZB+b.T-.1, ZB+3.03) if b.film else bx(-3.5, 3.5, f+9, f+16, ZB+b.T-.1, ZB+b.T+.9)
     d = {'board': p[0], 'usb': u, 'parts': U(*btn, can)}
+    if b.film:                           # solder on 5V, GND, D6 and D7, and a 1.6 mm wire from each under the board to the middle
+        pads = [(7.62, 2.84), (7.62, 5.38), (7.62, 18.08), (-7.62, 18.08)]
+        d['solder'] = U(*[ex(Point(x, f+y).buffer(1.2), ZB-1.0, ZB+b.T+.8) for x, y in pads])
+        d['wires'] = U(*[bx(x-.8, x+.8, f+y, f+30, FLOOR+.25, FLOOR+1.85) for x, y in ((6.6, 2.84), (4.6, 5.38), (2.6, 18.08), (-6.6, 18.08))])
     if b.film: d['film'] = bx(-10, 10, 1.95, 41.95, FLOOR, FLOOR+.2)
     else: d['antenna'] = bx(-5.7, 1.2, f+b.L-2.4, f+b.L-.2, ZB+b.T-.1, ZB+b.T+1.1); d['diode'] = bx(-8.7, -3.3, f+4.5, f+7.2, ZB-2.64, ZB-.01)
     return d
@@ -75,7 +88,7 @@ def posts(b, lay, s):                    # one unit: what holds the board, on si
     f, e = front(b), front(b)+b.L; w = OUT if (s < 0 or lay == 'e2e') else b.IN; w += .3; h = b.WD/2+CL; zt = ZB+b.T+.9
     P = lambda prof, y0, y1: along_y([(s*x, z) for x, z in prof][::s], y0, y1)
     if b.film:                           # brackets that start above the film antenna, beside pads that carry no wire
-        return [P([(w, FLOOR-.2), (10.35, FLOOR+.3), (8.0, ZB-.5), (8.0, ZB), (h, ZB), (h+.1, zt), (w, zt)], f+9.6, f+13.6)]
+        return [P([(w, FLOOR-.2), (10.35, FLOOR+.3), (b.REACH, ZB-b.TIP), (b.REACH, ZB), (h, ZB), (h+.1, zt), (w, zt)], f+9.6, f+13.6)]
     return [bx(*sorted((s*7.2, s*w)), e-2.2, e+CL+1.6, FLOOR-.2, ZB), bx(*sorted((s*h, s*w)), e-2.2, e+CL+1.6, ZB-.1, zt), bx(*sorted((s*7.2, s*w)), e+CL, e+CL+1.6, ZB-.1, zt)]
 
 def unit_add(b, lay):
@@ -88,14 +101,13 @@ def unit_add(b, lay):
 def unit_cut(b, lay):                    # USB opening: open at the top, so the board drops straight in; the lid closes it
     f = front(b); z = ZB+b.SH-b.USB_H/2; w, h = b.USB_W+.5, b.USB_H+.4
     c = [stad(w, h, -1, f, 0, z), bx(-w/2, w/2, -1, W+.01, z, 30)]
-    for y, s in b.ARMS[lay]:             # snap windows right through the wall
+    for y, s in b.ARMS[lay]:             # snap windows right through the wall; blind pockets for the middle catches
+        if (y, s) in b.BLIND: c.append(bx(*sorted((s*(OUT-.1), s*(OUT+.6))), W+y-ARM_W/2-.3, W+y+ARM_W/2+.3, ZW-.65, ZW+.85)); continue
         c.append(bx(*sorted((s*(OUT-.1), s*(OUT+W+1))), W+y-ARM_W/2-.3, W+y+ARM_W/2+.3, ZW-.65, ZW+.95))
     return c
-ZT = FLOOR+.5                            # tips of the snap arms
-ZW = ZT+1.0                              # flat of the hook points up here, hook 0.6 below
 def arm(b, y, s):
-    so = OUT-TG; t = top(b)
-    p = [(so-ARM_T, t+.2), (so-ARM_T, ZT), (so-.25, ZT), (so+HOOK, ZW), (so+HOOK, ZW+.75), (so, ZW+.75), (so, t+.2)]
+    so = OUT-TG; t = top(b); hook = [(so+HOOK, ZW+.35), (so, ZW+.9)] if (y, s) in b.BLIND else [(so+HOOK, ZW+.75), (so, ZW+.75)]        # blind ones have a sloped back, so they pull out
+    p = [(so-ARM_T, t+.2), (so-ARM_T, ZT), (so-.25, ZT), (so+HOOK, ZW), *hook, (so, t+.2)]
     return along_y([(s*x, z) for x, z in p][::-s], W+y-ARM_W/2, W+y+ARM_W/2)
 
 def size(b, lay):
@@ -108,12 +120,12 @@ def slab(p_small, p_big, z_small, z_big, z_end):   # prism with a small bevel at
     a, b_ = ex(p_small, z_small, z_small+.01), ex(p_big, *sorted((z_big, z_end)))
     return trimesh.convex.convex_hull(np.vstack([a.vertices, b_.vertices]))
 
-def glyphs(txt, cap):
+def glyphs(txt, cap, italic=''):         # italic: the part of txt that is slanted, 14 degrees as in the BuzzAir name on the controllers
     from fontTools.ttLib import TTFont; from fontTools.varLib.instancer import instantiateVariableFont; from fontTools.pens.basePen import BasePen
     global _F
     try: f = _F
     except NameError: f = _F = instantiateVariableFont(TTFont(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'SpaceGrotesk[wght].ttf')), {'wght': 700})
-    gs, cm, x, out = f.getGlyphSet(), f.getBestCmap(), 0, []
+    gs, cm, x, out, at = f.getGlyphSet(), f.getBestCmap(), 0, [], []
     class Pen(BasePen):
         def __init__(s, g): super().__init__(g); s.c = []
         def _moveTo(s, p): s.c.append([p])
@@ -124,18 +136,20 @@ def glyphs(txt, cap):
     for ch in txt:
         p = Pen(gs); gs[cm[ord(ch)]].draw(p); g = Polygon()
         for q in p.c: g = g.symmetric_difference(Polygon(q).buffer(0))
-        out.append(af.translate(g, x, 0)); x += gs[cm[ord(ch)]].width+40
+        out.append(af.translate(g, x, 0)); at.append(x); x += gs[cm[ord(ch)]].width+40
     from shapely.ops import unary_union
+    if italic:
+        i = txt.index(italic); out = [af.skew(af.translate(g, 25, 0), xs=14, origin=(at[i], 0)) if i <= j < i+len(italic) else af.translate(g, 60*(j >= i+len(italic)), 0) for j, g in enumerate(out)]
     k = cap/f['OS/2'].sCapHeight; g = af.scale(unary_union(out), k, k, origin=(0, 0)); return af.translate(g, -(g.bounds[0]+g.bounds[2])/2, -cap/2)
-def etch(txt, cap, x, z, arrow=0):       # letters cut into the wall at y = 0, seen from -y; arrow: -1 / +1 adds a triangle pointing to that side
+def etch(txt, cap, x, z, arrow=0, italic=''):       # letters cut into the wall at y = 0, seen from -y; arrow: -1 / +1 adds a triangle pointing to that side
     from shapely.ops import unary_union
-    g = glyphs(txt, cap)
+    g = glyphs(txt, cap, italic)
     if arrow:
         e = g.bounds[2] if arrow > 0 else g.bounds[0]; t = Polygon([(e+arrow*1.6, -cap*.42), (e+arrow*1.6, cap*.42), (e+arrow*(1.6+cap*.7), 0)]); g = unary_union([g, t]); g = af.translate(g, -(g.bounds[0]+g.bounds[2])/2, 0)
     m = ex(g, 0, 2); v = m.vertices.copy(); m.vertices = np.c_[v[:, 0]+x, TXT-v[:, 2], v[:, 1]+z]; return m
 
 def build(b, lay):
-    X, Y = size(b, lay); T = top(b)
+    use(b); X, Y = size(b, lay); T = top(b)
     shell = slab(rr(X-1.2, Y-1.2, R-.6), rr(X, Y, R), 0, .6, T)
     cav = ex(rr(X-2*W, Y-2*W, R-W), FLOOR, T+1)
     base = D(shell, cav); add, cut = [], []
@@ -149,9 +163,10 @@ def build(b, lay):
     for k, n in enumerate(names):
         if lay == 'side': cut.append(turn(move(etch(n, 4.4, (b.IN+W/2)+.2, zt), 0, -Y/2, 0), 180*k))
         else:                            # on both long walls, near the port it belongs to, with an arrow to it
-            for side in ((0, 1) if b.film else (k,)):                # the S3 case is short: one name on each long wall
+            for side in ((1,) if b.NAME else (0, 1) if b.film else (k,)):                # the S3 case is short: one name on each long wall
                 d = (18.0 if b.film else 0.01)*(1 if k == side else -1)       # side 0 is read from -x, where the Hive's port is on the right; side 1 from +x, Bridge on the right
                 m = move(etch(n, 3.9 if b.film else 4.4, d, zt, np.sign(d)), 0, -X/2, 0); cut.append(turn(m, 90 if side else -90))
+    if b.NAME: cut.append(turn(move(etch('BuzzAir Hive', 3.8, 0, ZW+3.3, italic='Air'), 0, -X/2, 0), -90))
     base = D(base, *cut)
     # lid
     lid = slab(rr(X-1.2, Y-1.2, R-.6), rr(X, Y, R), T+LID-.01, T+LID-.6, T)
@@ -168,6 +183,7 @@ def build(b, lay):
             if b.film: q.append(U(bx(*sorted((s*4.6, s*8.2)), e+CL, e+CL+1.8, ZB-.2, T+.2), bx(*sorted((s*6, s*7.2)), e+CL+.1, e+CL+4.2, ZB+1.5, T+.2)))     # stop behind the board, reaching down from the lid because the film antenna lies below
         for x, y in b.BTN:               # paper-clip holes over BOOT and RESET, with a guide
             q.append(ex(Point(x, f+y).buffer(2.0), ZB+b.T+b.BTN_H+.5, T+.2)); cut.append(('h', place(U(ex(Point(x, f+y).buffer(.95), 0, T+5), trimesh.convex.convex_hull(np.vstack([ex(Point(x, f+y).buffer(.95), T+LID-.7, T+LID-.69).vertices, ex(Point(x, f+y).buffer(1.7), T+LID, T+LID+.01).vertices]))), b, lay, k)))
+        if b.film: q = [D(m, bx(-6.3, 6.3, f+b.L-14.1, f+b.L-2.6, 0, T)) for m in q]                        # the lid stays clear of the metal can
         add += [place(m, b, lay, k) for m in q]
     lip = D(lip, *[c for c in cut if not isinstance(c, tuple)])
     lid = D(U(lid, lip, *add), *[c[1] for c in cut if isinstance(c, tuple)])
@@ -189,6 +205,10 @@ def check(b, lay, base, lid):
                 for dz in (1, 2, 4):
                     q = v(base, move(m, 0, 0, dz))
                     if q > .01: bad.append(f'{n}{k} blocked going in at +{dz}: {q:.2f}')
+    if b.film:
+        for k in (0, 1):                 # nothing within 1.5 mm above the metal can
+            f = front(b); q = v(lid, place(bx(-6, 6, f+b.L-13.8, f+b.L-2.9, ZB+3.03, ZB+4.53), b, lay, k))
+            if q > .01: bad.append(f'lid within 1.5 mm of the can: {q:.2f}')
     # hooks really catch: lid lifted 1 mm must run into the base
     c = v(base, move(lid, 0, 0, 1.0))
     if c < .5: bad.append(f'hooks do not catch ({c:.2f})')
@@ -197,9 +217,10 @@ def check(b, lay, base, lid):
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True); ok = True
     for n, b in (('S3', S3), ('C3', C3)):
-        for lay, ln in (('e2e', 'EndToEnd'), ('side', 'SideBySide')):
+        for lay, ln, b in (('e2e', 'EndToEnd', b), ('side', 'SideBySide', b)):
+            if b is C3 and lay == 'e2e': b = C3E
             base, lid = build(b, lay); bad, c = check(b, lay, base, lid); X, Y = size(b, lay)
-            print(f'{n} {ln}: {X:.1f} x {Y:.1f} x {top(b)+LID:.1f} mm, {(base.volume+lid.volume)*.00124:.0f} g, catch {c:.1f} mm3', 'OK' if not bad else bad); ok &= not bad
-            base.export(f'{out}/BuzzAirHive_{n}_{ln}_Base_v1.stl')
-            l = lid.copy(); l.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [1, 0, 0])); l.apply_translation([0, 0, -l.bounds[0][2]]); l.export(f'{out}/BuzzAirHive_{n}_{ln}_Lid_v1.stl')
+            print(f'{n} {ln}: {X:.1f} x {Y:.1f} x {top(b)+b.LID:.2f} mm, {(base.volume+lid.volume)*.00124:.0f} g, catch {c:.1f} mm3', 'OK' if not bad else bad); ok &= not bad
+            base.export(f'{out}/BuzzAirHive_{n}_{ln}_Base_{b.VER}.stl')
+            l = lid.copy(); l.apply_transform(trimesh.transformations.rotation_matrix(np.pi, [1, 0, 0])); l.apply_translation([0, 0, -l.bounds[0][2]]); l.export(f'{out}/BuzzAirHive_{n}_{ln}_Lid_{b.VER}.stl')
     sys.exit(not ok)
