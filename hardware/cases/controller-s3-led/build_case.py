@@ -7,7 +7,7 @@ Rebuilds the lit cap v9.8, holder v9.6 and LED ring v9.10, or checks the saved S
 
 Wand coordinates, mm: z 0 = bottom of the grip, z 84 = cap/grip seam, z 112 = top of the cap; long axis = y.
 The grip v8.5, cap v6.3 and holder v8.5 exist as STL only, so changes to those start from the mesh.
-The etched grip is source/grip_v8.5.stl with the logo cut in by ../controller-c3-bff/build_case.py; both designs use the same one.
+The etched grip is source/grip_v8.5.stl with the logo cut in by etch_grip.py.
 
   lit cap v9.8 = source/cap_v6.3.stl (a plain cap) with room for the LEDs and a keyed button hole
   holder v9.6  = source/holder_v8.5.stl with two prongs and two posts that take the LED ring

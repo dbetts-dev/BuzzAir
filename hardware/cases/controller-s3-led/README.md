@@ -52,8 +52,7 @@ raised strip. Connected battery plug: 25.54 x 11.52 x 8.94. LED strip:
 sizes at the top. `python build_case.py check` compares them with the
 saved STLs and tests that no parts overlap.
 
-The etched grip is the same one as in [C3 + BFF](../controller-c3-bff/),
-whose `build_case.py` cuts the logo into the plain grip.
+`etch_grip.py` cuts the logo into the plain grip.
 `source/grip_v8.5.stl` is that plain grip, and can be printed instead.
 
 The three parts in `source/` are STL only: no build script for them was
