@@ -139,6 +139,7 @@ const openBody = () => ({
 });
 
 function fromSource(source, { type, payload: p }) {
+  if (watchers.size === 0) return;
   if (type === 'BUZZ_RECEIVED') return emit(type, p);
   if (type === 'BUZZ_REJECTED') return emit(type, p);
   if (opening && opening.id === p?.windowId && (type === 'BUZZ_EARLY' || type === 'BUZZ_ACCEPTED')) {
@@ -147,6 +148,7 @@ function fromSource(source, { type, payload: p }) {
   if (type === 'BUZZ_EARLY') {
     if (win?.id !== p.windowId) return;
     win.eligible = win.eligible.filter((c) => c !== p.controllerId);
+    win.early.push(`${source.name} ${p.controllerId}`);
     emit(type, p);
     return emitState();
   }
@@ -159,6 +161,21 @@ function fromSource(source, { type, payload: p }) {
       controllerId: p.controllerId,
       reason: win ? 'LOCKED' : 'DISABLED',
     });
+  }
+  // The same number can be on both sources. A source knows only the early
+  // presses made on it, so a player it lets in may be locked out already.
+  const early = win.early.filter((e) => e.endsWith(` ${p.controllerId}`));
+  if (early.length && !early.includes(`${source.name} ${p.controllerId}`)) {
+    log(`${source.name}: ${p.controllerId} was locked out, reopening`);
+    emit('BUZZ_REJECTED', { windowId: p.windowId, controllerId: p.controllerId, reason: 'INELIGIBLE' });
+    inTurn(() => {
+      if (watchers.size === 0 || win?.id !== p.windowId || win.state === 'LOCKED') return;
+      // An empty list would let everyone in; here it means no one is left.
+      if (!win.eligible.length) return void tell(source, 'close-window', { windowId: win.id });
+      tell(source, 'open-window', openBody());
+      if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
+    });
+    return;
   }
   arm(); // its press can overtake its answer to arm-window
   win.state = 'LOCKED';
@@ -189,6 +206,7 @@ function connect(source) {
       if (source.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       source.up = true;
       log(`${source.name}: connected`);
+      if (watchers.size === 0) return;
       if (win && win.state !== 'LOCKED') {
         tell(source, 'open-window', openBody());
         if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
@@ -240,6 +258,7 @@ async function openWindow(b) {
     eligible: b.eligibleControllers.map(String),
     penalty: b.earlyBuzzPenalty,
     steal: !!b.isSteal,
+    early: [], // "source id" of each early press
     state: 'WAITING',
   };
   emitState();

@@ -1,4 +1,4 @@
-# Hive + Bridge cases (not printed yet)
+# Hive + Bridge cases (C3 v4 printed, fit not confirmed yet; S3 not printed)
 
 One design, four cases: two ESP32-S3 SuperMinis or two XIAO ESP32C3s with
 A-01 film antennas, either end to end or side by side. Drawn from scratch for

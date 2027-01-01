@@ -22,7 +22,7 @@
 
 ## Tested
 
-- 1.9.22 on 11 controllers at 12 Mbps: 0 of 35,200 presses lost in the soak tests, no restarts, and the first press of a near-tie was right in at least 99 of 100 rounds in every group (one group scored 98 and then 100 on a rerun).
+- 1.9.22 on 13 controllers at 12 Mbps: 0 of 41,600 presses lost in the soak tests, no restarts, and the first press of a near-tie was right in at least 99 of 100 rounds in every group (one group scored 98 and then 100 on a rerun).
 - 1.9.22 through a live game server, set to take wired and BuzzAir buzzers together: 440 of 440 BuzzAir presses arrived, none twice.
 - 1.9.21, the same code apart from the LED changes: 10 hours overnight with no restarts.
 - The test boards ran the Hive as 1.9.20, which is the same code as 1.9.22 apart from the number.
