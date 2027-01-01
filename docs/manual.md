@@ -347,14 +347,13 @@ Hive stores it per MAC, so it survives restarts and firmware updates.
   every controller (or `set_label` per MAC), see
   [operations.md](operations.md#moving-buzzairhive-to-another-board).
 
-Fleet on Dec 19, 2026 (the console's tags are the live source):
-
-| Number | Board | Type |
-| --- | --- | --- |
-| 1–8 | #31–#38 | S3 SuperMini |
-| 9 | #39 | S3 SuperMini, with Brian, not on the home Hive's roster |
-| 10 | #14 | XIAO C3 (test) |
-| 11 | #16 | XIAO C5 (test) |
+The current numbers, with each board's sticker and MAC, are in
+[controller-numbers.csv](controller-numbers.csv), and in the notes and
+files of every GitHub release from here on. That file is a record: the
+Hive decides. After a **Renumber** or **Forget**, change the file too.
+To compare it with the Hive, save the Hive's reply to
+`{"buzzair":"labels"}` and run
+`python tools/controller_numbers.py --hive reply.json`.
 
 Hive #13, Bridge #15, BuzzTouch #21, AirMeter #17.
 

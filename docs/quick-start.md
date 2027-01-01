@@ -19,7 +19,7 @@ the details and the reasons are in the [operating manual](manual.md).
 - **S3 controllers:** power switch **ON** (it must be on to charge),
   plug in USB-C. The small blue LED is lit while charging and goes out
   when full. A flat cell takes several hours, so charge overnight.
-- **XIAO controllers (#14, #16):** plug in USB-C; no switch.
+- **XIAO controllers (#14):** plug in USB-C; no switch.
 - A full cell lasts about **7–10 hours** of play.
 
 ## 2. Power up

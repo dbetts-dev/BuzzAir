@@ -14,7 +14,8 @@ play the light shows, or follow the assembly step by step.
 **Status: cap and ring v5, tray v8, button v4.** One set with tray v5 was
 printed: the board fits and is held well, but the spring was so stiff that it had
 to be bent with pliers, and a bar under the far end kept the battery plug from
-going through. Tray v8 has a thinner spring and no bar; it is not printed yet. Parts of v4 do not mix
+going through. Tray v8 has a thinner spring and no bar; two were printed on
+Dec 31 without errors; the fit with a real board is not confirmed yet. Parts of v4 do not mix
 with these, except the button. The board's length, thickness and heights are
 measured; its width and the places of BOOT and the LED come from the listing
 photo.
