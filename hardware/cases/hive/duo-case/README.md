@@ -10,7 +10,7 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 | --- | --- | --- |
 | S3 end to end, v1 | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
 | S3 side by side, v1 | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
-| C3 end to end, v3 | 25.2 x 85.2 x 9.6 | `BuzzAirHive_C3_EndToEnd_*` |
+| C3 end to end, v3 | 25.2 x 85.2 x 10.1 | `BuzzAirHive_C3_EndToEnd_*` |
 | C3 side by side, v3 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
 
 ## C3 cases, v3
@@ -24,9 +24,9 @@ lid ends 0.47 mm above each can. Solder thicker than that pushes the can into
 the ridge and the lid up, and only friction holds that lid.
 
 - Nothing of the lid within 1.5 mm above the cans; it holds the boards by their edges.
-- The boards rest on spots without solder. 2.4 mm under them for the wires.
+- The boards rest on spots without solder. 2.9 mm under them (3.0 side by side): the solder on the measured pair sticks out 2.3 mm.
 - Four snap hooks near the corners and two catches in the middle.
-- 9.6 mm high (was 11.0) and 25.2 wide (was 27).
+- 10.1 mm high (was 11.0) and 25.2 wide (was 27).
 - "BuzzAir Hive" on the lid, the bee on the bottom, the port names on the side (end to end: on one long side).
 - The two power diodes go in the middle, between the boards, not under them.
 
@@ -45,7 +45,7 @@ To open: press the corner hooks in through their windows, then pull.
 - **Names on the outside**: HIVE and BRIDGE, beside or pointing to their ports.
 - **Boards drop straight in**, already wired together: the USB openings are
   open at the top and the lid closes them.
-- **Room for the wires**: 3 mm under the boards (2.4 in the C3 end to end), and on the S3 also for the power diodes.
+- **Room for the wires**: 3 mm under the boards (2.9 in the C3 end to end), and on the S3 also for the power diodes.
 - **S3 end to end: 14.5 mm between the boards**, where the two ceramic antennas
   face each other. It was about 2 mm. The effect on range is not measured.
 - **Snap-on lid** with the arms and windows of the BuzzTouch case v11. To open,

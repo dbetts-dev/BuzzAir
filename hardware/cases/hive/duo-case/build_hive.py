@@ -53,7 +53,8 @@ class C3:                               # Dave's calipers
     film = True; FRONT = 1.5
 S3.SH = S3.T+S3.USB_H
 class C3E(C3):                          # C3 end to end: slimmer, blind middle catches, port names on one long wall only
-    FLOOR, LID, UNDER, FRONT, REACH, TIP = 1.2, 1.2, 2.4, 1.3, 8.25, .4
+    FLOOR, LID, UNDER, FRONT, REACH, TIP = 1.2, 1.2, 2.9, 1.3, 8.25, .4
+    # UNDER: Dave's calipers, top of the can to the lowest solder 5.31 on both boards = 2.28 below the board, plus the .2 film antenna and .4 air
     BLIND = [(41.0, -1)]; NAME = True; VER = 'v3'
 for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v3' if _b is C3 else 'v1'
 def use(b):                             # heights of the case being built
@@ -78,10 +79,11 @@ def board(b):                            # stand-in for the fit check and pictur
     d = {'board': p[0], 'usb': u, 'parts': U(*btn, can)}
     if b.film:                           # solder on 5V, GND, D7 (all at -x) and D6; the wires run over the top of the board, as on Dave's pair #13/#15
         pads = [(-7.62, 2.84), (-7.62, 5.38), (-7.62, 18.08), (7.62, 18.08)]
-        d['solder'] = U(*[ex(Point(x, f+y).buffer(1.2), ZB-1.0, ZB+b.T+.8) for x, y in pads])
+        d['solder'] = U(*[ex(Point(x, f+y).buffer(1.2), ZB-2.28, ZB+b.T+.8) for x, y in pads])
         zt = ZB+b.T; e = f+b.L            # 1.5 mm wires: 5V and GND side by side along the -x edge, then all four past the back edge; plus the antenna plug
         d['wires'] = U(bx(-9.1, -6.1, f+2.84, e+5, zt+.05, zt+1.55), bx(-9.1, -4.6, e-2, e+5, zt+.05, zt+1.9), bx(4.6, 8.4, e-2.8, e+5, zt+.05, zt+1.55))
         d['plug'] = bx(-2.4, 2.4, e-2.6, e+3.2, zt, zt+2.2); d['joint'] = bx(-3.2, 3.2, e+.3, e+6.5, FLOOR, FLOOR+1.6)
+        if b is C3E: d['diodes'] = bx(-9, 9, 42.6-2.5, 42.6, FLOOR+.25, FLOOR+5.45)      # the sleeved pair in the middle, stacked: 5 high (3 when side by side)
     if b.film: d['film'] = bx(-10, 10, 1.95, 41.95, FLOOR, FLOOR+.2)
     else: d['antenna'] = bx(-5.7, 1.2, f+b.L-2.4, f+b.L-.2, ZB+b.T-.1, ZB+b.T+1.1); d['diode'] = bx(-8.7, -3.3, f+4.5, f+7.2, ZB-2.64, ZB-.01)
     return d
