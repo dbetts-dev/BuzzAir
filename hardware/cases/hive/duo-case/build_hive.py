@@ -52,10 +52,10 @@ class C3:                               # Dave's calipers
     ARMS = {'e2e': [(5.0, -1), (5.0, 1), (41.0, -1)], 'side': [(5.0, -1), (30.0, -1)]}
     film = True; FRONT = 1.5
 S3.SH = S3.T+S3.USB_H
-class C3E(C3):                          # C3 end to end, v2: slimmer, blind middle catches, "BuzzAir Hive" on one long wall
+class C3E(C3):                          # C3 end to end: slimmer, blind middle catches, port names on one long wall only
     FLOOR, LID, UNDER, FRONT, REACH, TIP = 1.2, 1.2, 2.4, 1.3, 8.25, .4
-    BLIND = [(41.0, -1)]; NAME = True; VER = 'v2'
-for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v2' if _b is C3 else 'v1'
+    BLIND = [(41.0, -1)]; NAME = True; VER = 'v3'
+for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v3' if _b is C3 else 'v1'
 def use(b):                             # heights of the case being built
     global FLOOR, LID, UNDER, ZB, ZT, ZW
     FLOOR, LID, UNDER = b.FLOOR, b.LID, b.UNDER; ZB = FLOOR+UNDER
@@ -76,10 +76,12 @@ def board(b):                            # stand-in for the fit check and pictur
     btn = [bx(x-1.7, x+1.7, f+y-1.25, f+y+1.25, ZB+b.T-.1, ZB+b.T+b.BTN_H) for x, y in b.BTN]
     can = bx(-6, 6, f+b.L-13.8, f+b.L-2.9, ZB+b.T-.1, ZB+3.03) if b.film else bx(-3.5, 3.5, f+9, f+16, ZB+b.T-.1, ZB+b.T+.9)
     d = {'board': p[0], 'usb': u, 'parts': U(*btn, can)}
-    if b.film:                           # solder on 5V, GND, D6 and D7, and a 1.6 mm wire from each under the board to the middle
-        pads = [(7.62, 2.84), (7.62, 5.38), (7.62, 18.08), (-7.62, 18.08)]
+    if b.film:                           # solder on 5V, GND, D7 (all at -x) and D6; the wires run over the top of the board, as on Dave's pair #13/#15
+        pads = [(-7.62, 2.84), (-7.62, 5.38), (-7.62, 18.08), (7.62, 18.08)]
         d['solder'] = U(*[ex(Point(x, f+y).buffer(1.2), ZB-1.0, ZB+b.T+.8) for x, y in pads])
-        d['wires'] = U(*[bx(x-.8, x+.8, f+y, f+30, FLOOR+.25, FLOOR+1.85) for x, y in ((6.6, 2.84), (4.6, 5.38), (2.6, 18.08), (-6.6, 18.08))])
+        zt = ZB+b.T; e = f+b.L            # 1.5 mm wires: 5V and GND side by side along the -x edge, then all four past the back edge; plus the antenna plug
+        d['wires'] = U(bx(-9.1, -6.1, f+2.84, e+5, zt+.05, zt+1.55), bx(-9.1, -4.6, e-2, e+5, zt+.05, zt+1.9), bx(4.6, 8.4, e-2.8, e+5, zt+.05, zt+1.55))
+        d['plug'] = bx(-2.4, 2.4, e-2.6, e+3.2, zt, zt+2.2); d['joint'] = bx(-3.2, 3.2, e+.3, e+6.5, FLOOR, FLOOR+1.6)
     if b.film: d['film'] = bx(-10, 10, 1.95, 41.95, FLOOR, FLOOR+.2)
     else: d['antenna'] = bx(-5.7, 1.2, f+b.L-2.4, f+b.L-.2, ZB+b.T-.1, ZB+b.T+1.1); d['diode'] = bx(-8.7, -3.3, f+4.5, f+7.2, ZB-2.64, ZB-.01)
     return d
@@ -88,7 +90,11 @@ def posts(b, lay, s):                    # one unit: what holds the board, on si
     f, e = front(b), front(b)+b.L; w = OUT if (s < 0 or lay == 'e2e') else b.IN; w += .3; h = b.WD/2+CL; zt = ZB+b.T+.9
     P = lambda prof, y0, y1: along_y([(s*x, z) for x, z in prof][::s], y0, y1)
     if b.film:                           # brackets that start above the film antenna, beside pads that carry no wire
-        return [P([(w, FLOOR-.2), (10.35, FLOOR+.3), (b.REACH, ZB-b.TIP), (b.REACH, ZB), (h, ZB), (h+.1, zt), (w, zt)], f+9.6, f+13.6)]
+        zt = ZB+b.T+(.9 if s > 0 else 0)  # low on the wire side (-x)
+        q = [P([(w, FLOOR-.2), (10.35, FLOOR+.3), (b.REACH, ZB-b.TIP), (b.REACH, ZB), (h, ZB), (h+.1, zt), (w, zt)], f+9.6, f+13.6)]
+        stop = P([(w, FLOOR-.2), (10.35, FLOOR+.3), (7.2, ZB-.5), (7.2, ZB+b.T-.1), (w, ZB+b.T-.1)], e-1.6, e+2.2)     # stop behind the back corner, no higher than the board: the wires pass over it
+        r = 2.5; hole = box(-b.WD/2+r, f+r, b.WD/2-r, e-r).buffer(r+CL, quad_segs=24)
+        return q+[D(stop, ex(hole, 0, 30))]
     return [bx(*sorted((s*7.2, s*w)), e-2.2, e+CL+1.6, FLOOR-.2, ZB), bx(*sorted((s*h, s*w)), e-2.2, e+CL+1.6, ZB-.1, zt), bx(*sorted((s*7.2, s*w)), e+CL, e+CL+1.6, ZB-.1, zt)]
 
 def unit_add(b, lay):
@@ -148,6 +154,22 @@ def etch(txt, cap, x, z, arrow=0, italic=''):       # letters cut into the wall 
         e = g.bounds[2] if arrow > 0 else g.bounds[0]; t = Polygon([(e+arrow*1.6, -cap*.42), (e+arrow*1.6, cap*.42), (e+arrow*(1.6+cap*.7), 0)]); g = unary_union([g, t]); g = af.translate(g, -(g.bounds[0]+g.bounds[2])/2, 0)
     m = ex(g, 0, 2); v = m.vertices.copy(); m.vertices = np.c_[v[:, 0]+x, TXT-v[:, 2], v[:, 1]+z]; return m
 
+ETCH = .4                               # two layers, on the faces that lie on the bed
+def flat(g, z0, z1, a): return ex(af.rotate(g, a, origin=(0, 0)).simplify(.01), z0, z1)
+def bee(S, line=.8):                    # the bee of design/buzzair-mark.svg as in controller-c3-bff, S mm per logo unit, no line thinner than `line`
+    from shapely.geometry import LineString; from shapely.ops import unary_union
+    w_ = lambda w: max(w*S, line)/S/2
+    def bez(*p): t = np.linspace(0, 1, 30)[:, None]; a, b, c, d = map(np.array, p); return LineString((1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d)
+    ell = lambda x, y, a, b, r=0: af.rotate(af.scale(Point(x, y).buffer(1, quad_segs=48), a, b), r, origin=(x, y))
+    def arc(x, y, r): h = np.arcsin(y/r); t = np.linspace(-h, h, 40); cx = x-r*np.cos(h); return LineString(np.c_[cx+r*np.cos(t), 80+r*np.sin(t)])
+    body = ell(102, 80, 44, 27); w = w_(1.5); head = Point(50, 80).buffer(17, quad_segs=48); w1, w2 = ell(82, 50, 25, 15, -18), ell(112, 47, 27, 16, 12)
+    ring = lambda e: e.buffer(w).difference(e.buffer(-w))
+    wings = unary_union([ring(w1).difference(w2), ring(w2)]).difference(unary_union([body, head]))
+    stripes = unary_union([box(x, 40, x+11, 120) for x in (74, 97, 120)]).intersection(body.buffer(-2*w))
+    b = unary_union([wings, body.difference(stripes), head, Polygon([(140, 70), (140, 90), (170, 80)])]+[f.buffer(w_(3)) for f in (bez((46, 66), (36, 54), (30, 46), (26, 38)), bez((54, 62), (48, 46), (46, 38), (46, 30)))]
+                    +[Point(q).buffer(4) for q in ((26, 38), (46, 30))]+[arc(178.62, 11.03, 14).buffer(w_(5)), arc(186.62, 21.28, 27).buffer(w_(4)), arc(195.24, 32.31, 41).buffer(w_(3))])
+    b = af.scale(b, S, -S, origin=(0, 0)); x0, y0, x1, y1 = b.bounds; return af.translate(b, -(x0+x1)/2, -(y0+y1)/2)
+
 def build(b, lay):
     use(b); X, Y = size(b, lay); T = top(b)
     shell = slab(rr(X-1.2, Y-1.2, R-.6), rr(X, Y, R), 0, .6, T)
@@ -166,7 +188,7 @@ def build(b, lay):
             for side in ((1,) if b.NAME else (0, 1) if b.film else (k,)):                # the S3 case is short: one name on each long wall
                 d = (18.0 if b.film else 0.01)*(1 if k == side else -1)       # side 0 is read from -x, where the Hive's port is on the right; side 1 from +x, Bridge on the right
                 m = move(etch(n, 3.9 if b.film else 4.4, d, zt, np.sign(d)), 0, -X/2, 0); cut.append(turn(m, 90 if side else -90))
-    if b.NAME: cut.append(turn(move(etch('BuzzAir Hive', 3.8, 0, ZW+3.3, italic='Air'), 0, -X/2, 0), -90))
+    if b.film: cut.append(flat(af.scale(bee(.165 if lay == 'e2e' else .2), -1, 1, origin=(0, 0)), -1, ETCH, 90 if lay == 'e2e' else 0))     # bee on the bottom, mirrored: it is read from below
     base = D(base, *cut)
     # lid
     lid = slab(rr(X-1.2, Y-1.2, R-.6), rr(X, Y, R), T+LID-.01, T+LID-.6, T)
@@ -174,19 +196,22 @@ def build(b, lay):
     lip = ex(rr(X-2*W-2*TG, Y-2*W-2*TG, R-W-TG).difference(rr(X-2*W-2*TG-2.2, Y-2*W-2*TG-2.2, .3)), T-1.6, T+.1)
     for k in (0, 1):
         f, e = front(b), front(b)+b.L; q = []
+        if b.film: cut.append(place(bx(-(OUT-1.1), 0, f, W+b.BAY[lay]+1, 0, T), b, lay, k))       # slim lip on the wire side
         for y, s in b.ARMS[lay]:
             q.append(arm(b, y, s)); cut.append(place(bx(*sorted((s*(OUT-3), s*(OUT+1))), W+y-ARM_W/2-.5, W+y+ARM_W/2+.5, 0, T), b, lay, k))
         cut.append(place(bx(-b.USB_W/2-.5, b.USB_W/2+.5, 0, 7.5, 0, T), b, lay, k))
-        for s in (1, -1):                # holds the board down
+        for s in ((1,) if b.film else (1, -1)):                # holds the board down; on the C3 only beside the free pads, the USB shell under the lid does the rest
             x = sorted((s*7.0, s*8.6))
             q.append(bx(*x, f+10, f+13.2, ZB+b.T+CL, T+.2) if b.film else bx(*x, e-2.0, e-.1, ZB+b.T+CL, T+.2))
-            if b.film: q.append(U(bx(*sorted((s*4.6, s*8.2)), e+CL, e+CL+1.8, ZB-.2, T+.2), bx(*sorted((s*6, s*7.2)), e+CL+.1, e+CL+4.2, ZB+1.5, T+.2)))     # stop behind the board, reaching down from the lid because the film antenna lies below
         for x, y in b.BTN:               # paper-clip holes over BOOT and RESET, with a guide
-            q.append(ex(Point(x, f+y).buffer(2.0), ZB+b.T+b.BTN_H+.5, T+.2)); cut.append(('h', place(U(ex(Point(x, f+y).buffer(.95), 0, T+5), trimesh.convex.convex_hull(np.vstack([ex(Point(x, f+y).buffer(.95), T+LID-.7, T+LID-.69).vertices, ex(Point(x, f+y).buffer(1.7), T+LID, T+LID+.01).vertices]))), b, lay, k)))
+            q.append(ex(Point(x, f+y).buffer(2.0), ZB+b.T+b.BTN_H+(1.0 if b.film else .5), T+.2)); cut.append(('h', place(U(ex(Point(x, f+y).buffer(.95), 0, T+5), trimesh.convex.convex_hull(np.vstack([ex(Point(x, f+y).buffer(.95), T+LID-.7, T+LID-.69).vertices, ex(Point(x, f+y).buffer(1.7), T+LID, T+LID+.01).vertices]))), b, lay, k)))
         if b.film: q = [D(m, bx(-6.3, 6.3, f+b.L-14.1, f+b.L-2.6, 0, T)) for m in q]                        # the lid stays clear of the metal can
         add += [place(m, b, lay, k) for m in q]
     lip = D(lip, *[c for c in cut if not isinstance(c, tuple)])
     lid = D(U(lid, lip, *add), *[c[1] for c in cut if isinstance(c, tuple)])
+    if b.film:                           # "BuzzAir" and "Hive" on the lid, either side of the row of paper-clip holes, or between them
+        a, c, o = (6.0, 5.2, 90) if lay == 'e2e' else (6.8, 9.8, 0)
+        lid = D(lid, *[flat(af.translate(glyphs(t, a, i), 0, y), T+LID-ETCH, T+LID+1, o) for t, i, y in (('BuzzAir', 'Air', c), ('Hive', '', -c))])
     return base, lid
 
 def check(b, lay, base, lid):

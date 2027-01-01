@@ -10,12 +10,12 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 | --- | --- | --- |
 | S3 end to end, v1 | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
 | S3 side by side, v1 | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
-| C3 end to end, v2 | 25.2 x 85.2 x 9.6 | `BuzzAirHive_C3_EndToEnd_*` |
-| C3 side by side, v2 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
+| C3 end to end, v3 | 25.2 x 85.2 x 9.6 | `BuzzAirHive_C3_EndToEnd_*` |
+| C3 side by side, v3 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
 
-## C3 end to end, v2
+## C3 cases, v3
 
-![C3 end to end v2](c3-end-to-end-v2.png)
+![C3 cases v3](c3-v3.png)
 
 Made because the older C3 case (`../dual-case/` v4) did not stay closed once the
 UART wires were soldered on, and the metal cans on the boards got dents. In that
@@ -27,10 +27,15 @@ the ridge and the lid up, and only friction holds that lid.
 - The boards rest on spots without solder. 2.4 mm under them for the wires.
 - Four snap hooks near the corners and two catches in the middle.
 - 9.6 mm high (was 11.0) and 25.2 wide (was 27).
-- "BuzzAir Hive" on one long side, the port names on the other.
+- "BuzzAir Hive" on the lid, the bee on the bottom, the port names on the side (end to end: on one long side).
 - The two power diodes go in the middle, between the boards, not under them.
 
-To open: press the four corner hooks in through their windows, then pull.
+v3 follows photos of the wired pair: the wires run over the top of the boards,
+along the 5V/GND edge. On that edge the lid now has no tabs and only a slim lip,
+and the boards' back stops sit in the base, no higher than the board, so the
+wires pass over them. v2 would have pressed on the wires; it was never printed.
+
+To open: press the corner hooks in through their windows, then pull.
 
 ## What is different from the earlier cases
 
@@ -48,6 +53,7 @@ To open: press the four corner hooks in through their windows, then pull.
 
 ## Printing
 
+The lid lettering and the bee are 0.4 mm deep, in the faces that lie on the bed.
 Base floor down, lid top face down, no supports. 9 to 12 g a set.
 
 ## Check before printing
@@ -55,7 +61,7 @@ Base floor down, lid top face down, no supports. 9 to 12 g a set.
 - **No header pins under the boards**: there is no room for them.
 - The S3 button positions were read from the seller's photo, and the XIAO button
   height is a guess.
-- On the XIAO, look which of the two buttons is marked B (BOOT): both have a hole.
+- On the XIAO, BOOT is the button on the D6 side, RESET the one on the D7 side.
 - The C3 film antenna lies flat on the floor, half of it under the board, as in
   the older C3 case.
 
