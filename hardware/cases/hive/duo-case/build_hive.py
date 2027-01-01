@@ -55,8 +55,8 @@ S3.SH = S3.T+S3.USB_H
 class C3E(C3):                          # C3 end to end: slimmer, blind middle catches, port names on one long wall only
     FLOOR, LID, UNDER, FRONT, REACH, TIP = 1.2, 1.2, 2.9, 1.3, 8.25, .4
     # UNDER: Dave's calipers, top of the can to the lowest solder 5.31 on both boards = 2.28 below the board, plus the .2 film antenna and .4 air
-    BLIND = [(41.0, -1)]; NAME = True; VER = 'v3'
-for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v3' if _b is C3 else 'v1'
+    BLIND = [(41.0, -1)]; NAME = True; VER = 'v4'
+for _b in (S3, C3): _b.FLOOR, _b.LID, _b.UNDER, _b.REACH, _b.TIP, _b.BLIND, _b.NAME, _b.VER = FLOOR, LID, UNDER, 8.0, .5, [], False, 'v4' if _b is C3 else 'v2'
 def use(b):                             # heights of the case being built
     global FLOOR, LID, UNDER, ZB, ZT, ZW
     FLOOR, LID, UNDER = b.FLOOR, b.LID, b.UNDER; ZB = FLOOR+UNDER
@@ -205,13 +205,13 @@ def build(b, lay):
         for s in ((1,) if b.film else (1, -1)):                # holds the board down; on the C3 only beside the free pads, the USB shell under the lid does the rest
             x = sorted((s*7.0, s*8.6))
             q.append(bx(*x, f+10, f+13.2, ZB+b.T+CL, T+.2) if b.film else bx(*x, e-2.0, e-.1, ZB+b.T+CL, T+.2))
-        for x, y in b.BTN:               # paper-clip holes over BOOT and RESET, with a guide
+        for x, y in b.BTN[:k]:           # one paper-clip hole, over the Bridge's BOOT, with a guide
             q.append(ex(Point(x, f+y).buffer(2.0), ZB+b.T+b.BTN_H+(1.0 if b.film else .5), T+.2)); cut.append(('h', place(U(ex(Point(x, f+y).buffer(.95), 0, T+5), trimesh.convex.convex_hull(np.vstack([ex(Point(x, f+y).buffer(.95), T+LID-.7, T+LID-.69).vertices, ex(Point(x, f+y).buffer(1.7), T+LID, T+LID+.01).vertices]))), b, lay, k)))
         if b.film: q = [D(m, bx(-6.3, 6.3, f+b.L-14.1, f+b.L-2.6, 0, T)) for m in q]                        # the lid stays clear of the metal can
         add += [place(m, b, lay, k) for m in q]
     lip = D(lip, *[c for c in cut if not isinstance(c, tuple)])
     lid = D(U(lid, lip, *add), *[c[1] for c in cut if isinstance(c, tuple)])
-    if b.film:                           # "BuzzAir" and "Hive" on the lid, either side of the row of paper-clip holes, or between them
+    if b.film:                           # "BuzzAir" and "Hive" on the lid, two lines
         a, c, o = (6.0, 5.2, 90) if lay == 'e2e' else (6.8, 9.8, 0)
         lid = D(lid, *[flat(af.translate(glyphs(t, a, i), 0, y), T+LID-ETCH, T+LID+1, o) for t, i, y in (('BuzzAir', 'Air', c), ('Hive', '', -c))])
     return base, lid

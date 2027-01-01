@@ -8,14 +8,14 @@ BuzzAir by `build_hive.py`. 3D view: open `viewer.html` in a browser.
 
 | Case | Outside, mm | Files |
 | --- | --- | --- |
-| S3 end to end, v1 | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
-| S3 side by side, v1 | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
-| C3 end to end, v3 | 25.2 x 85.2 x 10.1 | `BuzzAirHive_C3_EndToEnd_*` |
-| C3 side by side, v3 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
+| S3 end to end, v2 | 25.2 x 65.2 x 11.0 | `BuzzAirHive_S3_EndToEnd_*` |
+| S3 side by side, v2 | 46.0 x 33.2 x 11.0 | `BuzzAirHive_S3_SideBySide_*` |
+| C3 end to end, v4 | 25.2 x 85.2 x 10.1 | `BuzzAirHive_C3_EndToEnd_*` |
+| C3 side by side, v4 | 47.6 x 44.8 x 10.8 | `BuzzAirHive_C3_SideBySide_*` |
 
-## C3 cases, v3
+## C3 cases, v4
 
-![C3 cases v3](c3-v3.png)
+![C3 cases v4](c3-v4.png)
 
 Made because the older C3 case (`../dual-case/` v4) did not stay closed once the
 UART wires were soldered on, and the metal cans on the boards got dents. In that
@@ -30,18 +30,19 @@ the ridge and the lid up, and only friction holds that lid.
 - "BuzzAir Hive" on the lid, the bee on the bottom, the port names on the side (end to end: on one long side).
 - The two power diodes go in the middle, between the boards, not under them.
 
-v3 follows photos of the wired pair: the wires run over the top of the boards,
+v4 follows photos of the wired pair: the wires run over the top of the boards,
 along the 5V/GND edge. On that edge the lid now has no tabs and only a slim lip,
 and the boards' back stops sit in the base, no higher than the board, so the
-wires pass over them. v2 would have pressed on the wires; it was never printed.
+wires pass over them. v2 would have pressed on the wires; it was never printed. v3 had four holes in the lid.
 
 To open: press the corner hooks in through their windows, then pull.
 
 ## What is different from the earlier cases
 
-- **BOOT and RESET holes** for a paper clip. The Bridge forgets its saved
-  Wi-Fi when BOOT is pressed in the first seconds after a start: press RESET,
-  then BOOT. Before, that meant opening the case.
+- **One paper-clip hole, over the Bridge's BOOT button.** Plug the Bridge in, then
+  press BOOT within 3 seconds: it forgets its saved Wi-Fi and opens its setup
+  network. Do not hold BOOT while plugging in. The lid goes on with the hole at
+  the BRIDGE end.
 - **Names on the outside**: HIVE and BRIDGE, beside or pointing to their ports.
 - **Boards drop straight in**, already wired together: the USB openings are
   open at the top and the lid closes them.
