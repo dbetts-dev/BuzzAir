@@ -39,8 +39,8 @@ the strip draws about 8 mA even when dark. Check pin 1 on both halves of
 the plug before connecting: 1.25 mm pigtails often come with the order
 reversed.
 
-There is no firmware build for a C3 with 14 LEDs yet. `controller_c3_leds`
-drives 13 and leaves the last one dark.
+The firmware build is `controller_c3_leds14`. It compiles, but has not run on
+a board yet and is not in the releases.
 
 ## Putting it together
 

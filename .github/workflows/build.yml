@@ -40,6 +40,7 @@ jobs:
           - controller_s3_leds
           - controller_s3_leds14
           - controller_c3_leds
+          - controller_c3_leds14
           - controller_c3_bff
           - buzzair_hive
           - hive_bridge
