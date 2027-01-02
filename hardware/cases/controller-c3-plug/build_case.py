@@ -123,7 +123,7 @@ def tray():
                   prism_xz([(BACK_X-.08, Z0), (BACK_X-1.3, Z0), (BACK_X-1.3, ZB+1.9), (BACK_X-.5, ZB+1.9), (BACK_X-.08, ZB+.7)], *yz(s, 6.5, XW/2+.2)),    # and hook under these
                   bx(BACK_X-.3, BACK, *yz(s, FW/2+.5, XW/2+.2), ZT+.08, ZT+2.2),                   # solid stop: takes the push of the plug
                   ex(shell.intersection(box(ARM_X, min(s*6, s*20), BACK, max(s*6, s*20))), 26, 90.5)]
-        parts.append(I(ex(shell.union(pill(HOOK).difference(pill(LIM-.5))).intersection(box(ARM_X, min(s*6, s*20), BACK, max(s*6, s*20))), 78.5, STEP-.2), U(ex(pill(LIM), 70, 90), loft(pill(LIM-.1), 78.5, pill(HOOK), 81.2), ex(pill(HOOK), 81.19, 90))))
+        parts.append(I(ex(shell.union(pill(HOOK).difference(pill(LIM-.5))).intersection(box(ARM_X, min(s*6, s*20), BACK, max(s*6, s*20))), 78.5, STEP-.35), U(ex(pill(LIM), 70, 90), loft(pill(LIM-.1), 78.5, pill(HOOK), 81.2), ex(pill(HOOK), 81.19, 90))))
     # battery: floor, trough, one lip on the -Y side up to the arms
     trough = circ(BORE+1.1).intersection(box(CX, -20, BACK, 3.4)).intersection(pill(LIM))
     a = np.radians(20); lip = circ(BORE+1.1).intersection(box(CX-BORE*np.sin(a), -20, CX+.1, CY)).intersection(pill(LIM))
@@ -132,24 +132,26 @@ def tray():
               bx(-5, BACK, 4.5, 11.2, BPZ-1.5, BPZ-.2)]                                            # shelf under the battery plug
     # 4-pin plug
     jw = 1.1; x0, x1, y0, y1 = JX-J_W/2-.2, JX+J_W/2+.2, JY-J_T/2-.2, JY+J_T/2+.2
-    blk = box(x0-jw, y0-jw, x1+jw, y1+jw).intersection(pill(LIM))
+    blk = box(x0-1.0, y0-jw, x1+jw, y1+jw).intersection(pill(LIM))                                # open to the front: no roof to print
+    nub = Polygon([(x0, y0-.1), (x0-.45, y0+.45), (x0-.6, y0+.45), (x0-1.0, y0-.1)])               # the plug clicks in behind this
     web = box(x1, 4.5, BACK, 20).intersection(pill(LIM-ARM_T-1.2))
-    parts.append(ex(blk.union(web), JZ-1.3, JZ+J_L-.2))
+    lean = Polygon([(ARM_X-.4, 10.56), (-20, 10.56+ARM_X-.4+20), (-20, 60), (ARM_X-.4, 60)])          # grows out of the web at 45 degrees, so it prints without support
+    parts.append(ex(blk.union(web).difference(lean), JZ-1.3, JZ+J_L-.2))
     m = U(*[I(p, ex(pill(HOOK+.01), 0, 100)) for p in parts])
     m = D(m, ex(circ(BORE).intersection(box(-20, -20, 20, 4)), CZ-.1, 90),
           ex(unary_union([translate(cell_2d().buffer(.2), -q) for q in np.arange(0, 12, .25)]).intersection(box(-20, CY, 20, 4)), CZ-.1, 90),      # room for the strip, open to the front
-          ex(box(x0, y0, x1, y1), JZ, 100), bx(JX-2.6, JX+2.6, y0-5, y1-.7, JZ-3, 100),            # housing drops in from above, its wires lie in the slot
-          *[bx(ARM_X-3, BACK+1, *yz(s, 10.05, 10.9), ARM0, 100) for s in (1, -1)],                 # slits that free the arms
+          ex(box(x0-5, y0, x1, y1).difference(nub), JZ, 100), bx(x0-5, JX+2.6, JY-1.0, JY+1.0, JZ-3, JZ+.1),     # the plug is pressed in from the front, its wires lie in the slot of the floor
+          *[bx(ARM_X-.4, BACK+1, *yz(s, 10.05, 10.9), ARM0, 100) for s in (1, -1)],                 # slits that free the arms
           *[ex(box(ARM_X-.5, min(s*4, s*10.9), BACK+1, max(s*4, s*10.9)).difference(pill(LIM-ARM_T-1.2)), TIE[0], 100) for s in (1, -1)],
           bx(-20, -2.5, 4.4, 20, CZ-2, CZ),                                                        # the board's wires come up here
           bx(BACK-1.5, BACK+1, -5.6, 5.6, 8.5, ZT-1.2),                                            # window: antenna cable out, BOOT and RESET in reach
           *[bx(BACK-.35, BACK+1, s*10.1-.2, s*10.1+.2, ANT_Z-.2, ANT_Z+4) for s in (1, -1)], bx(BACK-.35, BACK+1, -10.3, 10.3, ANT_Z-.5, ANT_Z-.1))     # marks for the antenna's lower corners
     return U(m, spring())
 
-NEW = ('Cap_v2', 'LEDRing_v3', 'Tray_v2', 'Grip_v1')
+NEW = ('Cap_v2', 'LEDRing_v3', 'Tray_v3', 'Grip_v1')
 def build(): return dict(zip(NEW, (cap(), ring(), tray(), grip())))
 def flat(n, m):                         # to print position
-    return {'Cap_v2': lambda: led.flat(m, np.pi), 'LEDRing_v3': lambda: led.flat(m), 'Grip_v1': lambda: led.flat(m), 'Tray_v2': lambda: led.flat(m, np.pi/2, (0, 1, 0))}[n]()
+    return {'Cap_v2': lambda: led.flat(m, np.pi), 'LEDRing_v3': lambda: led.flat(m), 'Grip_v1': lambda: led.flat(m), 'Tray_v3': lambda: led.flat(m, np.pi/2, (0, 1, 0))}[n]()
 
 vol = lambda a, b: I(a, b).volume
 def check(new, saved=True):

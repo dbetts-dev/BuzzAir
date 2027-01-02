@@ -20,7 +20,7 @@ between brim and part.
 | --- | --- | --- |
 | `BuzzAir_C3Plug_Cap_v2.stl` | Cap, the shape of the S3 + LED strip cap with a thinner lid under the button | lid down; white PLA, or clear PETG with 0.12 mm layers and tree supports from the plate as in [S3 + LED strip](../controller-s3-led/) |
 | `BuzzAir_C3Plug_LEDRing_v3.stl` | LED ring | no supports |
-| `BuzzAir_C3Plug_Tray_v2.stl` | Tray | on its flat back, no supports |
+| `BuzzAir_C3Plug_Tray_v3.stl` | Tray | on its flat back, no supports |
 | `BuzzAir_C3Plug_Grip_v1.stl` | Grip v13 outside, new inside and bottom | upright, 0.16 mm layers, 5 mm outer brim |
 
 ## Wiring
@@ -54,7 +54,7 @@ a board yet and is not in the releases.
    fingernail to take it out.
 3. Antenna on the flat back of the tray, cable through the window. Battery,
    its plug, and the tray's half of the 4-pin plug go in from the other
-   side. One 2.5 mm cable tie holds battery and plug.
+   side; the 4-pin half clicks in, its wires in the slot below it. One 2.5 mm cable tie holds battery and plug.
 4. Slide the tray into the grip until both arms click. Pinch them to get it
    out again.
 5. Join the 4-pin plug just below the rim and snap the cap on.
