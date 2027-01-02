@@ -9,7 +9,7 @@ Open `viewer.html` in a browser to turn it, cut it in half or pull it apart.
 ![Assembled, tray from both sides, cut in half](render.png)
 
 **Status: drawn, not printed.** The parts clear each other in the model.
-Three sizes still need calipers before printing, see below.
+Two sizes still need a check before printing, see below.
 
 ## Print these
 
@@ -19,7 +19,7 @@ between brim and part.
 | File | Part | How |
 | --- | --- | --- |
 | `BuzzAir_C3Plug_Cap_v1.stl` | Cap, the shape of the S3 + LED strip cap | lid down; white PLA, or clear PETG with 0.12 mm layers and tree supports from the plate as in [S3 + LED strip](../controller-s3-led/) |
-| `BuzzAir_C3Plug_LEDRing_v1.stl` | LED ring | no supports |
+| `BuzzAir_C3Plug_LEDRing_v2.stl` | LED ring | closed top down, no supports |
 | `BuzzAir_C3Plug_Tray_v1.stl` | Tray | on its flat back, no supports |
 | `BuzzAir_C3Plug_Grip_v1.stl` | Grip v13 outside, new inside and bottom | upright, 0.16 mm layers, 5 mm outer brim |
 
@@ -45,9 +45,11 @@ a board yet and is not in the releases.
 ## Putting it together
 
 1. Cap: cut the strip right behind its last LED and lay it around the ring,
-   wires inwards through the slot and down through the hole. Ring into the
-   cap, button from above, nut from below: the nut clamps the ring against
-   the lid. Then solder the cap's half of the 4-pin plug.
+   wires inwards through the slot. Push the ring up into the cap and lay the
+   button's nut inside it, flats to the long sides. Put the button in from
+   above and turn the button: the ring holds the nut, and the nut clamps the
+   ring against the lid. Leave the lock washer out. Then solder the cap's
+   half of the 4-pin plug.
 2. Board: solder the wires, no pin headers. Hook the USB end into the tray
    and press the other end in until the tab clicks. Lift the tab with a
    fingernail to take it out.
@@ -63,14 +65,14 @@ a board yet and is not in the releases.
 From Seeed's KiCad file: board 20.955 x 17.78 x 1.6, pad and part
 positions. Calipers: back of the board to the far side of the USB shell
 4.52, shell 2.14 past the board, battery 17.30 x 50.41, battery plug
-25.54 x 11.52 x 8.94, button nut 19 across flats and 2.2 thick.
+25.54 x 11.52 x 8.94, button nut 19 across flats and 2.2 thick. The
+button's thread needs to reach 5.6 mm below the rim for a full nut.
 
 To check before printing:
 
 - **4-pin plug:** drawn as 6.75 x 3.2 x 8 per half, a Molex 51047 listing.
-- **Button:** the thread must reach at least 9 mm below the rim.
-- **Battery strip:** drawn 8 mm wide, pointing at 45 degrees towards the
-  battery plug.
+- **Battery strip:** the raised strip may be up to 8 mm wide; it points at
+  45 degrees towards the battery plug.
 
 The bottom is agreed with the charging dock: socket in the exact middle,
 long side along the 38 mm side, its face 0.5 mm up, a bevel from

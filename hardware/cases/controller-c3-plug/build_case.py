@@ -49,8 +49,9 @@ def board():
 CELL_R, STRIP, CELL_L = 7.25, 17.30, 50.41          # C
 CX, CY, CZ, BORE = -.7, -6.3, 28.4, 7.45
 S_DIR = np.radians(135)                 # the raised strip points away from the plate, towards the battery plug
+STRIP_HALF = 4.0                       # G  half the width of the raised strip
 def cell():
-    s = bx(0, STRIP-CELL_R, -4, 4, CZ, CZ+CELL_L); s.apply_transform(c.trimesh.transformations.rotation_matrix(S_DIR, [0, 0, 1]))     # strip width G
+    s = bx(0, STRIP-CELL_R, -STRIP_HALF, STRIP_HALF, CZ, CZ+CELL_L); s.apply_transform(c.trimesh.transformations.rotation_matrix(S_DIR, [0, 0, 1]))
     return U(ex(Point(0, 0).buffer(CELL_R, quad_segs=48), CZ, CZ+CELL_L), s).apply_translation([CX, CY, 0])
 BP = (25.54, 11.52, 8.94); BPX, BPY, BPZ = -.45, 3.9, 48.3     # C  battery plug, connected
 def bplug(): return bx(BPX-BP[1]/2, BPX+BP[1]/2, BPY, BPY+BP[2], BPZ, BPZ+BP[0])
@@ -70,17 +71,18 @@ def push_button(): return U(ex(disc(0, 9.45), RIM, RIM+2), ex(disc(0, 7.9).inter
 LID = 108.0
 def cap(): return led.lit_cap()
 
-# ---- LED ring: a cup that the button's own nut clamps against the lid ----
+# ---- LED ring: the button's nut sits inside it and clamps its thin top against the lid ----
 LEDS, PITCH, TRIM, WIRE_GAP = 14, 6.25, 2.0, 1.2    # as in ../controller-s3-solo: strip cut off right behind its last LED
 S_IN = (LEDS*PITCH-TRIM+WIRE_GAP-16)/(2*np.pi)-.125; R_IN = S_IN-1.2
 STRIP_W, STRIP_T = 3.0, 1.4
-FL1 = LID-.1-STRIP_W; FL0 = FL1-1.3     # shelf under the strip, its underside (the nut presses here)
-NUT0 = FL0-2.2
+FL1 = LID-.1-STRIP_W                    # lower edge of the strip
+TOP = 1.0; NUT1 = LID-TOP; NUT0 = NUT1-2.2          # ring's top, clamped; upper and lower face of the nut: RIM-NUT0 is the thread it needs
+LIP = 12.4-S_IN; RB = FL1-LIP-.6        # 45 degree lip that holds the strip up, lower edge of the ring
 def ring():
-    m = U(ex(pill(12.4).difference(disc(0, 8.15)), FL0, FL1), ex(pill(S_IN).difference(pill(R_IN)), FL1-.01, LID))
-    return D(m, bx(-1.7, 1.7, -20, -12, FL1, 120),                                                 # the strip's wires turn inwards through the wall here
-             ex(box(-2.6, -13.5, 2.6, -11.6).buffer(-.5).buffer(.5), 90, FL1+.01))                 # and go down here, outside the nut's reach
-def nut(): return ex(disc(0, led.NUT_R), NUT0, FL0)                                                # anywhere it turns
+    m = D(U(ex(pill(S_IN), RB, LID), loft(pill(12.4), FL1-LIP, pill(S_IN), FL1), ex(pill(12.4), RB, FL1-LIP+.001)), ex(pill(R_IN), RB-1, NUT1), ex(disc(0, 8.15), RB-1, LID+1))
+    return D(m, bx(-1.7, 1.7, -20, -12, RB-1, NUT1))                                               # the strip's wires turn inwards here and hang down beside the nut
+def nut(turn=0):                        # 19 across flats: the ring's straight sides stop it from turning, so the button is turned instead
+    return ex(Polygon([(9.5/np.cos(np.pi/6)*np.cos(t), 9.5/np.cos(np.pi/6)*np.sin(t)) for t in np.radians(turn+30+60*np.arange(6))]), NUT0, NUT1)
 def strip(): return ex(pill(S_IN+STRIP_T).difference(pill(S_IN+.02)).difference(box(-WIRE_GAP/2, -20, WIRE_GAP/2, 0)), FL1+.02, FL1+.02+STRIP_W)
 
 # ---- grip: grip v13 outside, new inside ----
@@ -141,10 +143,10 @@ def tray():
           *[bx(BACK-.35, BACK+1, s*10.1-.2, s*10.1+.2, ANT_Z-.2, ANT_Z+4) for s in (1, -1)], bx(BACK-.35, BACK+1, -10.3, 10.3, ANT_Z-.5, ANT_Z-.1))     # marks for the antenna's lower corners
     return U(m, spring())
 
-NEW = ('Cap_v1', 'LEDRing_v1', 'Tray_v1', 'Grip_v1')
+NEW = ('Cap_v1', 'LEDRing_v2', 'Tray_v1', 'Grip_v1')
 def build(): return dict(zip(NEW, (cap(), ring(), tray(), grip())))
 def flat(n, m):                         # to print position
-    return {'Cap_v1': lambda: led.flat(m, np.pi), 'LEDRing_v1': lambda: led.flat(m), 'Grip_v1': lambda: led.flat(m), 'Tray_v1': lambda: led.flat(m, np.pi/2, (0, 1, 0))}[n]()
+    return {'Cap_v1': lambda: led.flat(m, np.pi), 'LEDRing_v2': lambda: led.flat(m, np.pi), 'Grip_v1': lambda: led.flat(m), 'Tray_v1': lambda: led.flat(m, np.pi/2, (0, 1, 0))}[n]()
 
 vol = lambda a, b: I(a, b).volume
 def check(new, saved=True):
@@ -153,7 +155,7 @@ def check(new, saved=True):
         k = len(m.split()); ok &= m.is_watertight and k == 1; f = flat(n, m); print(f'{n}: {m.volume:.0f} mm3, {k} piece, watertight {m.is_watertight}, prints as {f.extents.round(1).tolist()}')
         if saved:
             b = trimesh.load(os.path.join(HERE, f'BuzzAir_C3Plug_{n}.stl')); d = D(f, b).volume+D(b, f).volume; ok &= d < .5; print(f'   difference to the saved file {d:.3f}')
-    cap_, rng, trY, grp = (new[n] for n in NEW); pcb, usb, bits = board(); j1, j2 = jst(); loose = bits.split(only_watertight=False)
+    cap_, rng, trY, grp = (new[n] for n in NEW); turn = min(vol(nut(t), rng) for t in (-10, 10)); ok &= turn > 1; print(f'nut turned 10 degrees: ring stops it with {turn:.1f} mm3; thread needed below the rim {RIM-NUT0:.1f}'); pcb, usb, bits = board(); j1, j2 = jst(); loose = bits.split(only_watertight=False)
     ins = {'pcb': pcb, 'usb': usb, 'cell': cell(), 'battery plug': bplug(), '4-pin, tray': j1, '4-pin, cap': j2, 'antenna': ant(), 'button': push_button(), 'nut': nut(), 'strip': strip()}
     v = {}
     for i, a in enumerate(NEW):
