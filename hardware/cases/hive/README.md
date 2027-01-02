@@ -7,6 +7,13 @@ only. Each design line keeps its superseded versions alongside the
 current one so the fix history stays visible; file names carry the
 version tag.
 
+## New: `duo-case/` (C3 v4 printed, fit not confirmed yet)
+
+One design for two XIAO C3s or two S3 SuperMinis, end to end or side by side,
+with BOOT and RESET holes, port names and a snap-on lid. See
+[`duo-case/`](duo-case/). Until the fit is confirmed, the design below
+stays the one to use for the C3 pair.
+
 ## Design line: `dual-case/` — back-to-back dual unit (current)
 
 Two units joined back-to-back at their non-antenna ends, sharing one
