@@ -47,7 +47,9 @@
 //                               presses lost to a full receive queue;
 //                               "serial_short" = lines cut short on USB
 //                               (lost to the Pi), "diag_skipped" =
-//                               "window" lines skipped to keep room
+//                               "window" lines skipped to keep room,
+//                               "uart_junk" = bytes from the Bridge's
+//                               wire that were no JSON line (fw 1.9.23)
 //   {"buzzair":"clear_stats"}
 //   {"buzzair":"survey"}        list nearby Wi-Fi per channel and
 //                               recommend a quiet one (radio off-air ~3 s)
@@ -128,12 +130,14 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <Preferences.h>
+#include <driver/gpio.h>
 #include <ArduinoJson.h>
 
 #include "identify_led.h"
 #include "hive_ota.h"
 #include "ota_ctl.h"
 #include "config.h"
+#include "line_in.h"
 #include "packet.h"
 
 static constexpr uint8_t MAX_LABELS = 20;  // Pico has GP0..GP19 -> "1".."20"
@@ -181,6 +185,8 @@ static uint32_t diag_skipped = 0;    // diagnostic lines not printed
 // on that wire either; a line that does not fit is dropped whole.
 static StreamBufferHandle_t uart_queue;
 static uint32_t uart_dropped = 0;
+// Lines coming in on USB and from the Bridge.
+static LineIn<String> usb_in, uart_in;
 
 static void uart_task(void *) {
   uint8_t buf[256];
@@ -1519,6 +1525,7 @@ static void send_status() {
   doc["hello_drops"] = hello_drops;
   doc["serial_short"] = serial_short;
   doc["uart_dropped"] = uart_dropped;
+  doc["uart_junk"] = uart_in.junk;  // bytes from the Bridge that were no JSON line
   doc["free_heap"] = ESP.getFreeHeap();
   hive_ota_report(doc["ota"].to<JsonObject>());
   ota_ctl_report(doc["ota_ctl"].to<JsonObject>());
@@ -2709,19 +2716,6 @@ static void handle_pi_line(const String &line, bool from_host) {
   }
 }
 
-static void read_lines(Stream &in, String &line) {
-  while (in.available()) {
-    char c = (char)in.read();
-    if (c == '\n') {
-      if (line.length() > 0) handle_pi_line(line);
-      line = "";
-    } else if (c != '\r') {
-      line += c;
-      if (line.length() > 2048) line = "";
-    }
-  }
-}
-
 // Tells a Bridge there is a Hive on the wire, and which one.
 static void bridge_hello_tick() {
   static uint32_t last = 0;
@@ -2751,6 +2745,9 @@ void setup() {
   Serial.setTxTimeoutMs(0);
   Serial1.setRxBufferSize(4096);
   Serial1.begin(HIVE_UART_BAUD, SERIAL_8N1, HIVE_UART_RX_PIN, HIVE_UART_TX_PIN);
+  // Idle is high: with the Bridge stopped or unplugged, the pin would
+  // float and read as noise.
+  gpio_pullup_en((gpio_num_t)HIVE_UART_RX_PIN);
   uart_queue = xStreamBufferCreate(SERIAL_TX_BUF, 1);
   xTaskCreate(uart_task, "uart_out", 3072, nullptr, 1, nullptr);
 
@@ -2809,9 +2806,9 @@ void setup() {
 
 void loop() {
   // Lines from the Pi (USB) and from a Hive Bridge (UART).
-  static String usb_line, uart_line;
-  read_lines(Serial, usb_line);
-  read_lines(Serial1, uart_line);
+  const auto on_line = [](const String &line) { handle_pi_line(line); };
+  usb_in.read(Serial, on_line);
+  uart_in.read(Serial1, on_line);
   bridge_hello_tick();
   identify_led_tick();
   hive_ota_tick();
