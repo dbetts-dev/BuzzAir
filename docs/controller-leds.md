@@ -12,7 +12,7 @@ simply unused (moving shows skip one step in 14).
 | | S3 SuperMini | XIAO ESP32-C3 |
 | --- | --- | --- |
 | Build, 13 LEDs | `controller_s3_leds` | `controller_c3_leds` |
-| Build, 14 LEDs | `controller_s3_leds14` | none yet |
+| Build, 14 LEDs | `controller_s3_leds14` | `controller_c3_leds14` (not run on a board yet) |
 | Data, through 330 Ω | GPIO5 | D3 (GPIO5) |
 | Power switch, high = on | GPIO6 | D10 (GPIO10) |
 | Strip + (through the switch) | B+ | BAT+ |
