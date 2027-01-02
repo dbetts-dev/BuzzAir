@@ -12,7 +12,9 @@ enum class State { WAITING, ARMED, LOCKED };
 struct Window {
   bool open = false;
   String id;
-  std::vector<String> eligible;  // empty: everyone
+  std::vector<String> eligible;    // shrinks as early buzzers are taken out
+  bool all = true;                 // opened with nobody listed: everyone
+  std::vector<String> locked_out;  // buzzed early with the penalty on
   bool penalty = false;
   bool steal = false;
   State state = State::WAITING;
@@ -35,8 +37,8 @@ void fill_state(JsonObject o) {
   o["windowState"] = state_name();
 }
 
-bool eligible(const String &id) {
-  return std::find(win.eligible.begin(), win.eligible.end(), id) != win.eligible.end();
+bool has(const std::vector<String> &list, const String &id) {
+  return std::find(list.begin(), list.end(), id) != list.end();
 }
 
 // An event whose payload is {windowId, controllerId}.
@@ -64,12 +66,18 @@ void window_state() {
   d["type"] = "WINDOW_STATE";
   JsonObject p = d["payload"].to<JsonObject>();
   fill_state(p);
-  bool listed = win.open && !win.eligible.empty();
+  // A listed window sends its list even once early buzzers have emptied it
+  // ([] = nobody left); a window for everyone sends none.
+  bool listed = win.open && !win.all;
   if (listed) {
     JsonArray a = p["eligibleControllers"].to<JsonArray>();
     for (const String &c : win.eligible) a.add(c);
   }
-  p["isSteal"] = (win.open && win.steal) || listed;
+  if (win.open && !win.locked_out.empty()) {
+    JsonArray a = p["lockedOutControllers"].to<JsonArray>();
+    for (const String &c : win.locked_out) a.add(c);
+  }
+  p["isSteal"] = (win.open && win.steal) || (listed && !win.eligible.empty());
   p["earlyBuzzPenalty"] = win.open && win.penalty;
   send(d);
 }
@@ -87,6 +95,8 @@ void open_window(const char *id, JsonArrayConst list, bool penalty, bool steal) 
   win.id = id;
   win.eligible.clear();
   for (JsonVariantConst v : list) win.eligible.push_back(v.as<String>());
+  win.all = win.eligible.empty();
+  win.locked_out.clear();
   win.penalty = penalty;
   win.steal = steal;
   win.state = State::WAITING;
@@ -104,12 +114,12 @@ void arm(const char *id) {
 void buzz(const char *id) {
   about("BUZZ_RECEIVED", id);
   if (!win.open) return about("BUZZ_REJECTED", id, "DISABLED");
-  if (!win.eligible.empty() && !eligible(id)) return about("BUZZ_REJECTED", id, "INELIGIBLE");
+  if (has(win.locked_out, id) || (!win.all && !has(win.eligible, id)))
+    return about("BUZZ_REJECTED", id, "INELIGIBLE");
   if (win.state == State::WAITING) {
     if (!win.penalty) return about("BUZZ_REJECTED", id, "NOT_ARMED");
-    // With nobody listed this rejects, as the original does.
-    if (!eligible(id)) return about("BUZZ_REJECTED", id, "INELIGIBLE");
-    win.eligible.erase(std::find(win.eligible.begin(), win.eligible.end(), String(id)));
+    win.locked_out.push_back(id);
+    if (!win.all) win.eligible.erase(std::find(win.eligible.begin(), win.eligible.end(), String(id)));
     about("BUZZ_EARLY", id);
     return window_state();
   }

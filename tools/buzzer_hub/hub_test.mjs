@@ -5,6 +5,9 @@
 // Everything runs on spare local ports (3101-3108) from a temporary copy of
 // the game, so a live game and its saves on the same machine are untouched.
 //   GAME=<game-show checkout, server built>  node hub_test.mjs [parity steps]
+// The game needs the early-buzz fix (game-show PR 10). To see the hub with a
+// Bridge that doesn't have it yet, point BRIDGE_JUDGE at an older game's
+// server/dist/shared/buzzer/judgeController.js.
 import { spawn } from 'node:child_process';
 import { createServer, connect as dial } from 'node:net';
 import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -69,7 +72,7 @@ createServer((a) => {
 
 // The Bridge: his judge, 20 ms away, on the relay's own protocol.
 const quiet = console.log;
-const { JudgeController } = await import(pathToFileURL(join(GAME, 'server/dist/shared/buzzer/judgeController.js')));
+const { JudgeController } = await import(pathToFileURL(process.env.BRIDGE_JUDGE ?? join(GAME, 'server/dist/shared/buzzer/judgeController.js')));
 let bridge = null, judge;
 const { warn } = console;
 const muted = (fn) => { console.log = console.warn = () => {}; try { fn(); } finally { console.log = quiet; console.warn = warn; } };
@@ -214,6 +217,37 @@ try {
     check('  and with no one left, no one wins', !seen('BUZZ_ACCEPTED').length, JSON.stringify(host.got));
   }
 
+  // A window for everyone: an early press costs that player the round, and
+  // only that player, whichever kind of buzzer it came from.
+  const lockedOut = () => host.got.filter((e) => e.type === 'WINDOW_STATE').at(-1).payload.lockedOutControllers?.join();
+  for (const [name, first, second] of [['BuzzAir', air, wired], ['wired', wired, air]]) {
+    const body = { penalty: true, early: () => first('3') };
+    await round(async () => { await first('3'); await sleep(150); await first('4'); }, body);
+    check(`everyone may buzz: early on ${name} is out, 4 wins there`, seen('BUZZ_EARLY').join() === '3' && seen('BUZZ_ACCEPTED').join() === '4' && lockedOut() === '3', JSON.stringify(host.got));
+    await round(async () => { await second('3'); await sleep(400); await second('4'); }, body);
+    check('  the other 3 is out too, and 4 wins there', seen('BUZZ_EARLY').join() === '3' && seen('BUZZ_ACCEPTED').join() === '4', JSON.stringify(host.got));
+    await round(() => second('4'), { penalty: true, early: async () => { await first('3'); await sleep(100); await second('3'); } });
+    check('  early on both kinds is one penalty', seen('BUZZ_EARLY').join() === '3' && seen('BUZZ_ACCEPTED').join() === '4', JSON.stringify(host.got));
+  }
+  await round(() => air('3'), { early: () => air('3') });
+  check('everyone may buzz, no penalty: an early press costs nothing', !seen('BUZZ_EARLY').length && seen('BUZZ_ACCEPTED').join() === '3', JSON.stringify(host.got));
+  await round(async () => { await wired('1'); air('2'); await sleep(300); await wired('1'); air('3'); }, { eligible: ['3', '4'], penalty: true, early: async () => { await wired('3'); air('4'); } });
+  check('everyone on the list was early: no one wins, listed or not', !seen('BUZZ_ACCEPTED').length && seen('BUZZ_EARLY').sort().join() === '3,4', JSON.stringify(host.got));
+  // It drops out and comes back into that round: still out.
+  for (const eligible of [[], ['3']]) {
+    await round(async () => {
+      bridge.terminate();
+      await until(async () => !(await sources()).buzzair);
+      await bridgeOn();
+      await until(async () => (await sources()).buzzair);
+      await sleep(200);
+      air('3');
+      await sleep(300);
+      air('3');
+    }, { eligible, penalty: true, early: () => air('3') });
+    check(`a Bridge that reconnects doesn't let an early 3 back in (${eligible.length ? 'listed' : 'everyone'})`, !seen('BUZZ_ACCEPTED').length, JSON.stringify(host.got));
+  }
+
   // The Bridge drops out.
   bridge.terminate();
   await until(async () => !(await sources()).buzzair);
@@ -289,10 +323,7 @@ try {
     if (a !== b && replies++ < 3) console.log('  reply differs', path, a, b);
   }
   await sleep(500);
-  // Newer game code (his PR 10) also lists the early buzzers in WINDOW_STATE,
-  // and sends a list they have emptied. Nothing in the game reads either from
-  // here, and the hub does not send them, so they are not compared.
-  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; delete p.lockedOutControllers; if (!p.eligibleControllers?.length) delete p.eligibleControllers; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
+  const strip = (l) => l.map(({ type, payload }) => { const p = { ...payload }; delete p.elapsedMs; return `${type} ${JSON.stringify(p, Object.keys(p).sort())}`; });
   const x = strip(ref.got), y = strip(via.got);
   const at = x.findIndex((e, i) => e !== y[i]);
   check(`parity: ${STEPS} commands, ${x.length} events, same as his own judge`, at < 0 && x.length === y.length && !replies,

@@ -39,6 +39,10 @@ is on. So:
 - the same number on both is the **same** player, who can press either. Only
   one press counts, and a lockout (wrong answer or early press) covers both.
 
+An early press, when the game has the penalty on, costs that player the rest
+of the window, also when everyone may buzz. When everyone on the list was
+early, no one can win. The game needs the same rule (game-show PR 10).
+
 ## Close calls
 
 Within one side nothing changes: the Pi or the Bridge decides. Between the
@@ -62,3 +66,4 @@ Runs his real game server and our real relay, with his own server standing in
 for the Pi and his judge standing in for the Bridge: single winners in
 near ties, early-press penalties, lost and frozen links, a hub restart, and
 400 random commands compared with his own judge. No hardware is involved.
+The checkout needs the early-buzz fix (game-show PR 10).

@@ -286,7 +286,10 @@ The Bridge copies Brian's judge exactly, quirks included: no
 `BUZZ_EARLY` for an everyone-eligible window, and everyone-early making
 the window "everyone" again. His proxy also hangs on an empty `{}` body.
 Everything found in his code, with fixes and suggested PRs, is in
-[game-show-findings.md](game-show-findings.md).
+[game-show-findings.md](game-show-findings.md). Firmware 1.2.5 fixes the
+two early-buzz quirks along with his game-show #10. Flash it once his game
+and the buzzer hub have the change too. `tools/judge_relay/parity_test.mjs`
+compares the two judges without a board.
 
 ## Console protections (0.7.1)
 

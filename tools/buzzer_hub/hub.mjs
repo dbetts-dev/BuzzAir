@@ -41,7 +41,10 @@ const live = () => sources.filter((s) => s.up);
 
 // --- the round, as the game sees it -----------------------------------------
 // Same events, fields and order as the game's own judgeController.ts.
-let win = null; // {id, eligible, penalty, steal, state}
+// `all`: opened with nobody listed, so everyone may buzz. `locked`: numbers
+// that buzzed early with the penalty on. They are out for the whole window,
+// on every source.
+let win = null; // {id, all, eligible, locked, penalty, steal, state}
 let opening = null; // {id, held}: an open-window on its way to the sources
 const watchers = new Set(); // the game server's /ws/buzzer sockets
 
@@ -56,11 +59,14 @@ function emit(type, payload) {
 const state = () => ({ windowId: win?.id ?? null, windowState: win?.state ?? 'IDLE' });
 
 function emitState() {
-  const listed = !!win?.eligible.length;
+  // A listed window sends its list even once early buzzers have emptied it
+  // ([] = nobody left); a window for everyone sends none.
+  const listed = !!win && !win.all;
   emit('WINDOW_STATE', {
     ...state(),
     ...(listed ? { eligibleControllers: win.eligible } : {}),
-    isSteal: !!win?.steal || listed,
+    ...(win?.locked.length ? { lockedOutControllers: win.locked } : {}),
+    isSteal: !!win?.steal || (listed && win.eligible.length > 0),
     earlyBuzzPenalty: win?.penalty ?? false,
   });
 }
@@ -137,21 +143,37 @@ const openBody = () => ({
   earlyBuzzPenalty: win.penalty,
   ...(win.steal ? { isSteal: true } : {}),
 });
+const isOut = (id) => win.locked.includes(id) || (!win.all && !win.eligible.includes(id));
+
+// Bring one source to where the round is now. It can't be told who is
+// locked out of a window for everyone; isOut stops those here.
+function rejoin(source) {
+  // To a source, an empty list means everyone. Here no one is left.
+  if (!win.all && !win.eligible.length) return tell(source, 'reset');
+  tell(source, 'open-window', openBody());
+  if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
+}
 
 function fromSource(source, { type, payload: p }) {
   if (watchers.size === 0) return;
   if (type === 'BUZZ_RECEIVED') return emit(type, p);
-  if (type === 'BUZZ_REJECTED') return emit(type, p);
-  if (opening && opening.id === p?.windowId && (type === 'BUZZ_EARLY' || type === 'BUZZ_ACCEPTED')) {
+  if (opening && opening.id === p?.windowId && ['BUZZ_EARLY', 'BUZZ_ACCEPTED', 'BUZZ_REJECTED'].includes(type)) {
     return opening.held.push([source, { type, payload: p }]);
   }
-  if (type === 'BUZZ_EARLY') {
+  // A judge without the early-buzz fix (Bridge before 1.2.5, game before
+  // PR 10) answers an early press in a window for everyone with INELIGIBLE.
+  const early = type === 'BUZZ_EARLY' || (type === 'BUZZ_REJECTED' && p.reason === 'INELIGIBLE' &&
+    win?.id === p.windowId && win.all && win.penalty && win.state === 'WAITING');
+  if (early) {
     if (win?.id !== p.windowId) return;
+    // Early already, here or on another source: one penalty is enough.
+    if (isOut(p.controllerId)) return emit('BUZZ_REJECTED', { windowId: win.id, controllerId: p.controllerId, reason: 'INELIGIBLE' });
+    win.locked.push(p.controllerId);
     win.eligible = win.eligible.filter((c) => c !== p.controllerId);
-    win.early.push(`${source.name} ${p.controllerId}`);
-    emit(type, p);
+    emit('BUZZ_EARLY', { windowId: win.id, controllerId: p.controllerId });
     return emitState();
   }
+  if (type === 'BUZZ_REJECTED') return emit(type, p);
   if (type !== 'BUZZ_ACCEPTED') return; // the hub makes the window events
   if (win?.id !== p.windowId || win.state === 'LOCKED') {
     // Another source won a moment earlier, or the game has moved on.
@@ -162,18 +184,14 @@ function fromSource(source, { type, payload: p }) {
       reason: win ? 'LOCKED' : 'DISABLED',
     });
   }
-  // The same number can be on both sources. A source knows only the early
-  // presses made on it, so a player it lets in may be locked out already.
-  const early = win.early.filter((e) => e.endsWith(` ${p.controllerId}`));
-  if (early.length && !early.includes(`${source.name} ${p.controllerId}`)) {
+  // A source knows only the early presses made on it, so a number it lets in
+  // may be out already: the same number was early on another source.
+  if (isOut(p.controllerId)) {
     log(`${source.name}: ${p.controllerId} was locked out, reopening`);
     emit('BUZZ_REJECTED', { windowId: p.windowId, controllerId: p.controllerId, reason: 'INELIGIBLE' });
     inTurn(() => {
       if (watchers.size === 0 || win?.id !== p.windowId || win.state === 'LOCKED') return;
-      // An empty list would let everyone in; here it means no one is left.
-      if (!win.eligible.length) return void tell(source, 'close-window', { windowId: win.id });
-      tell(source, 'open-window', openBody());
-      if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
+      rejoin(source);
     });
     return;
   }
@@ -207,12 +225,8 @@ function connect(source) {
       source.up = true;
       log(`${source.name}: connected`);
       if (watchers.size === 0) return;
-      if (win && win.state !== 'LOCKED') {
-        tell(source, 'open-window', openBody());
-        if (win.state === 'ARMED') tell(source, 'arm-window', { windowId: win.id });
-      } else {
-        tell(source, 'reset');
-      }
+      if (win && win.state !== 'LOCKED') rejoin(source);
+      else tell(source, 'reset');
     });
   });
   ws.on('pong', () => (alive = true));
@@ -258,7 +272,8 @@ async function openWindow(b) {
     eligible: b.eligibleControllers.map(String),
     penalty: b.earlyBuzzPenalty,
     steal: !!b.isSteal,
-    early: [], // "source id" of each early press
+    all: !b.eligibleControllers.length,
+    locked: [],
     state: 'WAITING',
   };
   emitState();
