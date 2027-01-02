@@ -3,9 +3,10 @@
 // Hive Bridge (fw 1.9.23). Host test: tests/line_in_test.cpp.
 //
 // At most READ_BYTES_PER_PASS per call, then the radio gets its turn.
-// Reading until the wire was empty would let one that never goes quiet
-// (noise from a Bridge that has stopped) hold up the beacons, and
-// controllers restart after DEAF_RESTART_MS without one. What is left
+// Reading until the wire was empty let one that never goes quiet hold up
+// the beacons, and controllers restart after DEAF_RESTART_MS without one.
+// Seen Jan 1: a flash read of the Bridge over USB also comes out on its
+// wire to the Hive, as a steady stream. What is left
 // stays in the 4 KB receive buffer for the next pass.
 //
 // Every real line is one JSON object with no control bytes. Anything
