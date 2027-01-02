@@ -81,6 +81,7 @@ dropped: `{"buzzair":"dropped","mac":…,"reason":"no_free_label"}`.
 | `ready` | every numbered controller is alive (and there is at least one) |
 | `rx_drops`, `hello_drops` | presses / HELLOs lost to a full receive queue |
 | `serial_short` | lines cut short on USB — lost to the Pi |
+| `uart_junk` | bytes from the Bridge's wire that were no JSON line, ignored (fw 1.9.23). A few after a Bridge restart are normal |
 | `diag_skipped` | `window` lines skipped to keep USB room for game lines |
 | `controllers` | one entry per number, below |
 
